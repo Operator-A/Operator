@@ -286,7 +286,7 @@ export async function clearJobLine(jobId: string): Promise<Result> {
 
 export async function stopJobRun(jobId: string, runId: string): Promise<Result> {
   const { me, no } = await asRole("approver"); if (no) return no;
-  try { const res = await stopRun(runId, me); if (res.ok) redraw(jobId); return res; } catch (e) { return fail(e); }
+  try { const res = await stopRun(runId, me, await selfOrigin()); if (res.ok) redraw(jobId); return res; } catch (e) { return fail(e); }
 }
 
 /** What a running job's working steps are doing now, polled by its page for movement (step editor slice). Reads only:

@@ -2,8 +2,9 @@
 // 2026-12-22): one card per job run, newest first, grouped by day, made in code from the run's own rows and its Recap
 // (core/recap-rules.ts). Pure: no database, no clock of its own. Each card says what happened (its headline, to the reader),
 // what the run did and didn't do (a few lines marked did / didn't / gap), and one next step. Every word of a card is
-// code's, except a headline from the step the owner picked for the recap (the agent's words; the recap says so). The chip,
-// the button and every number are code's. Practice runs show with their chip and never count as needing you.
+// code's, except a headline from the step the owner picked for the recap (the agent's words; the recap says so) and an ended
+// run's short summary (clearer run cards slice 2: the Run summary agent's words, checked in code, core/run-summary-rules.ts).
+// The chip, the button and every number are code's. Practice runs show with their chip and never count as needing you.
 import type { JobStep, StepState } from "./jobmap-rules";
 import type { RecapCard, Tile } from "./recap-rules";
 import type { ThenNow } from "./overview-rules";
@@ -36,6 +37,8 @@ export interface FeedCard {
   /** Whether the card counts toward Needs you: it waits on a person, or a real run finished with gaps (decided 2026-12-22). */
   needs: boolean;
   head: string; lines: FeedLine[]; steps: FeedStepRow[]; tiles: Tile[];
+  /** The headline and lines are the run's short summary (slice 2): the Run summary agent's words, checked in code. */
+  summary: boolean;
   pic: { url: string; name: string } | null;
   /** The one next step: open the run (with a label), or start the job again (a stopped run, or a practice run for real). */
   act: { label: string; dark: boolean; start?: { practice: boolean } };
@@ -119,8 +122,11 @@ export function feedCard(run: FeedRunIn, rows: readonly FeedStepIn[], job: FeedJ
   const gaps = gapLines.length;
   const tool = (s: JobStep) => s.kind === "action";
 
+  // an ended run's short summary (slice 2) writes the headline and lines, unless the owner picked the recap's headline step
+  const sum = run.state !== "running" && !run.practice && !recap?.picked && recap?.summary?.length && recap.line ? recap.summary : null;
+
   // the headline: what happened, to the reader
-  const head =
+  const head = sum ? recap!.line :
     w.state === "blocked" ? `Step ${w.at!.idx + 1} of ${n} is stuck: ${title(w.at)}`
     : w.state === "you" ? (w.at?.state === "yours" ? `Step ${w.at.idx + 1} of ${n}, ${title(w.at)}, waits for you` : `${plural(w.cards, "card")} ${w.cards === 1 ? "waits" : "wait"} for your OK`)
     : w.state === "running" ? (w.at ? `Working on step ${w.at.idx + 1} of ${n}, ${title(w.at)}` : "Starting the next step")
@@ -131,7 +137,8 @@ export function feedCard(run: FeedRunIn, rows: readonly FeedStepIn[], job: FeedJ
     : `Finished all ${plural(n, "step")}`;
 
   // the lines: what got in the way first, then what it didn't do, then what it did
-  const lines: FeedLine[] = [];
+  const lines: FeedLine[] = sum ? sum.map((l) => ({ mark: l.mark, text: lineWords(l.text) })) : [];
+  if (!sum) {
   if (w.state === "blocked" && w.at?.why) lines.push({ mark: "gap", text: lineWords(w.at.why) });
   for (const g of gapLines) lines.push({ mark: "gap", text: g });
   if (run.state === "stopped" && stopAt >= 0) lines.push({ mark: "not", text: lineWords(`Didn't get to ${run.steps.slice(stopAt).map((s) => s.title).slice(0, 2).join(" or ")}${n - stopAt > 2 ? `, or ${plural(n - stopAt - 2, "more step")}` : ""}`) });
@@ -141,6 +148,7 @@ export function feedCard(run: FeedRunIn, rows: readonly FeedStepIn[], job: FeedJ
     const shown = doneSteps.length > room ? doneSteps.slice(0, room - 1) : doneSteps;
     for (const s of shown) lines.push({ mark: "did", text: lineWords(s.title) });
     if (doneSteps.length > shown.length) lines.push({ mark: "did", text: `And ${plural(doneSteps.length - shown.length, "more step")}` });
+  }
   }
 
   const steps: FeedStepRow[] = run.steps.map((s, i) => {
@@ -171,7 +179,7 @@ export function feedCard(run: FeedRunIn, rows: readonly FeedStepIn[], job: FeedJ
     day: dayOf(at, tz), time: run.state === "running" ? "now" : clock(at, tz),
     state: w.state, practice: run.practice, chip, gaps: run.practice ? 0 : gaps,
     needs: !run.practice && (w.state === "you" || w.state === "blocked" || (w.state === "done" && gaps > 0)),
-    head, lines: lines.slice(0, FEED_CAPS.lines), steps,
+    head, lines: lines.slice(0, FEED_CAPS.lines), steps, summary: !!sum,
     // numbers only when they are the point: the owner picked them, or they moved against the last run (decided 2026-12-22)
     tiles: run.state === "running" ? [] : (recap?.tiles ?? []).filter((t) => t.keep).slice(0, FEED_CAPS.tiles),
     pic: thumb?.kind === "picture" && thumb.url ? { url: thumb.url, name: thumb.name } : null,

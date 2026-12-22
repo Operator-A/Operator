@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { TrendLine } from "@/dashboard/components/charts";
+import { RunLines } from "@/dashboard/components/recapThumb";
 import { CHANGE_WORDS, type Change, type Recap, type RecapBlock, type Tile } from "@/core/recap-rules";
 
 // A run's recap (docs/run-recaps.md, slice 1), ported from the approved mockup (boards Desktop and Phone): the headline and
@@ -15,7 +16,9 @@ export function RunRecap({ recap, practice, jobId }: { recap: Recap; practice: b
     <section className="rc" aria-label="Recap">
       <div className="jb-glass rc-card rc-head">
         {recap.from && <span className="rc-from">From step {recap.from.n} · {recap.from.title}{practice ? " · practice run" : ""}</span>}
+        {recap.summary && <span className="rc-from">Run summary · written by AI from this run&apos;s steps</span>}
         <p className="rc-line">{recap.headline}</p>
+        {recap.summary && <div className="of rc-sum"><RunLines lines={recap.summary} /></div>}
         <div className="rc-tiles">
           {recap.tiles.map((t, i) => (
             <div key={i} className="rc-tile">

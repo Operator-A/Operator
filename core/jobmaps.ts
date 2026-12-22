@@ -16,6 +16,7 @@ import { saveSpecVersion, activateSpecVersion, RUN_LIMITS, type AgentSpec } from
 import { MAX_ACTIONS, runExplore } from "@/core/runner";
 import { withRun } from "@/core/runs";
 import { enqueue, kick } from "@/core/jobs";
+import { queueRunSummary } from "@/core/run-summary";
 import { queuedLine } from "@/core/job-rules";
 import { orgTz } from "@/core/tz";
 import { dayTitle, localDate } from "@/core/time";
@@ -82,7 +83,9 @@ export interface RunRow { id: string; job_id: string; version: number; practice:
   /** Run feed slice 2: when an approver asked it to pause after the steps working now; read apart (notesOf). */
   pause_after?: string | null;
   /** Job starts slice 1: the kept event that started it and code's line for it (undefined before 20270320090000_job_event_starts.sql). */
-  start_event?: string | null; start_label?: string | null }
+  start_event?: string | null; start_label?: string | null;
+  /** Clearer run cards slice 2: the run's short summary, read in code (readStoredSummary; undefined before 20270327090000_run_summaries.sql). */
+  summary?: unknown }
 export interface StepRow { id: string; run_id: string; key: string; idx: number; state: StepState; output: string | null; value: number | null; previews: Preview[] | null; action_ids: string[]; agent_run_id: string | null; attempts: number; why: string | null; cost_usd: number; answered_by: string | null; started_at: string | null; ended_at: string | null;
   /** Jobs unblock slice 2: the step's question and its gaps, read apart (asksOf) so pages work before that migration. */
   ask?: StepAsk | null; gaps?: string[];
@@ -511,7 +514,11 @@ export async function advance(runId: string, origin: string): Promise<RunState |
     }
     if (!changed) {
       const state = runStateOf(map, rowsOf(rows));
-      if (state === "done") await db().from("job_map_runs").update({ state: "done", ended_at: now() }).eq("id", run.id).eq("state", "running");
+      if (state === "done") {
+        const { data: ended } = await db().from("job_map_runs").update({ state: "done", ended_at: now() }).eq("id", run.id).eq("state", "running").select("id");
+        // the run's one short summary for its cards (clearer run cards slice 2), only from the call that ended it
+        if (ended?.length) await queueRunSummary(run.id, origin);
+      }
       return state;
     }
   }
@@ -1358,12 +1365,13 @@ export async function carryOnRun(runId: string, me: { email: string }, origin: s
   return { ok: true, text: "Carrying on." };
 }
 
-export async function stopRun(runId: string, me: { email: string }): Promise<{ ok: boolean; text: string }> {
+export async function stopRun(runId: string, me: { email: string }, origin: string | null = null): Promise<{ ok: boolean; text: string }> {
   if (!isUuid(runId)) return { ok: false, text: "That run isn't here." };
   const { data } = await db().from("job_map_runs").update({ state: "stopped", ended_at: now() }).eq("id", runId).eq("state", "running").select("job_id");
   if (!data?.length) return { ok: false, text: "That run isn't going any more." };
   await db().from("job_map_steps").update({ state: "blocked", why: "The run was stopped.", ended_at: now() }).eq("run_id", runId).in("state", ["waiting", "queued", "yours"]);
   await audit(me, "stop_job", data[0].job_id as string, { run: runId });
+  await queueRunSummary(runId, origin, true);
   return { ok: true, text: "Stopped." };
 }
 

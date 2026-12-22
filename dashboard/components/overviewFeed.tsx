@@ -11,7 +11,8 @@ import { useState, useTransition, type ReactNode } from "react";
 import { askJobRun } from "@/dashboard/jobmapActions";
 import { SplitBar } from "@/dashboard/components/charts";
 import { StartRun } from "@/dashboard/components/jobsClient";
-import { feedKeeps, type FeedCard, type FeedDay, type FeedWeek, type LineMark } from "@/core/overview-feed-rules";
+import { feedKeeps, type FeedCard, type FeedDay, type FeedWeek } from "@/core/overview-feed-rules";
+import { RunLines } from "@/dashboard/components/recapThumb";
 
 const TONE: Readonly<Record<string, string>> = { good: "good", bad: "bad", muted: "" };
 
@@ -51,12 +52,6 @@ export function OverviewFeed({ days, filters, week, canAsk, bar }: {
   );
 }
 
-const MARK: Readonly<Record<LineMark, { say: string; d: string }>> = {
-  did: { say: "Did", d: "M5 12l5 5 9-10" },
-  not: { say: "Didn’t", d: "M6 12h12" },
-  gap: { say: "Got in the way", d: "M12 6v7M12 18h.01" },
-};
-
 function Card({ c, canAsk }: { c: FeedCard; canAsk: boolean }) {
   const [asking, setAsking] = useState(false);
   const [open, setOpen] = useState(false);
@@ -69,17 +64,8 @@ function Card({ c, canAsk }: { c: FeedCard; canAsk: boolean }) {
         {c.practice && <span className="of-chip practice">Practice</span>}
         <span className="of-chip">{c.chip}</span>
       </div>
-      <h3 className="of-head"><Link href={c.href}>{c.head}</Link></h3>
-      {c.lines.length > 0 && (
-        <ul className="of-lines">
-          {c.lines.map((l, i) => (
-            <li key={i}>
-              <span className={`of-mark ${l.mark}`} role="img" aria-label={MARK[l.mark].say}><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={MARK[l.mark].d} /></svg></span>
-              <span>{l.text}</span>
-            </li>
-          ))}
-        </ul>
-      )}
+      <h3 className="of-head"><Link href={c.href} title={c.summary ? "Written by AI from this run's steps; numbers checked in code" : undefined}>{c.head}</Link></h3>
+      <RunLines lines={c.lines} />
       {c.pic && (
         // eslint-disable-next-line @next/next/no-img-element -- a short signed link from the private bucket, not a static asset
         <img className="of-pic" src={c.pic.url} alt={c.pic.name} loading="lazy" decoding="async" />

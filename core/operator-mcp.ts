@@ -361,7 +361,8 @@ async function getJobRun(origin: string, args: Args): Promise<ToolAnswer> {
   const job = jobs[0] as { id: string; title: string; steps: JobStep[]; recap: unknown };
   const runId = typeof args.run === "string" ? args.run.trim() : "";
   if (runId && !UUID.test(runId)) return no("That isn't a run id.");
-  const R = "id, practice, state, steps, spent_usd, started_at, ended_at";
+  // every column, so get_job_run reads the run's summary once 20270327090000_run_summaries.sql adds it
+  const R = "*";
   const { data: run, error: e2 } = runId
     ? await db().from("job_map_runs").select(R).eq("job_id", job.id).eq("id", runId).maybeSingle()
     : await db().from("job_map_runs").select(R).eq("job_id", job.id).neq("state", "running").order("started_at", { ascending: false }).limit(1).maybeSingle();
@@ -381,7 +382,7 @@ async function getJobRun(origin: string, args: Args): Promise<ToolAnswer> {
   const reads = await recapReads(steps);
   const byStep: Record<string, { id: string; name: string; kind: string; url: null }[]> = {};
   for (const f of (files ?? []) as { id: string; step_key: string; name: string; kind: string }[]) (byStep[f.step_key] ??= []).push({ id: f.id, name: f.name, kind: f.kind, url: null });
-  const recap = recapOf({ map, rows: steps, practice: r.practice, spentUsd: Number(r.spent_usd ?? 0) || 0, startedAt: r.started_at, endedAt: r.ended_at, metrics: reads.metrics, cards: reads.cards, files: byStep,
+  const recap = recapOf({ map, rows: steps, practice: r.practice, spentUsd: Number(r.spent_usd ?? 0) || 0, startedAt: r.started_at, endedAt: r.ended_at, metrics: reads.metrics, cards: reads.cards, files: byStep, summary: (r as { summary?: unknown }).summary,
     models: Object.fromEntries(MODEL_LIST.map((m) => [m.id, m.label])), layout: cleanRecap(job.recap, job.steps ?? []),
     history: past.map((h) => ({ at: h.at, numbers: Object.fromEntries(h.numbers.map((x) => [x.key, x.value])) })) });
   const body = { job: job.title, run: r.id, practice: r.practice, state: r.state, started_at: r.started_at, ended_at: r.ended_at, ...recapForMcp(recap),

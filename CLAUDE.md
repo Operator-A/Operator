@@ -236,7 +236,13 @@ only customer emails any action causes are Shopify's own shipping and refund con
   `core/run-ask-rules.ts`: $0.02 an answer, 20 a run, 60 a day per business): one run of the business's hidden Run questions
   agent through `withRun`, one model turn with no tools, reading only that run's own feed fenced as data; the question refuses a
   password, card or key, and code reads the answer, its step numbers and its one next move from a fixed list. The answer is a
-  model's words and data, never an approval; it changes nothing, starts nothing and never picks a recipient, URL, product or category.
+  model's words and data, never an approval; it changes nothing, starts nothing and never picks a recipient, URL, product or category. When a real job run ends (done, or stopped after a step was done; clearer run cards slice 2, decided 2026-12-22;
+  `SUMMARY_CAPS` in `core/run-summary-rules.ts`: $0.01 a run, 200 a day per business, one try) one `run_summary` job writes its
+  short summary: one run of the business's hidden Run summary agent through `withRun`, one model turn with no tools, reading
+  only that run's own steps fenced as data; code keeps a line only when every number in it is in the run and it holds no
+  link, email address or phone number, keeps it once on the run, and the card keeps code's words when it fails. It is the
+  model's words and data, labelled so, never an approval; it changes nothing, starts nothing and never picks a recipient, URL,
+  product or category, and the gateway and integrations never read it (lint).
 - Jobs (`docs/job-maps.md`, decided 2026-12-12): a job is a map of steps (a model, a tool action, code or the owner) that
   OPERATOR runs in order; in code, job maps (`core/jobmaps.ts`, `JOBMAP_CAPS` in `core/jobmap-rules.ts`: 40 steps, a run's
   budget start $5 and at most $50, $2 a step, 3 steps at once, one retry, 10 runs at once per business). Only the owner saves
