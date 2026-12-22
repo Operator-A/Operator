@@ -40,7 +40,7 @@ const run = async (f: () => Promise<Res>): Promise<Res> => { try { return await 
  * and preflight, but the person stays where they are and a note offers the new run, since the map redraws from the
  * action's revalidation and its poll picks up the moving squares.
  */
-export function StartRun({ jobId, practice, stay }: { jobId: string; practice: boolean; stay?: { title: string } }) {
+export function StartRun({ jobId, practice, stay }: { jobId: string; practice: boolean; stay?: { title: string; label?: string; className?: string } }) {
   const router = useRouter();
   const [busy, start] = useTransition();
   const [toast, setToast] = useState<ActionResult | null>(null);
@@ -55,7 +55,10 @@ export function StartRun({ jobId, practice, stay }: { jobId: string; practice: b
   });
   return (
     <>
-      {stay
+      {stay?.label
+        // a Feed card's one next step (clearer run cards, decided 2026-12-22): Run again, or Run it for real
+        ? <button type="button" className={stay.className ?? "of-pill dark"} onClick={go} disabled={busy}>{busy ? "Starting…" : stay.label}</button>
+        : stay
         ? <button type="button" className="ov-run" onClick={go} disabled={busy} aria-label={`Run ${stay.title} now`}><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z" /></svg>{busy ? "Starting…" : "Run"}</button>
         : <button type="button" className={`jb-btn tall ${practice ? "" : "dark"}`} onClick={go} disabled={busy}>{busy ? "Starting…" : practice ? "Practice run" : "Run it"}</button>}
       {problems && <PreflightBox jobId={jobId} problems={problems} onClose={() => setProblems(null)} />}

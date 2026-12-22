@@ -312,7 +312,7 @@ assert.match(page, /recapCards\(got\.runs/);
 assert.match(page, /runCards=\{rowsOf\}/);
 const home = read("app/(room)/page.tsx");
 assert.match(home, /recapCards\(\[\.\.\.got\.runs\.values\(\), \.\.\.others\]/);
-assert.match(home, /Promise\.all\(\[jobHandoffs[^\n]*cardsOf\(\)\]\)/, "the map and the feed read recaps beside the trust read");
+assert.match(home, /Promise\.all\(\[jobHandoffs[^\n]*cardsOf\(\)[,\]]/, "the map and the feed read recaps beside the trust read");
 assert.match(read("dashboard/components/jobs.tsx"), /<RecapThumb card=\{runCards\[x\.id\]\} \/>/);
 assert.match(read("dashboard/components/overview.tsx"), /<RecapLine card=\{recaps\[j\.id\]\}/);
 const thumb = read("dashboard/components/recapThumb.tsx");

@@ -183,8 +183,26 @@ export async function feedRuns(since: string, limit: number): Promise<{ runs: Ru
   const { data: s, error } = ids.length ? await db().from("job_map_steps").select(S_COLS).in("run_id", ids).order("idx") : { data: [], error: null };
   if (error) return { missing: missing(error.message) };
   const steps = new Map<string, StepRow[]>();
-  for (const row of (s ?? []).map((x) => asStep(x as Record<string, unknown>))) steps.set(row.run_id, [...(steps.get(row.run_id) ?? []), row]);
+  // each step's gaps too (clearer run cards, decided 2026-12-22): a done run that left gaps says so on its card
+  for (const row of await withAsks((s ?? []).map((x) => asStep(x as Record<string, unknown>)))) steps.set(row.run_id, [...(steps.get(row.run_id) ?? []), row]);
   return { runs, steps };
+}
+
+/**
+ * Who stopped each stopped run (clearer run cards, decided 2026-12-22), from the audit log's stop_job rows: "you" when it was
+ * the reader, "other" for anyone else. Only a person stops a run (stopRun), so a stopped run with no row reads as unknown.
+ */
+export async function stoppedByOf(runIds: readonly string[], me: string): Promise<Record<string, "you" | "other">> {
+  const ids = runIds.filter(isUuid).slice(0, 100);
+  if (!ids.length) return {};
+  const { data, error } = await db().from("audit_log").select("actor, detail").eq("action", "stop_job").in("detail->>run", ids).limit(200);
+  if (error) throw new Error(error.message);
+  const out: Record<string, "you" | "other"> = {};
+  for (const r of data ?? []) {
+    const run = (r.detail as { run?: unknown } | null)?.run;
+    if (typeof run === "string") out[run] = String(r.actor).toLowerCase() === me.toLowerCase() ? "you" : "other";
+  }
+  return out;
 }
 
 /** One job, its recent runs, and the steps of the run asked for (else the latest). */

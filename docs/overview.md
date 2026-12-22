@@ -55,12 +55,23 @@ which are still yours, and where every job stands right now. Spec: "OPERATOR: Ov
 under day headings (Today, Yesterday, a weekday, then a date), running runs on top of Today. `/jobs`, every Jobs back link
 and an old `?view=list` link open it. Its loading screen is a feed (`OverviewSkel view="feed"`).
 
-- A card (`feedCard` in `core/overview-feed-rules.ts`, pure): the job, the time in the business's zone, a chip (Done,
-  Running, Needs you, Blocked, Stopped; Practice beside it), a headline, one line of code's numbers ("3 of 3 steps done ·
-  1 card in the Inbox · $0.41 spent"), up to three of the recap's number tiles (never Spent), the recap's picture if it has
-  one, the next move (Review N cards, Answer, Fix it, Watch it, Open run, each to the run's page) and Ask.
-- An ended run's headline is its Recap's (a step's words when the recap says so); every other headline is code's
-  ("1 card waits for your OK", "Step 2 is stuck: Save to store", "Working on Read products").
+- A card (`feedCard` in `core/overview-feed-rules.ts`, pure; clearer run cards slice 1, decided 2026-12-22) says what
+  happened to you, what it did and didn't do, and the one next move: the job, the time in the business's zone, a chip
+  (Done, "Done, N gaps", Running, Needs you, Stuck, "Stopped by you" or Stopped; Practice beside it), a headline, up to
+  four lines with a mark each (did, didn't, a gap), a See each step list, the recap's picture if it has one, up to three
+  number tiles only when the owner picked numbers or one changed since the last run (never Spent), Ask (an icon) and one
+  button.
+- Headlines are code's: "Step 3 of 5 is stuck: T", "Step 2 of 4, T, waits for you", "2 cards wait for your OK",
+  "Working on step 2 of 4, T", "You stopped this at step 4 of 7, T", "Finished all 5 steps, with 1 gap to fill",
+  "Practice run finished all 4 steps. Nothing was sent or saved." A done run keeps its Recap's headline only when the owner
+  picked one in the Recap panel; the last step's raw first line is no longer a headline.
+- Lines are code's: the stuck step's why, each done step's gaps (its `gaps`, or an action step's "had nothing to propose:
+  why"), the steps a stopped run didn't get to, that a practice run's tool steps only made previews, then the done steps.
+- Who stopped a run is read from the audit log (`stop_job`, `stoppedByOf` in `core/jobmaps.ts`): "Stopped by you" when it
+  was the member looking. A done real run with gaps counts as needing you.
+- The button: Fix it, Answer, Review N cards, Watch it, Run again (a stopped run, same practice or real), Run it for real
+  (a finished practice run), See what's missing (gaps), else Open run. Run again and Run it for real start the job in place
+  (`StartRun`, approvers; others get Open run).
 - What a run waits on (`waitsOn`): a blocked step first, then a step for you or a card in the Inbox; a Claude task step
   holding is the session's, not the owner's. Practice runs keep their chip and never count as needing you (`needsYou`).
 - Filters: All, Needs you with its count, each department the cards name. The Feed tab shows the same count in orange
