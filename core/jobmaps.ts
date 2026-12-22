@@ -48,6 +48,7 @@ import { notMadeOf } from "@/core/step-changes-rules";
 import { lookAt } from "@/core/coordinator";
 import { COORD_START, againNote, againWhy, lookable, readAgain, readCoordSetting, type CoordCase, type CoordSetting, type Move } from "@/core/coordinator-rules";
 import { practiceStepWords, stepFireNote } from "@/core/routine-rules";
+import { rulesForStep } from "@/core/rule-pages";
 import { acceptOffer, declineOffer, listTrust, setLevel, standingsOf } from "@/core/trust";
 import { LEVEL_WORDS, TRUST, effectiveLevel, levelFor, type Level } from "@/core/trust-rules";
 import type { ToolName } from "@/core/gateway/policy";
@@ -615,7 +616,8 @@ export async function runJobStep(stepId: string, origin: string): Promise<{ fail
   // the coordinator's note from its last look (jobs unblock slice 3) goes into this try fenced, like an owner's answer
   const coordNote = readAgain(row.why);
   // the owner's note to this step before it started (run feed slice 2), fenced as their words
-  const ownerNote = await stepNoteOf(stepId);
+  // and the owner's saved rules for the job's department and the job (saved rules slice 1), fenced as their words
+  const [ownerNote, rules] = await Promise.all([stepNoteOf(stepId), rulesForStep(run.job_id).catch(() => null)]);
   const answer = row.why?.startsWith(ANSWERED) && prior?.answer ? answerNote(prior) : coordNote ? againNote(coordNote) : null;
   let asked: { question: string; options: string[]; why: string | null } | null = null;
   const askTool: ToolDef = {
@@ -638,7 +640,7 @@ export async function runJobStep(stepId: string, origin: string): Promise<{ fail
   const askingRules = askRules({ missing: missingOf(s), canAsk });
   // what started the run (job starts slice 1): the event's named fields, read from its kept row, fenced as data
   const started = run.start_event ? await startedOf(run.start_event) : null;
-  const prompt = (reading?.before ?? "") + stepPrompt({ started, asking: askingRules, answer, note: ownerNote ? noteFence(ownerNote) : null, job: (await jobTitle(run.job_id)) ?? "this job", step: s, n: idx + 1, of: run.steps.length, today: `${dayTitle(d)}, ${d} (${tz} time)`, inputs, practice: run.practice, again: row.attempts || row.why?.startsWith(SENT_BACK) ? row.why : null, feedsPick: run.steps.some((x) => x.kind === "you" && x.ask === "pick" && x.from === s.key), ...(s.kind === "action" ? { perRun: MAX_ACTIONS, batch: { n: batch, earlier: earlier.map((p) => p.title) } } : {}) });
+  const prompt = (reading?.before ?? "") + stepPrompt({ started, rules, asking: askingRules, answer, note: ownerNote ? noteFence(ownerNote) : null, job: (await jobTitle(run.job_id)) ?? "this job", step: s, n: idx + 1, of: run.steps.length, today: `${dayTitle(d)}, ${d} (${tz} time)`, inputs, practice: run.practice, again: row.attempts || row.why?.startsWith(SENT_BACK) ? row.why : null, feedsPick: run.steps.some((x) => x.kind === "you" && x.ask === "pick" && x.from === s.key), ...(s.kind === "action" ? { perRun: MAX_ACTIONS, batch: { n: batch, earlier: earlier.map((p) => p.title) } } : {}) });
   let out: Awaited<ReturnType<typeof runExplore>> | null = null;
   try {
     const res = await withRun(s.doer, run.practice ? PRACTICE_TRIGGER : JOBMAP_TRIGGER, async (runId) => {
@@ -816,12 +818,12 @@ ${r?.result ?? ""}`, { canAsk: false, canGaps: false }) : null;
  * Claude plan.
  */
 async function runClaudeStep(run: RunRow, row: StepRow, s: ClaudeStep, idx: number, attempts: number, rows: readonly StepRow[], block: (why: string, patch?: Record<string, unknown>) => Promise<{ failed?: boolean; outcome: string; runId?: string }>, origin: string): Promise<{ failed?: boolean; outcome: string; runId?: string }> {
-  const [{ data: task }, job] = await Promise.all([db().from("agents").select("name").eq("id", s.task).eq("runs_on", "claude").maybeSingle(), jobTitle(run.job_id)]);
+  const [{ data: task }, job, rules] = await Promise.all([db().from("agents").select("name").eq("id", s.task).eq("runs_on", "claude").maybeSingle(), jobTitle(run.job_id), rulesForStep(run.job_id).catch(() => null)]);
   if (!task) return block(CLAUDE_BLOCK.gone);
   const titles = new Map(run.steps.map((x) => [x.key, x.title]));
   const inputs = s.waitsOn.map((k) => rows.find((r) => r.key === k)).filter((r): r is StepRow => !!r && r.state === "done" && !!r.output).map((r) => ({ title: titles.get(r.key) ?? r.key, output: r.output! }));
   const name = task.name as string;
-  const note = (runId: string) => stepFireNote({ task: name, job: job ?? "this job", jobId: run.job_id, step: s.title, n: idx + 1, of: run.steps.length, instructions: s.instructions, inputs, runId, origin });
+  const note = (runId: string) => stepFireNote({ task: name, job: job ?? "this job", jobId: run.job_id, step: s.title, n: idx + 1, of: run.steps.length, instructions: s.instructions, inputs, runId, origin, rules });
   if (run.practice) {
     // a practice run delivers nothing: the task is never started, and the step shows the note a real run would send
     const previews: Preview[] = [{ tool: "claude_task", title: `Would start ${name}`, lines: note("(the real run's id)").split("\n").slice(0, 40) }];
@@ -1010,7 +1012,8 @@ async function runVideoStep(run: RunRow, row: StepRow, s: VideoStep & { doer: st
  * pick; nothing is sent. A send-back (Neither) runs both again with the person's note as data.
  */
 async function runCompareStep(run: RunRow, row: StepRow, s: CompareStep & { doer: string; doerB: string }, at: { n: number; today: string }, attempts: number, cap: number, inputs: { title: string; output: string }[], block: (why: string, patch?: Record<string, unknown>) => Promise<{ failed?: boolean; outcome: string; runId?: string }>, origin: string): Promise<{ failed?: boolean; outcome: string; runId?: string }> {
-  const prompt = comparePrompt({ job: (await jobTitle(run.job_id)) ?? "this job", title: s.title, instructions: s.instructions, n: at.n, of: run.steps.length, today: at.today, inputs, again: row.why?.startsWith(SENT_BACK) ? row.why.slice(row.why.indexOf("Their note: ") + 12) : null });
+  const [job, rules] = await Promise.all([jobTitle(run.job_id), rulesForStep(run.job_id).catch(() => null)]);
+  const prompt = comparePrompt({ rules, job: job ?? "this job", title: s.title, instructions: s.instructions, n: at.n, of: run.steps.length, today: at.today, inputs, again: row.why?.startsWith(SENT_BACK) ? row.why.slice(row.why.indexOf("Their note: ") + 12) : null });
   const system = "You write one draft for a step of a small business's job. Answer with only the words asked for.";
   const half = cap / 2;
   const sides = ([["a", s.model, s.doer], ["b", s.modelB, s.doerB]] as const).map(([side, model, doer]) => {

@@ -334,6 +334,8 @@ export const STEP_INPUT_CHARS = 8000;
 export interface StepNote {
   task: string; job: string; jobId: string; step: string; n: number; of: number; instructions: string;
   inputs: readonly { title: string; output: string }[]; runId: string; origin: string;
+  /** The owner's saved rules for the job's department and the job (saved rules slice 1, docs/rules.md): rulesBlock's words. */
+  rules?: string | null;
 }
 /** Earlier steps' words go in a data block; a closing tag inside them can't end it early. */
 const dataBlock = (s: string) => `<data>\n${s.replace(/<\/?data>/gi, "")}\n</data>`;
@@ -347,6 +349,7 @@ export function stepFireNote(n: StepNote): string {
   const lines = [
     `OPERATOR started ${cut(n.task, 60)} for step ${n.n} of ${n.of} of the job “${cut(n.job, 80)}”: “${cut(n.step, 80)}”. Run ${n.runId}.`,
     `The job in OPERATOR: ${n.origin}/jobs/${n.jobId}`,
+    ...(n.rules ? ["", n.rules] : []),
     "",
     "What to do (the owner's words, from the job's map):",
     cut(n.instructions.trim(), 4000),

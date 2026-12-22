@@ -45,6 +45,8 @@ export const PAGE_SKELS: readonly PageSkel[] = [
   { folder: "handbook/[section]", skel: "HandbookSectionSkel", page: "dashboard/components/handbookSection.tsx:HandbookSectionView", frame: "dp hbs" },
   { folder: "handbook/chapter/[chapter]", skel: "ChapterSkel", page: "dashboard/components/handbookChapter.tsx:ChapterPane", frame: "dp hb bb",
     alt: { page: "dashboard/components/handbookProducts.tsx:ProductsChapterView", frame: "dp hbs hbp", title: "Products and prices" } },
+  { folder: "handbook/dept/[name]", skel: "RulesSkel", page: "dashboard/components/rules.tsx:DeptRulesView", frame: "dp rl" },
+  { folder: "jobs/[id]/rules", skel: "RulesSkel", page: "dashboard/components/rules.tsx:JobRulesView", frame: "dp rl" },
   { folder: "handbook/interview/[section]", skel: "InterviewSkel", page: "app/(room)/handbook/interview/[section]/page.tsx:BrandInterviewPage", frame: "dp bbi" },
   { folder: "handbook/walk/[section]", skel: "WalkSkel", page: "app/(room)/handbook/walk/[section]/page.tsx:BrandWalkPage", frame: "dp bw" },
   // Shared brain (only where many businesses are hosted) draws its cards inside the same Settings frame

@@ -23,6 +23,10 @@ const TITLES: [string, string][] = [
 export function phoneTitle(path: string): string {
   const p = (path.split(/[?#]/)[0] || "/").replace(/\/+$/, "") || "/";
   if (p === "/") return "Feed";
+  // a department's rules page (saved rules slice 1) is named for the department, to the mockup; a job's rules, "Rules"
+  const dept = p.match(/^\/handbook\/dept\/([^/]+)$/);
+  if (dept) { let n = dept[1]; try { n = decodeURIComponent(n); } catch { /* keep it as it came */ } return n.length > 24 ? `${n.slice(0, 23)}…` : n; }
+  if (/^\/jobs\/[^/]+\/rules$/.test(p)) return "Rules";
   for (const [pre, name] of TITLES) if (p === pre || p.startsWith(pre.endsWith("/") ? pre : `${pre}/`)) return name;
   return "OPERATOR";
 }
@@ -39,6 +43,7 @@ const PARENTS: [RegExp, string | ((m: RegExpMatchArray) => string)][] = [
   [/^\/jobs\/library\/[^/]+$/, "/jobs/library"], // a library job: back to the library
   [/^\/jobs\/library$/, "/jobs/new"], // the library opens from New job
   [/^\/jobs\/([^/]+)\/edit$/, (m) => `/jobs/${m[1]}`], // a job's editor: back to the job
+  [/^\/jobs\/([^/]+)\/rules$/, (m) => `/jobs/${m[1]}`], // a job's rules (saved rules slice 1): back to the job
   [/^\/jobs\/teammates\/[^/]+$/, "/jobs"], // a teammate: they're listed on Jobs
   [/^\/jobs\/[^/]+$/, "/jobs"], // a job or New job: back to Jobs
   [/^\/runs\/[^/]+$/, "/activity"], // a run opens from Activity

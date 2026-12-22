@@ -1,20 +1,22 @@
 import Link from "next/link";
-import { CHAPTERS, chapterLink, chapterState, deptHref, deptTileLine, preview, waitingList, type BrandRow, type CardState, type Kept, type SectionId } from "@/core/handbook-rules";
+import { CHAPTERS, chapterLink, chapterState, preview, waitingList, type BrandRow, type CardState, type Kept, type SectionId } from "@/core/handbook-rules";
+import type { RulePage } from "@/core/rule-page-rules";
 import { productsLine } from "@/core/product-facts-rules";
 import { ActionButton } from "@/dashboard/components/client";
 import { confirmStillTrue, keepBrand } from "@/dashboard/brandActions";
+import { DeptTiles } from "@/dashboard/components/rules";
 
 // The Handbook page's view (handbook slice 1, docs/handbook.md), to the approved mockup's "Handbook (desktop)" and
-// "Handbook (phone)": what every agent reads, as chapter cards (About us, Products and prices, Policies, Voice,
-// Departments), then every draft waiting for the owner's Keep (department pages' too) and, from slice 4, every kept
-// section the owner hasn't looked at in 90 days, with "Yes, still true".
+// "Handbook (phone)": what every agent reads, as chapter cards (About us, Products and prices, Policies, Voice), then the
+// Departments (saved rules slice 1, docs/rules.md: one tile per job label, to its rules page), then every draft waiting for
+// the owner's Keep and, from slice 4, every kept section the owner hasn't looked at in 90 days, with "Yes, still true".
 
 const SEG: Record<CardState, string> = { kept: "k", draft: "d", new: "", locked: "" };
 
-export type HandbookDept = { id: string; name: string; kept: boolean; rules: number; draft: BrandRow | null; stale: { id: string; days: number } | null };
+type Depts = { tiles: { key: string; name: string; jobs: string[]; page: RulePage | null }[]; missing: boolean };
 
-export function HandbookView({ kept, drafts, stale, owner, products, depts }: { kept: Kept; drafts: Partial<Record<SectionId, BrandRow>>; stale: Partial<Record<SectionId, { id: string; days: number }>>; owner: boolean; depts: HandbookDept[]; products: { productCollections: readonly string[]; productFields: readonly string[]; offerTerms: string | null } }) {
-  const waiting = waitingList(drafts, depts, stale);
+export function HandbookView({ kept, drafts, stale, owner, products, depts }: { kept: Kept; drafts: Partial<Record<SectionId, BrandRow>>; stale: Partial<Record<SectionId, { id: string; days: number }>>; owner: boolean; depts: Depts; products: { productCollections: readonly string[]; productFields: readonly string[]; offerTerms: string | null } }) {
+  const waiting = waitingList(drafts, stale);
   const staleIds = new Set(Object.keys(stale));
   const n = waiting.length;
   return (
@@ -34,14 +36,7 @@ export function HandbookView({ kept, drafts, stale, owner, products, depts }: { 
 
       <div className="hb-grid">
         {CHAPTERS.map((c) => {
-          if (c.id === "departments") return (
-            <div key={c.id} className="hb-card wide hb-depts">
-              <span className="hb-ct"><b>{c.title}</b><span className="hb-dsub">{c.sub}</span></span>
-              {depts.length
-                ? <span className="hb-dgrid">{depts.map((d) => <Link key={d.id} href={deptHref(d.id)} className="hb-dt"><b>{d.name}</b><span className={d.draft ? "hot" : d.kept && d.stale ? "old" : undefined}>{deptTileLine(d.kept, d.rules, { draft: !!d.draft, staleDays: d.stale?.days ?? null })}</span></Link>)}</span>
-                : <span className="hb-cl">No departments yet. Add one on the org chart, and its page shows up here.</span>}
-            </div>
-          );
+          if (c.id === "departments") return null;
           const st = chapterState(c, kept, drafts, products.productCollections.length, staleIds);
           const href = chapterLink(c.id);
           const line = c.id === "about" ? preview("about", kept.about) || c.sub : c.id === "voice" ? [kept.story?.line ? `“${String(kept.story.line)}”` : "", c.sub].filter(Boolean).join(" ") : c.id === "products" ? productsLine(products) : c.sub;
@@ -61,6 +56,8 @@ export function HandbookView({ kept, drafts, stale, owner, products, depts }: { 
           return href ? <Link key={c.id} href={href} className={cls}>{body}</Link> : <div key={c.id} className={cls}>{body}</div>;
         })}
       </div>
+
+      <DeptTiles tiles={depts.tiles} missing={depts.missing} />
 
       <section id="waiting" className="hb-panel" aria-label="Waiting for you">
         <b className="hb-h">Waiting for you</b>

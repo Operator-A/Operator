@@ -1,5 +1,6 @@
 // Jobs (docs/job-maps.md, slice 1): the Jobs home and a job's live map, ported from the approved mockup
 // (Jobs mockup, boards "Jobs home", "A job's live map" and "Practice run"). Server components; the taps are in jobsClient.tsx.
+import { deptRulesHref, jobRulesHref } from "@/core/rule-page-rules";
 import { ThinkingChip } from "@/dashboard/components/thinking";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -121,7 +122,9 @@ function calcWords(s: Extract<JobStep, { kind: "code" }>, titles: ReadonlyMap<st
   return `${side(s.a)} ${CALC_WORDS[s.op]} ${side(s.b)}`;
 }
 
-export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tools, missing, handoffs = {}, checks = {}, undoMinutes = 10, mates = {}, files = {}, scores = {}, tasks = {}, inClaude = {}, marks = {}, desk, onDesk, recap = null, runCards = {}, changes = {}, coords = {}, feedCalls = {}, feedCards = {}, notesOk = false, asks = [], asksOk = false, line = [], started = null }: {
+export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tools, missing, handoffs = {}, checks = {}, undoMinutes = 10, mates = {}, files = {}, scores = {}, tasks = {}, inClaude = {}, marks = {}, desk, onDesk, recap = null, runCards = {}, changes = {}, coords = {}, feedCalls = {}, feedCards = {}, notesOk = false, asks = [], asksOk = false, line = [], started = null, rules = null }: {
+  /** Saved rules slice 1 (docs/rules.md): how many of its own rules the job has, for the Rules link; null hides it. */
+  rules?: number | null;
   /** Run feed slice 2: whether notes and Pause can be saved (its migration is applied). */
   notesOk?: boolean;
   /** questions asked about this run (run feed slice 3); asksOk is false until its migration is applied */
@@ -358,11 +361,13 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
         <div className="jb-title">
           <h1>{job.title}</h1>
           <div className="jb-row"><span className={`jb-chip ${chip.cls}`}>{chip.label}</span>
+            {job.department && <Link href={deptRulesHref(job.department)} className="jb-chip acc">{job.department}</Link>}
             <span className="jb-meta">{run ? `${run.practice ? "Practice run" : "Run"} · started ${when(run.started_at, tz)} · ${money(run.spent_usd)} of ${money(run.budget_usd)} · ${map.length} steps` : `${map.length} steps · budget ${money(job.budget_usd)} a run · ${startWords(job.start)}`}</span></div>
           {job.why && <ClampWhy text={job.why} />}
         </div>
         {owner && <Link href={`/jobs/new?job=${job.id}`} className="jb-btn dark tall jb-talk">{TALK_ICON}Talk to OPERATOR</Link>}
         {owner && <Link href={`/jobs/${job.id}/edit`} className="jb-btn tall">Edit map</Link>}
+        {rules !== null && <Link href={jobRulesHref(job.id)} className="jb-btn tall jb-rules">Rules · {rules}</Link>}
         <span className="jb-runs">{runButtons}</span>
       </div>
       {missing && <p className="jb-note">{missing}</p>}

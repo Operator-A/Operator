@@ -581,7 +581,6 @@ assert.match(read("docs/handbook.md"), /handbook card/);
   assert.match((H.checkDeptPage({ purpose: "x".repeat(201) }) as { problem: string }).problem, /at most 200/);
   assert.match((H.checkDeptPage({ purpose: "See https://x.com" }) as { problem: string }).problem, /links/);
   assert.match((H.checkDeptPage({ purpose: "Ok", flow: "www.example.com" }) as { problem: string }).problem, /links/);
-  assert.equal(H.deptHref("sales"), "/handbook/dept/sales");
   assert.deepEqual(H.deptCardLines("Marketing", { purpose: "Bring buyers back.", thumbs: "One email a week." }), ["How the Marketing department works:", "- What we’re for: Bring buyers back.", "- Rules of thumb: One email a week."]);
   assert.deepEqual(H.deptCardLines("X", null), []);
   assert.deepEqual(H.deptLinesFor(null, false, [{ id: "a", name: "A", fields: { purpose: "p" } }]), [], "no seat, no lines");
@@ -593,9 +592,8 @@ assert.match(read("docs/handbook.md"), /handbook card/);
   assert.ok(withDept.includes("2 days") && withDept.includes("How the Ops department works:"));
   assert.ok(withDept.length - H.handbookCard(keptAll).length <= H.CARD_BUDGET.department + 10, "the department share stays inside its 600");
   assert.equal(H.handbookCard({}, H.deptCardLines("Ops", { purpose: "x" })).startsWith(H.FACTS_LINE), true, "a department page alone still opens with the facts line");
-  assert.equal(H.deptTileLine(true, 3), "Kept · 3 rules");
-  assert.equal(H.deptTileLine(false, 1), "Not written · 1 rule");
   assert.ok(!H.CHAPTERS.find((c) => c.id === "departments")!.soon, "Departments is live");
+  assert.ok(!("deptTileLine" in H) && !("deptHref" in H), "the old department tiles and their links are gone (saved rules slice 1: docs/rules.md)");
 
   const m3 = read("supabase/migrations/20270126090000_handbook_departments.sql");
   assert.match(m3, /alter column department_id type text/, "department ids are text, like departments.id");
@@ -608,7 +606,7 @@ assert.match(read("docs/handbook.md"), /handbook card/);
   assert.match(read("core/runner.ts"), /loadHandbookCard\(opts\.agentId\)/, "each run's card is for its agent");
   assert.match(read("core/claude-agents.ts"), /loadHandbookCard\(agentId\)/, "and each routine fire's");
   const hbPage = read("app/(room)/handbook/page.tsx");
-  assert.match(hbPage, /Promise\.all\(\[requireSession\(\), loadHandbookRows\(\), settings\(\)[^\n]*loadOrg\(\)[^\n]*loadDeptPages\(\)[^\n]*departmentRuleCounts\(\)[^\n]*\]\)/, "the Handbook page still reads in one round");
+  assert.match(hbPage, /Promise\.all\(\[requireSession\(\), loadHandbookRows\(\), settings\(\)[^\n]*loadDeptTiles\(\)[^\n]*handbookNow\(\)\]\)/, "the Handbook page still reads in one round, the departments from job labels");
 }
 
 console.log("check:handbook ok");
@@ -650,23 +648,16 @@ console.log("check:handbook ok");
   assert.deepEqual(H.chapterState(about, { about: {} }, {}, 0, new Set(["about"])).chip, { cls: "old", word: "Still true?" });
   assert.equal(H.chapterState(about, { about: {} }, { about: {} }, 0, new Set(["about"])).chip.cls, "draft");
   assert.equal(H.chapterState(about, { about: {} }, {}, 0).chip.word, "Kept", "no stale set, no change from slice 1");
-  // department tiles, to the mockup
-  assert.equal(H.deptTileLine(true, 2, { draft: true }), "1 draft · 2 rules");
-  assert.equal(H.deptTileLine(true, 3, { staleDays: 104 }), "Still true? · 104 days");
-  assert.equal(H.deptTileLine(false, 1, { staleDays: 104 }), "Not written · 1 rule", "an unwritten page never asks");
-  assert.equal(H.deptTileLine(true, 0), "Kept · 0 rules");
   // a department's waiting draft: the newest draft newer than its kept page
   assert.equal(H.deptDraftOf([row({ section: "dept", version: 2 }), row({ id: "d1", section: "dept", version: 1, state: "draft" })]), null, "behind what's kept");
   assert.equal(H.deptDraftOf([row({ section: "dept", version: 1 }), row({ id: "d2", section: "dept", version: 2, state: "draft" }), row({ id: "d3", section: "dept", version: 3, state: "draft" })])?.id, "d3");
   // Waiting for you: drafts to keep (oldest first), then Still true? rows (longest unlooked first), to the mockup
   const ret = row({ id: "rt", section: "returns", version: 2, state: "draft", source: "agent", made_by: "Riley", created_at: ago(3) });
-  const list = H.waitingList({ returns: ret }, [
-    { id: "orders", name: "Orders and stock", draft: row({ id: "od", section: "dept", state: "draft", source: "agent", made_by: "Sam", created_at: ago(5) }), stale: { id: "ok", days: 200 } },
-    { id: "mkt", name: "Marketing", draft: null, stale: { id: "mk", days: 104 } },
-  ], { about: { id: "a2", days: 100 }, returns: { id: "rk", days: 300 } });
-  assert.deepEqual(list.map((w) => [w.id, w.button]), [["od", "Keep"], ["rt", "Keep"], ["mk", "Yes, still true"], ["a2", "Yes, still true"]], "a section with a draft waiting doesn't also ask");
-  assert.equal(list[0].what, "Orders and stock: how we work"); assert.equal(list[0].who, "Drafted by Sam"); assert.equal(list[0].href, "/handbook/dept/orders");
-  assert.equal(list[2].what, "Marketing: still true?"); assert.equal(list[2].who, "Not looked at in 104 days");
+  const ret2 = row({ id: "ab", section: "about", version: 3, state: "draft", source: "agent", made_by: "Sam", created_at: ago(5) });
+  const list = H.waitingList({ returns: ret, about: ret2 }, { about: { id: "a2", days: 100 }, returns: { id: "rk", days: 300 }, policies: { id: "pk", days: 104 } } as never);
+  assert.deepEqual(list.map((w) => [w.id, w.button]).slice(0, 2), [["ab", "Keep"], ["rt", "Keep"]], "drafts to keep, oldest first; a section with a draft waiting doesn't also ask");
+  assert.ok(list.slice(2).every((w) => w.button === "Yes, still true") && !list.some((w) => w.id === "a2" || w.id === "rk"));
+  assert.equal(list[0].who, "Drafted by Sam");
   assert.equal(H.whoDrafted({ source: "mcp", made_by: "x" }), "Drafted by Claude");
   assert.equal(H.whoDrafted({ source: "edit", made_by: "x" }), "Written by a person");
   assert.equal(H.handbookNeedLine(0), null); assert.equal(H.handbookNeedLine(1), "1 handbook edit waits for you."); assert.equal(H.handbookNeedLine(3), "3 handbook edits wait for you.");
@@ -701,12 +692,12 @@ console.log("check:handbook ok");
   const st = read("dashboard/components/handbookStillTrue.tsx");
   assert.match(st, /Still true\?/); assert.match(st, /Yes, still true/); assert.match(st, /confirmStillTrue\.bind\(null, rowId\)/);
   assert.match(read("dashboard/components/handbookSection.tsx"), /<StillTrue rowId=\{keptRow\.id\} days=\{staleDays\(keptRow, now\)\}/);
-  assert.match(read("dashboard/components/handbookPage.tsx"), /waitingList\(drafts, depts, stale\)/);
-  const main = read("app/(room)/handbook/page.tsx");
-  assert.match(main, /await Promise\.all\(\[requireSession\(\), loadHandbookRows\(\)[^\n]*loadDeptDrafts\(\)[^\n]*handbookNow\(\)\]\)/, "the Handbook page reads in one round");
+  assert.match(read("dashboard/components/handbookPage.tsx"), /waitingList\(drafts, stale\)/);
+  assert.match(read("dashboard/components/handbookPage.tsx"), /<DeptTiles tiles=\{depts\.tiles\} missing=\{depts\.missing\} \/>/, "the Departments are the job labels' rules pages (saved rules slice 1)");
   const inbox = read("dashboard/inbox.ts");
   assert.match(inbox, /handbookNeedLine\(hb\.length\)/, "the Inbox (and so Today's strip) shows the handbook edits that wait, as an FYI (inbox slice 1)");
-  assert.match(inbox, /loadHandbookRows\(\)\.catch\(\(\) => null\),\n    loadDeptDrafts\(\)/, "in the Inbox's one read round");
+  assert.match(inbox, /loadHandbookRows\(\)\.catch\(\(\) => null\),/, "in the Inbox's one read round");
+  assert.doesNotMatch(inbox, /loadDeptDrafts/, "the old department pages' drafts are no longer offered (saved rules slice 1)");
   // the rename: agents and packs keep the tool under its new id
   const mig = read("supabase/migrations/20270127090000_handbook_still_true.sql");
   assert.match(mig, /add column if not exists checked_at timestamptz/);
