@@ -1,6 +1,6 @@
 // Community jobs (docs/job-maps.md, decided 2026-12-13): job files people share with everyone on OPERATOR, kept in the
 // public repo Operator-A/packs under jobs/, listed in its index.json with their sha256 and merged only after a review, the
-// same trust path as community skills (core/skill-catalog-rules.ts). A job file is words: a map the owner opens in the
+// same trust path community packs had. A job file is words: a map the owner opens in the
 // editor as a new job, exactly like a built-in library job. It never carries a doer, a teammate or a schedule, so using one
 // grants nothing; only the owner's Save map does. A file is offered only when it matches its hash, reads through readMap
 // with no problems against this OPERATOR's catalog (only tools in it, only actions any agent may be given, which start at
@@ -9,7 +9,7 @@
 import { versionAtLeast } from "@/core/pack-rules";
 import { OUTSIDE_POINTER } from "@/core/pointer";
 import { BY_HAND, JOBMAP_CAPS, readMap, type Catalog } from "@/core/jobmap-rules";
-import { sha256 } from "@/core/skill-catalog-rules";
+import { sha256 } from "@/core/catalog-rules";
 import type { LibraryJob } from "@/core/job-library";
 
 export const JOB_FILE_ID = /^[a-z][a-z0-9-]{1,40}$/;

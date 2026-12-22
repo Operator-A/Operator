@@ -15,7 +15,7 @@ export interface PageSkel {
   title?: string;
   /** When `page` is a shared part (Settings' section heading), the tag the folder's page.tsx must draw. */
   via?: string;
-  /** Another view the same folder draws (New skill, the Products chapter), held to the same skeleton. */
+  /** Another view the same folder draws (the Products chapter), held to the same skeleton. */
   alt?: { page: string; frame: string; title?: string };
 }
 
@@ -46,10 +46,6 @@ export const PAGE_SKELS: readonly PageSkel[] = [
     alt: { page: "dashboard/components/handbookProducts.tsx:ProductsChapterView", frame: "dp hbs hbp", title: "Products and prices" } },
   { folder: "handbook/interview/[section]", skel: "InterviewSkel", page: "app/(room)/handbook/interview/[section]/page.tsx:BrandInterviewPage", frame: "dp bbi" },
   { folder: "handbook/walk/[section]", skel: "WalkSkel", page: "app/(room)/handbook/walk/[section]/page.tsx:BrandWalkPage", frame: "dp bw" },
-  { folder: "skills", skel: "SkillsSkel", page: "dashboard/components/skills.tsx:SkillsLibrary", frame: "dp sk", title: "Skills" },
-  { folder: "skills/[id]", skel: "SkillSkel", page: "dashboard/components/skills.tsx:SkillPage", frame: "dp sk",
-    alt: { page: "dashboard/components/skills.tsx:NewSkill", frame: "dp sk" } },
-  { folder: "skills/browse", skel: "BrowseSkillsSkel", page: "dashboard/components/skills.tsx:SkillsBrowse", frame: "dp sk", title: "Browse more" },
   // Shared brain (only where many businesses are hosted) draws its cards inside the same Settings frame
   { ...SETTINGS("settings/brain"), via: undefined },
   // Businesses' confirm page (admin business owners only) draws its own heading inside the same Settings frame

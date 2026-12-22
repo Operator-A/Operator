@@ -10,7 +10,6 @@ const TITLES: [string, string][] = [
   ["/inbox", "Inbox"],
   ["/approvals", "Inbox"],
   ["/handbook", "Handbook"],
-  ["/skills", "Skills"],
   ["/activity", "Activity"],
   ["/runs", "Activity"],
   ["/status", "Activity"],
@@ -33,7 +32,7 @@ export function workingLine(n: number): string | null {
 }
 
 // The back arrow (decided 2026-12-14, the owner: "on nested pages, we should have a back arrow instead of the hamburger menu"):
-// a page you drill into (a job, its edit, New job, a run, one connection, one skill...) gets a round back arrow where the menu
+// a page you drill into (a job, its edit, New job, a run, one connection...) gets a round back arrow where the menu
 // was, going up one level; a page the menu lists keeps the menu. Where a step up isn't just "drop the last part", it is named.
 const PARENTS: [RegExp, string | ((m: RegExpMatchArray) => string)][] = [
   [/^\/jobs\/library\/[^/]+$/, "/jobs/library"], // a library job: back to the library

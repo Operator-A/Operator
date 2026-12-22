@@ -141,7 +141,7 @@ one way to run work in order. Their tables are dropped by `20270226090000_drop_p
 
 Home (`/`) is the Jobs page; a business still setting up goes to `/start` first. Since the Overview map (docs/overview.md, decided 2026-12-13) Home shows the jobs as a map by department, and this list is its List view (`/?view=list`; `/jobs` opens it). The Company page (Today) is deleted with
 its Overview, Inbox strip, follow-ups, brand book card, Scoreboard card and the Departments chart; a skipped setup-check
-finding now stays on its tool's card, last, with Open again. The menu is Jobs, Inbox, Handbook and Skills, then Activity
+finding now stays on its tool's card, last, with Open again. The menu is Jobs, Inbox, Handbook and Skills (since the simpler menu, decided 2026-12-22: Feed, Jobs, Inbox and Handbook), then Activity
 and Connections; the departments, Packs and the team's Ask bar and pill left it. Old links to the Company page's tabs
 (`?tab=`, `?agent=`, `?ask=`, `?add=dept`) now just open Jobs.
 
@@ -184,14 +184,14 @@ Setup is Your tools, Your AI, the Brand book, then **Your first job**: one line 
 job** (finishes setup and opens `/jobs/new`) or **Not now, go to Jobs** (`setupFirstJob`, `docs/setup.md`). Pick your tasks,
 First run, the task catalog and installing department and agent packs are deleted, with the packs pages, the market,
 uploads and the `list_packs` MCP tool. A new business starts empty with its owner; the only pack left is setup's Chief of
-Staff, installed off duty for the store snapshot and the brand interview (`docs/packs.md`). Community skills stay
-(`docs/skills.md`). No migration.
+Staff, installed off duty for the store snapshot and the brand interview (`docs/packs.md`). Community skills stayed
+until skills were removed (decided 2026-12-22). No migration.
 
 ## The agent tools gone from Claude's connection (slice 2, part 3e, decided 2026-12-13)
 
 OPERATOR's MCP server no longer makes, changes or tries agents: `create_agent`, `update_agent`, `try_agent`, the try code
 (`core/agent-try.ts`) and Settings > Connected apps' Move an agent from a Claude project guide are deleted. A member's Claude
-still reads OPERATOR, drafts handbook sections and skills, and finishes runs of agents that run in Claude.
+still reads OPERATOR, drafts handbook sections (and skills, until they were removed, decided 2026-12-22), and finishes runs of agents that run in Claude.
 No migration.
 
 ## Proposals and Claude's agent reads gone (slice 2, part 3f, decided 2026-12-13)
@@ -587,10 +587,10 @@ only by `integrations/llm.ts`; it never runs a chat model).
 ## Community jobs (decided 2026-12-13)
 
 The library also lists **community jobs**: job files people share with everyone on OPERATOR, kept in the public repo
-Operator-A/packs under `jobs/` and merged only after a review, the same trust path as community skills.
+Operator-A/packs under `jobs/` and merged only after a review, the same trust path community skills had.
 
-- `index.json`'s `jobs` list names each file with its sha256. OPERATOR reads it like community skills
-  (`core/jobs-catalog.ts`: GET only, no redirects, a size cap, at most once an hour, off when `PACK_CATALOG_URL` is empty)
+- `index.json`'s `jobs` list names each file with its sha256. OPERATOR reads it
+  (`core/jobs-catalog.ts`, each file through `core/catalog-fetch.ts`: GET only, no redirects, a size cap, at most once an hour, off when `PACK_CATALOG_URL` is empty)
   and offers a job only when its file matches its hash and passes `checkJobFile` (`core/job-catalog-rules.ts`): its steps
   read through `readMap` against this OPERATOR's catalog with no problems and none dropped (only tools in the catalog, only
   actions any agent may be given), no doer, teammate or schedule, no address, phone number or link anywhere, words within

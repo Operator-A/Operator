@@ -9,7 +9,6 @@ import { TOOLS } from "@/core/tools/catalog";
 import { serverOfTool } from "@/core/tool-server-rules";
 import { serverOfAction } from "@/core/connection-marks";
 import { LESSON_CAPS } from "@/core/learning-rules";
-import { SKILL_CAPS } from "@/core/skill-rules";
 import { loadDeptPages, loadHandbookRows } from "@/core/handbook";
 import { staleDays, staleSections } from "@/core/handbook-rules";
 import { loadOrg } from "@/core/org";
@@ -68,7 +67,7 @@ export async function readOpsFacts(now = Date.now(), opts: { light?: boolean } =
   let runsFrom: number | undefined;
   const soon = (OPS_RULES.EXPIRE_SOON_DAYS) * DAY, sinceUnused = iso(now - OPS_RULES.UNUSED_DAYS * DAY);
   const count = (x: Res) => (x.error ? null : x.count ?? 0);
-  const [doers, runWho, runs, failedJobs, overdueJobs, conns, refused, sw, scheduledJobs, hidden, tz, ledger, expired, expiryHours, lessonsSoon, skillsSoon, hbRows, hbDepts, org, acted, customNames] = await Promise.all([
+  const [doers, runWho, runs, failedJobs, overdueJobs, conns, refused, sw, scheduledJobs, hidden, tz, ledger, expired, expiryHours, lessonsSoon, hbRows, hbDepts, org, acted, customNames] = await Promise.all([
     // the job steps' doers (and teammates, which are doers with a name): the old agents run nothing since the clean slate
     read<{ id: string; enabled: boolean; daily_budget_usd: number; created_at: string }[]>("agents", db().from("agents").select("id, enabled, daily_budget_usd, created_at").like("id", `${DOER_PREFIX}%`),
       (d) => (d as { id: string; enabled: boolean; daily_budget_usd: number; created_at: string }[]).filter((a) => isDoerId(a.id)), []),
@@ -98,7 +97,6 @@ export async function readOpsFacts(now = Date.now(), opts: { light?: boolean } =
     light ? null : db().from("approvals").select("id", { count: "exact", head: true }).eq("status", "expired").eq("reject_reason", "stale").gte("decided_at", iso(now - 7 * DAY)).then(count, () => null),
     light ? null : db().from("policies").select("value_json").eq("key", "approval_expiry_hours").maybeSingle().then((x) => { const n = Number((x.data as { value_json?: unknown } | null)?.value_json); return Number.isFinite(n) && n > 0 ? n : 72; }, () => 72),
     light ? null : db().from("agent_memory").select("id", { count: "exact", head: true }).eq("grp", "lesson").eq("state", "proposed").lte("created_at", iso(now - LESSON_CAPS.days * DAY + soon)).gt("created_at", iso(now - LESSON_CAPS.days * DAY)).then(count, () => null),
-    light ? null : db().from("skill_suggestions").select("id", { count: "exact", head: true }).eq("state", "proposed").lte("created_at", iso(now - SKILL_CAPS.suggestDays * DAY + soon)).gt("created_at", iso(now - SKILL_CAPS.suggestDays * DAY)).then(count, () => null),
     // loadHandbookRows reads an error as no rows, so a head count tells "can't read" apart
     light ? null : db().from("handbook_sections").select("id", { count: "exact", head: true }).eq("state", "kept").then((x) => (x.error ? null : loadHandbookRows()), () => null),
     // the Handbook's department pages count toward its recheck line, as on the Handbook page
@@ -146,7 +144,7 @@ export async function readOpsFacts(now = Date.now(), opts: { light?: boolean } =
     orgOn: sw.failed ? null : sw.on, orgSince: sw.at, scheduledJobs,
     hidden, unread: [...new Set(unread)], runsFrom,
     expiredApprovals: expired == null || expiryHours == null ? undefined : { count: expired, hours: expiryHours },
-    expiring: lessonsSoon == null && skillsSoon == null ? undefined : { lessons: lessonsSoon ?? 0, skills: skillsSoon ?? 0 },
+    expiring: lessonsSoon == null ? undefined : { lessons: lessonsSoon },
     handbookStale: stalePages ? { count: stalePages.length, days: stalePages.length ? Math.max(...stalePages) : 0 } : undefined,
     unused, connChecked,
     spend,

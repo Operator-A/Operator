@@ -67,7 +67,7 @@ refused((t) => { spec(t).tools.push(grantedAction.id); }, /only by an approver/)
 refused((t) => { spec(t).notionPages = [{ id: "0123456789abcdef0123456789abcdef", label: "Ours" }]; }, /Notion pages/);
 refused((t) => { t.agents[0].daily_budget_usd = 51; }, /daily budget/);
 
-// ---- shape and version (the community skills catalog still uses versionAtLeast and PACK_MAX_BYTES)
+// ---- shape and version (community jobs still use versionAtLeast, and the catalog PACK_MAX_BYTES)
 const head = { id: "x-pack", kind: "department", version: 1, name: "X", about: "A pack.", author: "Someone", license: "MIT", needs_operator: "0.1.0" };
 const deptShape = { ...head, departments: [], agents: [], seats: [], chains: [], goals: [], specs: {}, playbooks: {} };
 assert.deepEqual(packProblems(deptShape, "0.1.0"), []);

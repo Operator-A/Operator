@@ -186,7 +186,7 @@ only customer emails any action causes are Shopify's own shipping and refund con
   make drafts that wait for a person (no tool makes, changes, tries or reads an agent, and none files a proposal, since
   jobs slice 2, decided 2026-12-13), except `finish_run`, which only saves a Claude session's result onto the run of an
   agent that runs in Claude that started it, once, labelled as the session's words, with the pull request it names only when
-  GitHub shows it comes from that run's own branch, and the left-off note it names only onto that agent's own desk, as data, and the one lesson it names only as a lesson waiting for a person's Keep, checked against the evidence that run's note carried, and the one skill it names only as a suggestion waiting for the owner's Keep. `draft_skill` only saves a skill suggestion, which changes nothing until the owner keeps it in OPERATOR. `draft_job` only saves a job draft, which grants nothing and opens in the job editor until the owner's Save map. `draft_brand` only saves a brand book section as a draft,
+  GitHub shows it comes from that run's own branch, and the left-off note it names only onto that agent's own desk, as data, and the one lesson it names only as a lesson waiting for a person's Keep, checked against the evidence that run's note carried. `draft_job` only saves a job draft, which grants nothing and opens in the job editor until the owner's Save map. `draft_brand` only saves a brand book section as a draft,
   which changes nothing until the owner keeps it in OPERATOR. No tool approves or rejects a card,
   makes a draft live, puts an agent on duty, turns the org on, grants a custom tool, raises a budget or cap, or changes
   a vendor, connection or member.
@@ -277,19 +277,8 @@ only customer emails any action causes are Shopify's own shipping and refund con
   the agent's words and data, and nothing in a talk approves, sends or changes the draft; Revise with this sends it back with
   the approver's own lines as the note. An edited or sent-back draft is not clean for Allow. A lesson from an edit or a note
   waits for a person's Keep like any other.
-- Skills (`docs/skills.md`): a skill is words (a title, when to use it and steps) the business keeps in its library,
-  versioned; it never grants a tool or an action, never changes a cap or a level, and never picks a recipient, URL, product
-  or category. Only the owner adds, edits, goes back on or switches on a skill for an agent (decided 2026-12-10), within caps
-  in code (`SKILL_CAPS` in `core/skill-rules.ts`: 100 per business, 12 on per agent, steps 4,000 characters); code refuses a
-  skill holding an address, phone number or link. A run is told its switched-on skills by title and when to use them and opens
-  one's steps with `skill_read`, which comes with the desk and never through Can do or a playbook. Its Uses are hints, never
-  grants. An agent may suggest one new skill or better steps for one it opened, only at the end of a work run that finished
-  (an agent in Claude through `finish_run`, a member's Claude through `draft_skill`); it is stored as data in
-  `skill_suggestions` (2 waiting per agent, 10 per business, 14 days), changes nothing, and becomes a skill or a version only
-  through the owner's Keep. Built-in skills (`skills/`) and community skills (Operator-A/packs `skills/`, matched to their
-  sha256 and checked again in code) land in the library on for no one, as does an imported SKILL.md (words only); a newer
-  built-in or community version is offered, never applied by itself. The gateway
-  and integrations never read skills (lint).
+- Skills were removed (simpler menu slice 2, decided 2026-12-22): no page, no run list or `skill_read`, no suggestions from
+  `finish_run` or a member's Claude. Their tables stay until the owner drops them; no code reads or writes them.
 - Ops check (`docs/ops.md`): OPERATOR checking on itself for the owner is code only (no model, no agent, no run): fixed
   rules over the business's own rows, read through `db()`, every number worked out in code. It changes nothing by itself:
   each fix is a link, and it never grants a tool, raises a budget or cap, moves a Can do level or turns the org on. Error text it quotes is the run's words and never picks a

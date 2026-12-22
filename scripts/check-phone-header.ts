@@ -33,14 +33,14 @@ assert.equal(workingLine(0), null, "nothing running: the second line is just the
 assert.equal(workingLine(2), "2 working");
 
 // the back arrow: menu pages keep the menu, nested pages go up one level
-for (const top of ["/", "/jobs", "/inbox", "/handbook", "/skills", "/activity", "/connections", "/settings", "/live", "/settings/"])
+for (const top of ["/", "/jobs", "/inbox", "/handbook", "/activity", "/connections", "/settings", "/live", "/settings/"])
   assert.equal(phoneParent(top), null, `${top} is in the menu: it keeps the menu button`);
 const UP: [string, string][] = [
   ["/jobs/new", "/jobs"], ["/jobs/abc", "/jobs"], ["/jobs/abc?step=2", "/jobs"], ["/jobs/teammates/a1", "/jobs"], ["/jobs/abc/edit", "/jobs/abc"], ["/jobs/library", "/jobs/new"],
   ["/jobs/library/meta-ad", "/jobs/library"], ["/runs/42", "/activity"], ["/connections/c1", "/connections"],
   ["/connections/ai/claude", "/connections"], ["/connections/add", "/connections"], ["/handbook/voice", "/handbook"],
   ["/handbook/chapter/voice", "/handbook"], ["/handbook/interview/voice", "/handbook/voice"], ["/handbook/walk", "/handbook"],
-  ["/handbook/walk/voice", "/handbook/walk"], ["/settings/people", "/settings"], ["/skills/s1", "/skills"], ["/skills/browse", "/skills"],
+  ["/handbook/walk/voice", "/handbook/walk"], ["/settings/people", "/settings"],
 ];
 for (const [from, to] of UP) assert.equal(phoneParent(from), to, `${from} goes back to ${to}`);
 assert.equal(backHref("/jobs", new Map([["/jobs", "/jobs?step=2"]])), "/jobs?step=2", "back to the page as you left it");
