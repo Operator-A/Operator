@@ -347,9 +347,23 @@ export function HandbookSkel() {
       <div className="hb-head"><div className="hb-hl"><h1>Handbook</h1><Sk w="min(360px, 70vw)" h={12} /></div></div>
       <div className="hb-grid" aria-hidden="true">
         {[0, 1, 2, 3].map((i) => <div key={i} className="hb-card"><span style={{ display: "flex", justifyContent: "space-between" }}><Sk w="45%" h={17} /><Sk w={76} h={20} r={999} /></span><Sk w="90%" h={12} /><Sk w="70%" h={12} /><Sk w={110} h={11} style={{ marginTop: "auto" }} /></div>)}
-        <div className="hb-card wide hb-depts"><Sk w="25%" h={17} /><div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>{[0, 1].map((i) => <Sk key={i} w={150} h={52} r={14} />)}</div></div>
       </div>
+      <section className="rl-depts" aria-hidden="true"><div className="rl-dh"><Sk w={150} h={22} r={8} /><Sk w="min(560px, 90%)" h={12} /></div><div className="rl-dgrid">{[0, 1, 2].map((i) => <div key={i} className="rl-dt"><Sk w="50%" h={18} /><Sk w="90%" h={12} /><Sk w="60%" h={11} /></div>)}</div></section>
       <div className="hb-card" aria-hidden="true"><Sk w={120} h={15} /><Sk w="85%" h={12} />
+      </div>
+    </Status>
+  );
+}
+
+/** A rules page (saved rules slice 1): a department's or a job's. The crumb, the title, then the rules beside their side boxes. */
+export function RulesSkel() {
+  return (
+    <Status className="dp rl">
+      <span className="rl-crumb" aria-hidden="true"><Sk w={180} h={13} /></span>
+      <div className="rl-head" aria-hidden="true"><div className="rl-hl"><Sk w="min(300px, 70vw)" h={34} r={10} /><Sk w="min(520px, 90%)" h={13} /></div></div>
+      <div className="rl-cols" aria-hidden="true">
+        <div className="rl-main"><section className="rl-page">{[0, 1, 2].map((i) => <div key={i} className="rl-part"><Sk w={90} h={11} /><Sk w="92%" /><Sk w="75%" /></div>)}</section></div>
+        <aside className="rl-side"><section className="rl-box"><Sk w="50%" h={15} /><Sk w="85%" h={12} /><Sk w="70%" h={12} /></section><section className="rl-dark"><Sk w="60%" h={15} /><Sk w="80%" h={12} /></section></aside>
       </div>
     </Status>
   );

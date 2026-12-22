@@ -23,7 +23,7 @@ export const TENANT_TABLES = [
   "agent_runs", "agents", "approval_talk", "approvals", "audit_log", "avery_chat", "brain_snapshots", "brand_chat", "browser_sites", "channel_codes", "channel_sends", "business_facts", "campaign_results", "chain_drafts", "chain_fires", "chain_images", "chain_oks", "desk_files", "connector_requests",
   "crew_flow", "departments", "dept_chat", "email_suppressions", "expense_docs", "file_sources", "goal_readings", "goals", "handbook_sections", "handoff_days", "home_office", "inbound_events", "inbox_done", "job_desk_files", "job_draft_turns", "job_drafts", "job_files", "job_map_runs", "job_map_steps", "job_maps", "job_start_queue", "job_start_tokens", "jobs", "kpi_snapshots",
   "mcp_connection_events", "mcp_connections", "mcp_custom_servers", "mcp_grants", "member_channels", "members", "memory_events", "org_keys", "org_packs", "plans", "playbook_lessons", "policies",
-  "policy_log", "proposals", "questions", "reactions", "reports", "run_steps", "seats", "setup_checks", "signup_codes", "status_alerts", "tax_packets", "trips", "trust_levels", "usage_ledger", "vault_uses", "vendors", "wholesale_leads",
+  "policy_log", "proposals", "questions", "reactions", "reports", "rule_pages", "run_steps", "seats", "setup_checks", "signup_codes", "status_alerts", "tax_packets", "trips", "trust_levels", "usage_ledger", "vault_uses", "vendors", "wholesale_leads",
 ] as const;
 /** The orgs themselves: readable (only the current one), never written through db(). */
 export const ORGS_TABLE = "orgs";

@@ -86,6 +86,7 @@
     "check:tools-step": "npx --yes tsx --conditions=react-server scripts/check-tools-step.ts",
     "check:claude-key": "npx --yes tsx scripts/check-claude-key.ts",
     "check:speed": "npx --yes tsx scripts/check-speed.ts",
+    "check:rules": "npx --yes tsx scripts/check-rules.ts",
     "check:skeletons": "npx --yes tsx scripts/check-skeletons.ts",
     "check:wording": "npx --yes tsx scripts/check-wording.ts",
     "check:signout": "npx --yes tsx scripts/check-signout.ts",

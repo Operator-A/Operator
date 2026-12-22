@@ -279,6 +279,12 @@ only customer emails any action causes are Shopify's own shipping and refund con
   waits for a person's Keep like any other.
 - Skills were removed (simpler menu slice 2, decided 2026-12-22): no page, no run list or `skill_read`, no suggestions from
   `finish_run` or a member's Claude. Their tables were dropped in slice 3.
+- Saved rules (`docs/rules.md`, decided 2026-12-22): the owner's own rules, like a CLAUDE.md, on one page per department (the
+  label on jobs, case aside) and one per job (`rule_pages`, versioned). Only the owner writes or goes back on a page, audited,
+  within `RULE_CAPS` in code (`core/rule-page-rules.ts`: 2,000 characters a page, 30 rules); code refuses a link, address or
+  phone number. Every model, tool, compare and Claude task step reads its department's and job's rules fenced as the owner's
+  words before its own directions, which win; a rule never grants a tool, changes a cap or what a step may do, or picks a
+  recipient, URL, product or category, and the gateway and integrations never read rules (lint).
 - Ops check (`docs/ops.md`): OPERATOR checking on itself for the owner is code only (no model, no agent, no run): fixed
   rules over the business's own rows, read through `db()`, every number worked out in code. It changes nothing by itself:
   each fix is a link, and it never grants a tool, raises a budget or cap, moves a Can do level or turns the org on. Error text it quotes is the run's words and never picks a

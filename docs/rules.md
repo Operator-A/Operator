@@ -1,0 +1,71 @@
+# Saved rules for departments and jobs
+
+Spec: "OPERATOR: Saved rules for departments and jobs spec" in Claude Docs, https://claude.ai/artifact/5gtABnVN8bppUy2xPvBGPW.
+Design: https://claude.ai/artifact/AjKBXE3Fmx8g5NzrzeL8ew. Build Board: epic Order 980, slices 980.1 to 980.3. Decided
+2026-12-22.
+
+The owner keeps rules for how work is done, in their own words, like a CLAUDE.md: one page per **department** (the label
+on jobs, matched with case aside) and one page per **job**. Every step of a job reads, in order: the Handbook card, its
+department's rules, its job's rules, then its own directions on the map. When two disagree, the more specific one wins.
+
+This replaces the Handbook's old department pages (one per org-chart department, read only by seated agents), which job
+steps never reached; their tiles linked to a page removed in jobs slice 2.
+
+## Rules (enforced in code)
+
+- A rule is words. It never grants a tool or an action, never changes a cap or what a step may do, and never picks a
+  recipient, URL, product or category. The block a step reads says so, and is fenced as the owner's words (`rulesBlock`).
+- Only the owner writes a page: Edit as text, Add a rule, Forget, Go back (`dashboard/ruleActions.ts`, each `asRole("owner")`
+  first, audited `rules_edit`, `rules_add`, `rules_forget`, `rules_back`). Members and approvers read them.
+- Caps in code (`RULE_CAPS` in `core/rule-page-rules.ts`): 2,000 characters a page, 30 rules, 240 characters a rule, 300 for
+  what a department is for, 40 department pages a business. A link, email address or phone number is refused anywhere on a
+  page (`OUTSIDE_POINTER`).
+- The gateway and integrations never read rules (lint: `core/rule-pages` and `core/rule-page-rules` are in the memory group).
+
+## Pages
+
+- **Handbook › Departments** (`/handbook`, `DeptTiles`): one tile per job label and per department page with rules, A to Z:
+  its rule count, its first rule, and the jobs that read it ("7 jobs · A, B and 5 more"). A job with no department reads only
+  the Handbook and its own rules.
+- **A department's rules** (`/handbook/dept/<label>`, `DeptRulesView`): What it's for, then Always, Never and Good to know,
+  each rule with where it came from ("You wrote"); its ⋯ menu forgets it. Add a rule (a part and a line), Edit as text
+  (`?edit=1`: the whole page as text with a heading per part, one rule per line, with a character count). The side: Jobs that
+  read these (each to its own rules), What each step reads, in order, and Versions with Go back.
+- **A job's rules** (`/jobs/<id>/rules`, `JobRulesView`, linked as **Rules · N** in the job's header, beside Edit map; the
+  department chip there opens the department's page): this job's rules (Add, Edit as text, ⋯ Forget), Also reads: its
+  department's rules, the steps and which read rules, What a step reads (a preview worked out in code, `readsPreview`), and
+  Versions.
+- On a phone the pages stack; the pill header names the department (or "Rules"), and the back arrow goes to the Handbook or
+  the job.
+
+## What reads them
+
+`rulesForStep(jobId)` (`core/rule-pages.ts`, one read round: the job's label and the live pages) builds the block for:
+
+- model and tool steps (`stepPrompt`, before "How it's done", so the step's own directions come last and win),
+- compare steps (`comparePrompt`, both models),
+- Claude task steps (`stepFireNote`, the note OPERATOR sends the task).
+
+Picture and video steps send a short prompt straight to a picture or video model and don't read rules. Before the migration
+is applied, steps read no rules and the pages say a database update is needed.
+
+## Storage (migration `20270328090000_rule_pages.sql`)
+
+`rule_pages`: one row per version of a page: `scope` (`dept` or `job`), `dept_key` (the label in lower case) and `dept_name`,
+or `job_id` (deleted with its job), `version`, `live` (one live version per page, unique index), `purpose`, `lines` (jsonb:
+`part` always / never / know, `text`, `src` {kind you / answer / send_back / edits / run / import, at, label?, run_id?}),
+`note` (what changed, shown on Versions), `made_by`, `created_at`. `org_id` with the `org_rows` policy; in `TENANT_TABLES`.
+A save adds a new version and moves `live` to it; a rule already on the page keeps where it came from (`keepSources`).
+
+## Next slices
+
+- Slice 2: Remember this on a step's answer (this step, this job, every job in the department), what a run read in its feed,
+  and "Read in N runs" on the pages.
+- Slice 3: suggested rules (from runs, send-backs and edits) wait for the owner's Keep; import a CLAUDE.md or SKILL.md; the
+  old org-chart department pages, their drafts and the department lines on agents' cards are removed.
+
+## Tests
+
+`npm run check:rules` (`scripts/check-rules.ts`): reading and writing pages as text, caps and refusals, sources, Add and
+Forget, the fenced block and its order, department tiles from labels, the preview, the phone header, and the wiring (table,
+owner-only audited actions, every words step and Claude task reads the block, picture and video steps don't, lint).

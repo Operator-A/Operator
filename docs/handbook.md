@@ -96,9 +96,9 @@ builds on is kept (`opensFor`).
 ## Pages (handbook slice 1)
 
 - **Handbook** (`/handbook`, `app/(room)/handbook/page.tsx`, in the sidebar under Company): "N edits wait for you",
-  the chapter cards (About us, Products and prices, Policies with one bar segment per section, Voice, Departments;
-  Products and prices shows what is chosen and "Live from Shopify" once a collection is; Departments shows a tile per
-  department, "Kept · 3 rules", each opening its page), and Waiting for you: every waiting
+  the chapter cards (About us, Products and prices, Policies with one bar segment per section, Voice; Products and prices
+  shows what is chosen and "Live from Shopify" once a collection is), then Departments (saved rules slice 1,
+  `docs/rules.md`: a tile per job label with its saved rules, each opening its rules page), and Waiting for you: every waiting
   draft (`waitingRows`) with Look and Keep (owner only). On a phone the cards stack and the waiting button lists them.
 - **A chapter** (`/handbook/chapter/policies`, `/handbook/chapter/voice`, `dashboard/components/handbookChapter.tsx`):
   "N of M sections kept", a bar, one button to the next step (`nextUp`), and the chapter's sections as cards
@@ -106,7 +106,9 @@ builds on is kept (`opensFor`).
 - **Products and prices** (`/handbook/chapter/products`, `dashboard/components/handbookProducts.tsx`, slice 2): the
   collections, product fields and offer terms agents may use (moved from Settings), and how an agent sees one product,
   live from Shopify. No sections, no drafts, never in the card (`docs/product-facts.md`).
-- **A department's page** (`/handbook/dept/<id>`, `dashboard/components/handbookDept.tsx`, slice 3): How we work
+- **A department's page** (replaced by saved rules, `docs/rules.md`, decided 2026-12-22: `/handbook/dept/<label>` is now the
+  department's rules page, which every job step with that label reads. The old page below was removed in jobs slice 2; its
+  rows, drafts and card lines go in saved rules slice 3.) Was: (`/handbook/dept/<id>`, slice 3): How we work
   (What we're for, What we watch, How work moves, Rules of thumb; `DEPT_FIELDS`), saved in the owner's words and kept
   as saved (`saveHowWeWork`, owner only, audited `handbook_dept_page`, checked by `checkDeptPage`: caps, no links), and
   the rules this team follows (department rules in `agent_memory`, added and forgotten with `orgAddDeptRule` /
@@ -190,9 +192,9 @@ builds on, in the rail. On a phone the rail becomes a row of dots under the titl
   never by a model. How you look never asks (agents don't read it). The page shows an amber banner with **Edit** and
   **Yes, still true** (owner only, `confirmStillTrue`, audited `handbook_still_true`), which only stamps `checked_at`
   on the kept row (`confirmKept`): nothing agents read changes. For a day after, it says "Confirmed today. Next check in
-  90 days." A chapter card's chip says Still true? (a draft wins), and a department tile says "Still true? · N days".
-- **Waiting for you** on the Handbook page (`waitingList`): drafts to keep, general sections and department pages,
-  oldest first, then the Still true? rows, longest unlooked first; a section with a draft waiting doesn't also ask.
+  90 days." A chapter card's chip says Still true? (a draft wins).
+- **Waiting for you** on the Handbook page (`waitingList`): drafts to keep (general sections; the old department pages'
+  drafts no longer show, saved rules slice 1), oldest first, then the Still true? rows, longest unlooked first; a section with a draft waiting doesn't also ask.
 - **Department drafts**: a department page's draft shows on its page with Keep this version and Discard (owner only,
   the same `keepBrand` / `discardBrand`); keeping it is checked as a department page and scoped to its own department.
 - **Today**: the Company page's Needs you has one "N handbook edits wait for you" row (`handbookNeedLine`) linking to

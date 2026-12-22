@@ -836,11 +836,14 @@ const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 /** The step's own words plus what earlier steps handed it, marked as data. Code writes it; the model only reads it. */
 export function stepPrompt(p: { job: string; step: ModelStep | ActionStep; n: number; of: number; today: string; inputs: readonly { title: string; output: string }[]; practice: boolean; again?: string | null; feedsPick?: boolean; perRun?: number; batch?: { n: number; earlier: readonly string[] }; asking?: string; answer?: string | null; note?: string | null;
   /** What started the run (job starts slice 1): code's words with the event's fields fenced as data (startedNote). */
-  started?: string | null }): string {
+  started?: string | null;
+  /** The owner's saved rules (saved rules slice 1, docs/rules.md): rulesBlock's words, fenced as the owner's. */
+  rules?: string | null }): string {
   const s = p.step;
   const inputs = p.inputs.slice(0, 12).map((x) => ({ step: x.title, output: x.output.slice(0, JOBMAP_CAPS.inputChars) }));
   return [
     `Today is ${p.today}. You do one step of the job “${p.job}”: step ${p.n} of ${p.of}, “${s.title}”. Do only this step, with the tools you have, then call finish.`,
+    ...(p.rules ? [p.rules] : []),
     `How it's done:\n${s.instructions}`,
     ...(s.teammate && s.brief ? [`In this job: ${s.brief}`] : []),
     ...(s.goesIn ? [`What goes in: ${s.goesIn}`] : []),

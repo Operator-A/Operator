@@ -10,7 +10,7 @@ import { writeBlocker } from "@/core/gateway";
 import { controlsOn } from "./session";
 import { alerting, needs } from "./needs";
 import { deptOf } from "@/core/org-rules";
-import { loadDeptDrafts, loadHandbookRows } from "@/core/handbook";
+import { loadHandbookRows } from "@/core/handbook";
 import { HANDBOOK_HREF, draftsOf, handbookNeedLine, waitingRows } from "@/core/handbook-rules";
 import { DONE_DAYS, inFlight, approvalExpiry, canMarkDone, doneKey, type FyiAbout, type InboxCard } from "./inbox-rules";
 import { db } from "@/core/db";
@@ -56,12 +56,11 @@ const NO_TRUST = (e: unknown): TrustView => ({ offers: [], scheduled: [], lines:
 export async function loadInbox(f: Floor, full = true): Promise<InboxData> {
   const org = f.chart;
   const controls = controlsOn();
-  const [view, trust, blocker, hbRows, deptDrafts, asked, doneRows, photos, ops, mine, team] = await Promise.all([
+  const [view, trust, blocker, hbRows, asked, doneRows, photos, ops, mine, team] = await Promise.all([
     getApprovals(full).catch(() => null),
     full ? trustView().catch(NO_TRUST) : Promise.resolve(NO_TRUST(null)),
     !full ? Promise.resolve(null) : !controls ? Promise.resolve("Real runs are off on this OPERATOR") : writeBlocker().catch(() => null),
     loadHandbookRows().catch(() => null),
-    loadDeptDrafts().catch(() => ({} as Awaited<ReturnType<typeof loadDeptDrafts>>)),
     allOpenQuestions().catch(() => [] as QuestionRow[]),
     // FYIs marked done (decided 2026-12-09); none until that migration is applied. The Ops check's Not now rows (`ops:`) stay out
     db().from("inbox_done").select("card_key, title, done_at").not("card_key", "like", "ops:%").gt("done_at", new Date(f.now - DONE_DAYS * 864e5).toISOString()).order("done_at", { ascending: false }).limit(300)
@@ -131,7 +130,7 @@ export async function loadInbox(f: Floor, full = true): Promise<InboxData> {
     cards.push(card({ id: `fy_ops_${x.key.replace(/[^A-Za-z0-9_.~:-]/g, "_").slice(0, 80)}`, kind: "fyi", source: "fyi", ref: x.key, agentId: null, who: "Ops check", deptId: null, dept: "Ops check", about: "ops", title: x.title, createdAt: new Date(f.now).toISOString(), expiresAt: null, href: link ? link.href : "/activity#ops", linkLabel: link ? link.label : "Open the Ops check", line: x.why, sig: x.sig }));
   }
   // handbook edits waiting for the owner's Keep (handbook slice 4): one FYI, as the Today row was
-  const hb = [...(hbRows ? waitingRows(draftsOf(hbRows)).map((w) => w.what.split(":")[0]) : []), ...Object.keys(deptDrafts).map((id) => deptName(id) ?? id)];
+  const hb = hbRows ? waitingRows(draftsOf(hbRows)).map((w) => w.what.split(":")[0]) : [];
   const hbLine = handbookNeedLine(hb.length);
   if (hbLine) cards.push(card({ id: "fy_handbook", kind: "fyi", source: "fyi", ref: "handbook", agentId: null, who: "Handbook", deptId: null, dept: "Handbook", about: "handbook", title: hbLine, createdAt: new Date(f.now).toISOString(), expiresAt: null, href: `${HANDBOOK_HREF}#waiting`, line: `${hb.join(", ")}. Agents don’t read a draft until you keep it.` }));
 
