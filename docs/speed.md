@@ -132,7 +132,7 @@ sheets with no loading frame. Slices: 1 the live poll, 2 saves that answer fast,
     `dashboard/skeleton-rules.ts` names which skeleton stands for which page component, and the check fails when the
     page's frame or title changes without its skeleton. The Overview's skeleton draws the map or the list as the link
     asks (`?view=`), New job's the chat's first screen or a map (`?draft=`, `?job=`, `?from=`, `?blank=`), the Inbox's only
-    the open card on a phone when the link opens one (`?open=`), a skill's New skill at `/skills/new`, and a handbook chapter's
+    the open card on a phone when the link opens one (`?open=`), and a handbook chapter's
     Products at its own path. A page that draws its parts straight into the column (Settings sections, Connections, a run's
     replay) gets a skeleton that does the same. A
     loading screen imports only React, Next's navigation hooks and the skeleton modules, and never waits on anything.

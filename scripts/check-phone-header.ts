@@ -17,9 +17,9 @@ const frame = read("app/(room)/layout.tsx");
 const pill = read("dashboard/components/phoneTitle.tsx");
 
 // 1. rules
-assert.equal(phoneTitle("/"), "Overview");
-assert.equal(phoneTitle("/?view=feed"), "Overview", "the feed is the Overview too");
-assert.equal(phoneTitle("/jobs"), "Overview");
+assert.equal(phoneTitle("/"), "Feed", "home is the Feed (simpler menu, decided 2026-12-22)");
+assert.equal(phoneTitle("/jobs"), "Jobs");
+assert.equal(phoneTitle("/jobs/teammates/a1"), "Teammate");
 assert.equal(phoneTitle("/jobs/new"), "New job");
 assert.equal(phoneTitle("/jobs/abc"), "Job");
 assert.equal(phoneTitle("/jobs/abc/edit"), "Job");
@@ -33,18 +33,18 @@ assert.equal(workingLine(0), null, "nothing running: the second line is just the
 assert.equal(workingLine(2), "2 working");
 
 // the back arrow: menu pages keep the menu, nested pages go up one level
-for (const top of ["/", "/?view=feed", "/jobs", "/inbox", "/team", "/handbook", "/skills", "/activity", "/connections", "/settings", "/live", "/settings/"])
+for (const top of ["/", "/jobs", "/inbox", "/handbook", "/activity", "/connections", "/settings", "/live", "/settings/"])
   assert.equal(phoneParent(top), null, `${top} is in the menu: it keeps the menu button`);
 const UP: [string, string][] = [
-  ["/jobs/new", "/"], ["/jobs/abc", "/"], ["/jobs/abc?step=2", "/"], ["/jobs/abc/edit", "/jobs/abc"], ["/jobs/library", "/jobs/new"],
-  ["/jobs/library/meta-ad", "/jobs/library"], ["/runs/42", "/activity"], ["/team/a1", "/team"], ["/connections/c1", "/connections"],
+  ["/jobs/new", "/jobs"], ["/jobs/abc", "/jobs"], ["/jobs/abc?step=2", "/jobs"], ["/jobs/teammates/a1", "/jobs"], ["/jobs/abc/edit", "/jobs/abc"], ["/jobs/library", "/jobs/new"],
+  ["/jobs/library/meta-ad", "/jobs/library"], ["/runs/42", "/activity"], ["/connections/c1", "/connections"],
   ["/connections/ai/claude", "/connections"], ["/connections/add", "/connections"], ["/handbook/voice", "/handbook"],
   ["/handbook/chapter/voice", "/handbook"], ["/handbook/interview/voice", "/handbook/voice"], ["/handbook/walk", "/handbook"],
-  ["/handbook/walk/voice", "/handbook/walk"], ["/settings/people", "/settings"], ["/skills/s1", "/skills"], ["/skills/browse", "/skills"],
+  ["/handbook/walk/voice", "/handbook/walk"], ["/settings/people", "/settings"],
 ];
 for (const [from, to] of UP) assert.equal(phoneParent(from), to, `${from} goes back to ${to}`);
-assert.equal(backHref("/", new Map([["/", "/?view=feed"]])), "/?view=feed", "back to the Overview's Feed if that's how you left it");
-assert.equal(backHref("/team", new Map([["/", "/?view=feed"]])), "/team", "a page you haven't seen: its plain link");
+assert.equal(backHref("/jobs", new Map([["/jobs", "/jobs?step=2"]])), "/jobs?step=2", "back to the page as you left it");
+assert.equal(backHref("/handbook", new Map([["/jobs", "/jobs?step=2"]])), "/handbook", "a page you haven't seen: its plain link");
 
 // 2. source
 assert.match(frame, /<PhoneTitle biz=\{biz\.name\} working=\{live\.length\} \/>/, "the frame draws the pill with the business and the working count");

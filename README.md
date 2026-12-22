@@ -59,21 +59,20 @@ OPERATOR charges nobody. There is no plan and no credits: every model runs on yo
 ## Layout
 
 ```
-app/(room)/          the app: Overview, jobs, Inbox, Team, Handbook, Skills, Connections, Activity, Settings
+app/(room)/          the app: Feed, Jobs, Inbox, Handbook, Connections, Activity, Settings
 app/api/             the scheduler (/api/dispatch), the work queue (/api/jobs), live event hooks, OPERATOR's MCP server
-core/                jobs (core/jobmaps.ts), the runner, the tool gateway, trust levels, tenancy, the vault, skills
+core/                jobs (core/jobmaps.ts), the runner, the tool gateway, trust levels, tenancy, the vault
 dashboard/           server actions (each checks the member's role) and components
 integrations/        mcp.ts (the one MCP client) and our own MCP servers, one file per service
-skills/              built-in skills
 supabase/migrations/ the schema
 ```
 
-Community jobs and skills live in [Operator-A/packs](https://github.com/Operator-A/packs).
+Community jobs live in [Operator-A/packs](https://github.com/Operator-A/packs).
 
 ## Docs
 
-Start with `docs/job-maps.md` (jobs) and `docs/overview.md` (Home). `docs/` also covers the Inbox and trust levels,
-every connection, the Browser, the handbook, skills, teammates and learning, OPERATOR's MCP server, tenancy and
+Start with `docs/job-maps.md` (jobs) and `docs/overview.md` (the Feed and the Jobs map). `docs/` also covers the Inbox and trust levels,
+every connection, the Browser, the handbook, teammates and learning, OPERATOR's MCP server, tenancy and
 self-hosting.
 
 ## Checks

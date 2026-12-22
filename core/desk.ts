@@ -33,20 +33,19 @@ const safeId = (id: string) => { if (!/^[a-z0-9_]{1,60}$/.test(id)) throw new Er
 
 /**
  * A short read of the desk (agent desk slice 4) for a Claude routine's fire note and OPERATOR MCP's get_agent: where it
- * left off, how many notebook lines it has, how many skills are on for it (docs/skills.md) and its files' names. Never the lines themselves. Read only.
+ * left off, how many notebook lines it has and its files' names. Never the lines themselves. Read only.
  */
-export async function deskSummary(agentId: string): Promise<{ leftOff: LeftOff | null; lines: number; skills: number; files: string[] }> {
+export async function deskSummary(agentId: string): Promise<{ leftOff: LeftOff | null; lines: number; files: string[] }> {
   safeId(agentId);
-  const [mem, files, skills] = await Promise.all([
+  const [mem, files] = await Promise.all([
     db().from("agent_memory").select("id, grp, text, source, source_tag, trust, state, created_at").eq("agent_id", agentId)
       .in("grp", ["standing_order", "note", "working", "left_off"]).in("state", ["kept", "proposed"]).limit(200),
     db().from("desk_files").select(FILE_COLS).eq("agent_id", agentId).is("removed_at", null).order("created_at", { ascending: false }).limit(DESK_CAPS.files + 10),
-    db().from("agent_skills").select("skill_id", { count: "exact", head: true }).eq("agent_id", agentId).eq("enabled", true),
   ]);
   if (mem.error) throw new Error(mem.error.message);
   const rows = (mem.data ?? []) as DeskRow[];
   return {
-    leftOff: leftOffOf(rows), lines: notebook(rows, "").length, skills: skills.error ? 0 : skills.count ?? 0,
+    leftOff: leftOffOf(rows), lines: notebook(rows, "").length,
     files: files.error ? [] : deskFiles((files.data ?? []) as DeskFileRow[]).map((f) => f.name),
   };
 }

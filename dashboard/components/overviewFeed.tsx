@@ -7,7 +7,7 @@
 // a model's words, and says so. Ask is Ask about this run (run feed slice 3): the same action, caps and checks as on the
 // run's own feed. Run again and Run it for real are the job's Run (StartRun), the same action and preflight.
 import Link from "next/link";
-import { useState, useTransition, type ReactNode } from "react";
+import { useState, useTransition } from "react";
 import { askJobRun } from "@/dashboard/jobmapActions";
 import { SplitBar } from "@/dashboard/components/charts";
 import { StartRun } from "@/dashboard/components/jobsClient";
@@ -16,17 +16,15 @@ import { RunLines } from "@/dashboard/components/recapThumb";
 
 const TONE: Readonly<Record<string, string>> = { good: "good", bad: "bad", muted: "" };
 
-export function OverviewFeed({ days, filters, week, canAsk, bar }: {
+export function OverviewFeed({ days, filters, week, canAsk }: {
   days: readonly FeedDay[]; filters: readonly { key: string; label: string; n: number }[]; week: FeedWeek | null;
   /** an approver: may ask about a run */ canAsk: boolean;
-  /** the phone's Map / Feed row and its round + */ bar: ReactNode;
 }) {
   const [f, setF] = useState("all");
   const shown = days.map((d) => ({ ...d, cards: d.cards.filter((c) => feedKeeps(c, f)) })).filter((d) => d.cards.length);
   const weekBox = week && f === "all" ? <Week w={week} /> : null;
   return (
     <div className="of">
-      <div className="ov-bar of-bar"><div className="ov-tools">{bar}</div></div>
       <div className="of-split">
         <div className="of-main">
           <div role="group" aria-label="Show" className="of-chips">
@@ -36,7 +34,7 @@ export function OverviewFeed({ days, filters, week, canAsk, bar }: {
               </button>
             ))}
           </div>
-          {!shown.length && <p className="of-empty">{f === "you" ? "Nothing waits on you. Every run that needs you shows here." : "No runs in the last 7 days. Start a job from the Map and its run shows here."}</p>}
+          {!shown.length && <p className="of-empty">{f === "you" ? "Nothing waits on you. Every run that needs you shows here." : "No runs in the last 7 days. Start a job from Jobs and its run shows here."}</p>}
           {shown.map((d, i) => (
             <section key={d.day} aria-label={d.label}>
               <h2 className="of-day">{d.label}</h2>

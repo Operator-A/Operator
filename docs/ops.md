@@ -109,7 +109,6 @@ panel without lighting the dot.
 | --- | --- | --- |
 | 3 or more approval cards expired unanswered in 7 days (the gateway's stale ones, after `approval_expiry_hours`) | Worth a look | Open the Inbox |
 | Lessons waiting for a Keep that expire within 2 days | Worth a look | See the lessons |
-| Skill suggestions that expire within 2 days | Worth a look | See the skills |
 | Kept Handbook pages past Still true? (90 days unlooked at), general and department pages | Worth a look | Open the Handbook |
 | Connections signed in for over 30 days, not paused, that no run's tool step or approval card used in 30 days, in one row | Worth a look | Open Connections |
 

@@ -23,6 +23,7 @@ import { PhoneTitle } from "@/dashboard/components/phoneTitle";
 import { ThinkingRoot } from "@/dashboard/components/thinking";
 import { thinkingView } from "@/dashboard/thinking";
 import { THINKING_START } from "@/core/thinking-rules";
+import { NAV_TOP } from "@/dashboard/nav-rules";
 
 // a message to Avery (the Company page) or to a head (a department page) is a run on that page. Every Control Room page
 // has the same limit (click-speed slice 5): Vercel groups pages with the same settings into one function, so a click
@@ -49,18 +50,9 @@ export default async function RoomLayout({ children }: { children: React.ReactNo
     .map((r) => ({ id: r.id, name: floor.byId[r.agent_id]?.name ?? r.agent_id, status: r.status, live: isLive(r, floor.now) }));
   // the red count: everything to Approve or Answer in the Inbox (decided 2026-12-09), from the floor's counts, no extra read
   const waiting = redOfFloor(floor);
-  // the Overview is home (docs/overview.md, decided 2026-12-13): the jobs map, or the list, then the Inbox; Settings sits apart at the bottom
-  const nav = [
-    { href: "/", match: ["/", "/jobs", "/jobs/*"], icon: "layout-grid", label: "Overview" },
-    // Team (jobs slice 3b): steps that proved themselves, named by the owner
-    { href: "/team", match: ["/team", "/team/*"], icon: "users", label: "Team" },
-    // the Inbox carries the red count: everything to Approve or Answer
-    { href: INBOX_HREF, match: [INBOX_HREF], icon: "inbox", label: "Inbox", count: waiting ? String(waiting) : undefined, red: true },
-    // the Handbook (handbook slice 1): what every step's model reads
-    { href: "/handbook", match: ["/handbook", "/handbook/*"], icon: "book-open", label: "Handbook" },
-    // Skills (docs/skills.md): the business's written ways to do a task
-    { href: "/skills", match: ["/skills", "/skills/*"], icon: "sparkles", label: "Skills" },
-  ];
+  // the menu (dashboard/nav-rules.ts, simpler menu, decided 2026-12-22): Feed is home, then Jobs, the Inbox with the red
+  // count (everything to Approve or Answer) and the Handbook; Settings sits apart at the bottom
+  const nav = NAV_TOP.map((it) => (it.href === INBOX_HREF ? { ...it, count: waiting ? String(waiting) : undefined, red: true } : it));
   // Activity is the Ops check and Runs on one page (docs/ops.md): a red dot only while something cheap to count is broken (failed or late jobs, paused connections)
   const more = [
     { href: ACTIVITY_HREF, match: [ACTIVITY_HREF, "/runs*"], icon: "activity", label: "Activity", dot: broken ? `${broken} need${broken === 1 ? "s" : ""} a look` : undefined },

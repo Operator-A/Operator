@@ -53,7 +53,7 @@ function useMovement(working: boolean, sig: string) {
 /** marks: each step's connections by "<job id>/<step key>", from the profiles in code (decided 2026-12-15): the first rides
  *  in the square's corner as a small badge, all of them show in the step's panel. */
 /** recaps: each job's last ended run's recap as a row, by job id (run recaps slice 3), shown under the job's name. */
-export function OverviewMap({ ov, time, ready, owner, viewSwitch, newJob, marks = {}, recaps = {} }: { ov: Overview; time: ThenNow | null; ready: readonly ReadyStep[]; owner: boolean; viewSwitch?: ReactNode; newJob?: ReactNode; marks?: Readonly<Record<string, readonly MarkData[]>>; recaps?: Readonly<Record<string, RecapCard>> }) {
+export function OverviewMap({ ov, time, ready, owner, newJob, marks = {}, recaps = {} }: { ov: Overview; time: ThenNow | null; ready: readonly ReadyStep[]; owner: boolean; newJob?: ReactNode; marks?: Readonly<Record<string, readonly MarkData[]>>; recaps?: Readonly<Record<string, RecapCard>> }) {
   const [sel, setSel] = useState<string | null>(null);
   const swipe = useSwipeDown<HTMLElement>({ onClose: () => setSel(null), media: "(max-width: 720px)" });
   useMovement(ov.working, ov.sig);
@@ -74,10 +74,8 @@ export function OverviewMap({ ov, time, ready, owner, viewSwitch, newJob, marks 
   return (
     <div className="ov">
       <div className="ov-bar">
-        {/* phone: Map / List with their words and New job share one row (one view, decided 2026-12-21) */}
         <div className="ov-tools">
-        {viewSwitch}
-        {/* phone: New job is the round + at the end of this row (decided 2026-12-14); hidden on wide screens */}
+        {/* phone: New job is the round + at the end of the key's row (decided 2026-12-14, 2026-12-22); hidden on wide screens */}
         {newJob}
         </div>
         <div className="ov-legend" aria-label="Key">

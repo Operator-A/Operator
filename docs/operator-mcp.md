@@ -1,5 +1,9 @@
 # OPERATOR's own MCP server: Claude as a front door
 
+> **Skills removed (simpler menu slice 2, decided 2026-12-22).** The Skills page, a run's skills list and `skill_read`,
+> skill suggestions from `finish_run` and `draft_skill`, `list_skills` and `get_skill`, built-in and community skills are
+> gone. Their tables stay until the owner drops them. What follows about skills is history.
+
 > **Agent tools removed (jobs slice 2, part 3e, decided 2026-12-13).** `create_agent`, `update_agent` and `try_agent`, the
 > try code (`core/agent-try.ts`) and the Move an agent from a Claude project guide on Settings > Connected apps are gone:
 > jobs are made in OPERATOR's job editor, and each step's hidden doer comes from saving the job. The draft tools left are

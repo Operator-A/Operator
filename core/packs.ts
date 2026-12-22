@@ -1,5 +1,5 @@
 // The one pack OPERATOR still installs (docs/setup.md): setup's Chief of Staff, a data file in packs/. Department and agent
-// packs left with the agents (decided 2026-12-13); community skills are read by core/skills-catalog.ts. check:packs checks
+// packs left with the agents (decided 2026-12-13); community jobs are read by core/jobs-catalog.ts. check:packs checks
 // the file. Nothing else in the app reads packs/.
 import { packProblems, type DepartmentPack } from "@/core/pack-rules";
 import { OPERATOR_VERSION } from "@/core/version";

@@ -27,6 +27,13 @@ const nextConfig: NextConfig = {
       { source: "/brand", destination: "/handbook/chapter/voice", permanent: false },
       { source: "/brand/:path*", destination: "/handbook/:path*", permanent: false },
       { source: "/settings/schedule", destination: "/settings", permanent: false },
+      // the Team page left the menu (simpler menu, decided 2026-12-22): teammates are on Jobs, each one's page under it
+      // (remove after 2027-01-21; check:nav says when)
+      { source: "/team", destination: "/jobs", permanent: false },
+      { source: "/team/:id", destination: "/jobs/teammates/:id", permanent: false },
+      // Skills left the app (simpler menu slice 2, decided 2026-12-22): old links land on Jobs. Remove after 2027-01-21.
+      { source: "/skills", destination: "/jobs", permanent: false },
+      { source: "/skills/:path*", destination: "/jobs", permanent: false },
     ];
   },
   async rewrites() {
