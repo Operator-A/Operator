@@ -24,6 +24,7 @@ const SETTINGS = (folder: string): PageSkel => ({ folder, skel: "SettingsSkel", 
 export const PAGE_SKELS: readonly PageSkel[] = [
   { folder: "", skel: "OverviewSkel", page: "dashboard/components/jobs.tsx:JobsHome", frame: "dp jb ov-page" },
   { folder: "jobs", skel: "OverviewSkel", page: "dashboard/components/jobs.tsx:JobsHome", frame: "dp jb ov-page" },
+  { folder: "reports/[dept]", skel: "ReportSkel", page: "dashboard/components/deptReport.tsx:ReportPage", frame: "dp jb of dr" },
   { folder: "jobs/[id]", skel: "JobSkel", page: "dashboard/components/jobs.tsx:JobPage", frame: "dp jb" },
   { folder: "jobs/[id]/edit", skel: "EditSkel", page: "dashboard/components/jobsClient.tsx:JobEditor", frame: "dp jb" },
   { folder: "jobs/new", skel: "NewJobSkel", page: "dashboard/components/jobChat.tsx:JobChat", frame: "dp jb jc", title: "New job" },

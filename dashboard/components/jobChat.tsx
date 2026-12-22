@@ -75,13 +75,14 @@ function OpenChats({ chats }: { chats: readonly OpenChat[] }) {
   );
 }
 
-export function JobChat({ draft, seed, job, startLive, picks, total, chats = [], chips, menu, caps }: { draft: Talk | null; seed?: Seed; job?: { id: string; title: string }; startLive?: JobMap; picks: Pick[]; total: number; chats?: readonly OpenChat[]; chips: readonly string[]; menu: EditorMenu; caps: { usd: number; chars: number } }) {
+export function JobChat({ draft, seed, job, startLive, picks, total, chats = [], chips, menu, caps, say }: { draft: Talk | null; seed?: Seed; job?: { id: string; title: string }; startLive?: JobMap; picks: Pick[]; total: number; chats?: readonly OpenChat[]; chips: readonly string[]; menu: EditorMenu; caps: { usd: number; chars: number };
+  /** words to start the box with, unsent (a department report's suggestion, department reports slice 1) */ say?: string }) {
   const router = useRouter();
   // a saved job's chat opens with a marker of when it was made; it stays on top whatever the talk brings back
   const made = draft?.turns[0]?.id === "made" ? draft.turns[0] : null;
   const [talk, setTalk] = useState<Talk | null>(draft ? (made ? { ...draft, turns: draft.turns.slice(1) } : draft) : seed ? { id: "", turns: seed.turns, map: seed.map, left: [] } : null);
   const [chatOn, setChatOn] = useState(seed?.kind !== "blank");
-  const [words, setWords] = useState("");
+  const [words, setWords] = useState(say ?? "");
   const [waiting, setWaiting] = useState<string | null>(null);
   const [slow, setSlow] = useState(false);
   const [err, setErr] = useState<string | null>(null);

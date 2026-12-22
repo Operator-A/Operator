@@ -10,12 +10,13 @@ import { JobsHome } from "@/dashboard/components/jobs";
 import { recapCards } from "@/core/recaps";
 import { atLeast } from "@/core/roles";
 import { HOME_VIEWS } from "@/dashboard/nav-rules";
+import { latestReports } from "@/core/dept-reports";
 
 // Home is the Feed (docs/overview.md, simpler menu, decided 2026-12-22): every job run of the last 7 days as a feed of cards.
 // The jobs map is its own page, Jobs (/jobs). Old links still land: the map view opens Jobs, the feed and list views this page.
 // A business still setting up goes to /start first. Read rounds: the session, time zone, jobs with their latest runs, the
 // daily who-does-it rows and the Feed's runs with their steps, side by side; then one trust read for every tool step's level beside the runs' recaps (their metrics,
-// cards and files, then the pictures' links) and who stopped each stopped run (the audit log). Cards, filters and the week are worked
+// cards and files, then the pictures' links) and who stopped each stopped run (the audit log) and each department's newest report. Cards, filters and the week are worked
 // out in code (core/overview-feed-rules.ts).
 // every Control Room page has the same limit, so a click lands on a warm function (layout.tsx)
 export const maxDuration = 300;
@@ -38,14 +39,17 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ v
   const others = fed ? fed.runs.filter((r) => got.runs.get(r.job_id)?.id !== r.id) : [];
   const stopped = fed ? fed.runs.filter((r) => r.state === "stopped").map((r) => r.id) : [];
   // one trust read for every tool step's level, for the week's AI-does share; a level that can't be read reads as Ask me
-  const [handoffs, cards, stoppedBy] = await Promise.all([jobHandoffs(got.jobs).catch(() => new Map()),
+  // and each department's newest report for the Feed's department card (department reports slice 1)
+  const [handoffs, cards, stoppedBy, reports] = await Promise.all([jobHandoffs(got.jobs).catch(() => new Map()),
     recapCards([...got.runs.values(), ...others], layouts, new Map([...got.steps, ...(fed?.steps ?? [])])).catch(() => ({})),
-    stopped.length ? stoppedByOf(stopped, me.email).catch(() => ({})) : Promise.resolve({})]);
+    stopped.length ? stoppedByOf(stopped, me.email).catch(() => ({})) : Promise.resolve({}),
+    latestReports(now).catch(() => new Map())]);
   const common = { jobs: got.jobs, runs: got.runs, steps: got.steps, tz, owner, approver, now, me: me.email, waiting: got.waiting, cards };
   if (!fed) return <JobsHome {...common} view="feed" missing={"missing" in fr ? fr.missing : undefined} />;
   const time = thenNow(days, whoCounts(got.jobs, allowedOf(handoffs)), localDate(tz));
   const feed = feedOf({ runs: fed.runs, steps: fed.steps, jobs: got.jobs, recaps: cards, tz, today: localDate(tz), stoppedBy });
   for (const d of feed) for (const c of d.cards) { const r = fed.runs.find((x) => x.id === c.runId); if (r) c.sugg = askSuggestions(r.steps, fed.steps.get(r.id) ?? []).slice(0, 2); }
   const week = feedWeek({ runs: fed.runs.filter((r) => Date.parse(r.started_at) >= Date.parse(since)), steps: fed.steps, time });
-  return <JobsHome {...common} view="feed" feed={{ days: feed, filters: feedFilters(feed), week }} />;
+  const last = Object.fromEntries([...reports].map(([d, r]) => [d, { state: r.state, headline: r.body?.headline ?? null }]));
+  return <JobsHome {...common} view="feed" feed={{ days: feed, filters: feedFilters(feed), week, reports: last }} />;
 }
