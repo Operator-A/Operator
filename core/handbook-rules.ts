@@ -649,7 +649,7 @@ export const HANDBOOK_HREF = "/handbook";
 /** A chapter's page (Policies, Voice), which lists its sections. */
 export const chapterHref = (c: "products" | "policies" | "voice") => `/handbook/chapter/${c}`;
 
-/** The Handbook page's chapters, in the mockup's order. Products is read live from Shopify and Departments has one page per department (deptHref): neither has general sections. */
+/** The Handbook page's chapters, in the mockup's order. Products is read live from Shopify and Departments are the job labels, each with its rules page (docs/rules.md): neither has general sections. */
 export const CHAPTERS: readonly { id: ChapterId; title: string; sub: string; ids: readonly SectionId[]; soon?: string }[] = [
   { id: "about", title: "About us", sub: "What you sell, where, and who works here.", ids: ["about"] },
   { id: "products", title: "Products and prices", sub: "What agents may say about your products, read live from Shopify.", ids: [] },
@@ -735,9 +735,6 @@ export function checkDeptPage(raw: unknown): { fields: Fields } | { problem: str
   return r;
 }
 
-/** Department pages live at /handbook/dept/<department id>. */
-export const deptHref = (deptId: string) => `/handbook/dept/${encodeURIComponent(deptId)}`;
-
 /** The card lines for one department's kept page, for the agents seated in it. */
 export function deptCardLines(name: string, fields: Fields | null | undefined): string[] {
   if (!fields) return [];
@@ -763,17 +760,6 @@ export function deptLinesFor(seatDept: string | null | undefined, company: boole
   if (!seatDept) return [];
   const p = pages.find((x) => x.id === seatDept);
   return p ? deptCardLines(p.name, p.fields) : [];
-}
-
-/**
- * A department tile's line on the Handbook page: "Kept · 3 rules", "Not written · 1 rule", and from slice 4
- * "1 draft · 2 rules" (red) or "Still true? · 104 days" (amber), to the mockup's tiles.
- */
-export function deptTileLine(kept: boolean, rules: number, more: { draft?: boolean; staleDays?: number | null } = {}): string {
-  const r = `${rules} rule${rules === 1 ? "" : "s"}`;
-  if (more.draft) return `1 draft · ${r}`;
-  if (kept && more.staleDays != null) return `Still true? · ${more.staleDays} days`;
-  return `${kept ? "Kept" : "Not written"} · ${r}`;
 }
 
 // ---- Proposed edits and Still true? (handbook slice 4). handbook_draft (an agent's report tool) stages a draft of any
@@ -841,16 +827,12 @@ export type WaitingRow = { id: string; what: string; who: string; href: string; 
  */
 export function waitingList(
   drafts: Partial<Record<SectionId, BrandRow>>,
-  depts: readonly { id: string; name: string; draft: BrandRow | null; stale: { id: string; days: number } | null }[],
   stale: Partial<Record<SectionId, { id: string; days: number }>>,
 ): WaitingRow[] {
-  const keep = [
-    ...waitingRows(drafts).map((w) => ({ id: w.id, what: w.what, who: w.who, href: w.href, button: "Keep" as const, at: drafts[w.section]?.created_at ?? "" })),
-    ...depts.flatMap((d) => (d.draft ? [{ id: d.draft.id, what: `${flat(d.name)}: how we work`, who: whoDrafted(d.draft), href: deptHref(d.id), button: "Keep" as const, at: d.draft.created_at }] : [])),
-  ].sort((a, b) => a.at.localeCompare(b.at));
+  const keep = waitingRows(drafts).map((w) => ({ id: w.id, what: w.what, who: w.who, href: w.href, button: "Keep" as const, at: drafts[w.section]?.created_at ?? "" }))
+    .sort((a, b) => a.at.localeCompare(b.at));
   const old = [
     ...SECTION_IDS.flatMap((id) => (stale[id] && !drafts[id] ? [{ id: stale[id]!.id, what: `${sectionOf(id).title}: still true?`, who: `Not looked at in ${stale[id]!.days} days`, href: handbookHref(id), button: "Yes, still true" as const, at: "", days: stale[id]!.days }] : [])),
-    ...depts.flatMap((d) => (d.stale && !d.draft ? [{ id: d.stale.id, what: `${flat(d.name)}: still true?`, who: `Not looked at in ${d.stale.days} days`, href: deptHref(d.id), button: "Yes, still true" as const, at: "", days: d.stale.days }] : [])),
   ].sort((a, b) => b.days - a.days).map((r) => ({ id: r.id, what: r.what, who: r.who, href: r.href, button: r.button, at: r.at }));
   return [...keep, ...old];
 }

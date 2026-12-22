@@ -8,7 +8,7 @@ import "server-only";
 import { db } from "@/core/db";
 import { orgId } from "@/core/tenancy";
 import {
-  handbookCard, checkDeptPage, checkSection, deptDraftOf, deptLinesFor, draftsOf, keptOf, nextVersion, sectionOf, DEPT_SECTION,
+  handbookCard, checkDeptPage, checkSection, deptLinesFor, draftsOf, keptOf, nextVersion, sectionOf, DEPT_SECTION,
   type BrandRow, type BrandSource, type Fields, type Kept, type SectionId,
 } from "@/core/handbook-rules";
 import { loadOrg } from "@/core/org";
@@ -66,17 +66,6 @@ export async function loadHandbookCard(agentId?: string): Promise<string> {
 export async function loadDeptPages(): Promise<Record<string, { fields: Fields; version: number; keptAt: string | null; row: BrandRow }>> {
   const rows = await keptRows();
   return Object.fromEntries(rows.filter((r) => r.section === DEPT_SECTION && r.department_id).map((r) => [r.department_id as string, { fields: r.fields as Fields, version: r.version, keptAt: r.kept_at, row: r }]));
-}
-
-/** Each department's newest waiting draft (slice 4), by department id: one read of department drafts and kept versions. */
-export async function loadDeptDrafts(): Promise<Record<string, BrandRow>> {
-  const { data, error } = await db().from("handbook_sections").select(`${COLS}, department_id`).eq("section", DEPT_SECTION).in("state", ["draft", "kept"]).limit(200);
-  if (error) return {};
-  const by = new Map<string, BrandRow[]>();
-  for (const r of (data ?? []) as KeptRow[]) if (r.department_id) by.set(r.department_id, [...(by.get(r.department_id) ?? []), r]);
-  const out: Record<string, BrandRow> = {};
-  for (const [id, rows] of by) { const d = deptDraftOf(rows); if (d) out[id] = d; }
-  return out;
 }
 
 /**
