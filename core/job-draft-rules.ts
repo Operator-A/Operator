@@ -44,7 +44,7 @@ export const DRAFTER_NAME = "Job drafter";
 /** The Job drafter's id starts with this (a step's doer starts with s_). */
 export const DRAFTER_PREFIX = "jd_";
 /** Models to draft with, best first; else the first ready one. */
-export const DRAFT_MODELS: readonly string[] = ["claude-sonnet-5-5", "claude-haiku-5-5"];
+export const DRAFT_MODELS: readonly string[] = ["claude-sonnet-5-6", "claude-haiku-5-5"];
 export type DraftSource = "words" | "claude";
 export const SOURCE_WORDS: Readonly<Record<DraftSource, string>> = { words: "Drafted from your words", claude: "Drafted by your Claude" };
 
