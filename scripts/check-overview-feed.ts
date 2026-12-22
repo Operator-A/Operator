@@ -3,11 +3,12 @@
 // holding is not yours, running, done, stopped); practice runs keep their chip and never count as needing you; the cap of 40
 // cards; filters (All, Needs you with its count, each department); the week block's numbers; numbers only from code (a
 // recap's tiles, never Spent); and the wiring: ?view=feed, the List gone and its links sent to the Feed, the feed read in
-// Home's first round, Ask through askJobRun (approver, the run feed's caps), the rules pure, the loading screen a feed.
+// Home's first round, Ask through askJobRun (approver, the run feed's caps), the rules pure, the loading screen a feed. And
+// the clearer cards (decided 2026-12-22): headline to the reader, did / didn't / gap lines, gaps, who stopped it, one next step.
 // Run: npm run check:overview-feed
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { FEED_CAPS, dayLabel, feedCard, feedFilters, feedKeeps, feedOf, feedWeek, needsYou, waitsOn, type FeedRunIn, type FeedStepIn } from "../core/overview-feed-rules";
+import { FEED_CAPS, dayLabel, feedCard, feedFilters, feedKeeps, feedOf, feedWeek, lineWords, needsYou, stepGaps, waitsOn, type FeedRunIn, type FeedStepIn } from "../core/overview-feed-rules";
 import type { JobStep } from "../core/jobmap-rules";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
@@ -34,32 +35,63 @@ assert.equal(waitsOn(run("r", { state: "stopped" }), rows("done", "blocked", "wa
 assert.equal(needsYou(run("r", { state: "running" }), rows("done", "holding", "waiting")), true);
 assert.equal(needsYou(run("r", { state: "running", practice: true }), rows("done", "holding", "waiting")), false, "a practice run never counts as needing you");
 
-// cards: code's words and buttons; an ended run's headline is its recap's; tiles are the recap's, never Spent, at most 3
-const recap = { line: "Two drafts for the Guji page are ready", thumb: null, tiles: [{ label: "Pages", value: "3" }, { label: "Spent", value: "$0.41" }, { label: "Words", value: "620" }, { label: "Cards", value: "2" }, { label: "More", value: "9" }] };
+// cards (clearer run cards, decided 2026-12-22): what happened to the reader, what it did / didn't / what got in its way,
+// one next step, each step; code's words, except a headline from the step the owner picked; tiles only when they're the point
+const recap = { line: "Subject: two drafts", thumb: null, tiles: [{ label: "Pages", value: "3", keep: true }, { label: "Spent", value: "$0.41" }, { label: "Rows", value: "62", sub: "step 1" }, { label: "Words", value: "620", keep: true }, { label: "Cards", value: "2", keep: true }, { label: "More", value: "9", keep: true }] };
 let c = feedCard(run("r1"), rows("done", "done", "done"), job, recap, TZ);
-assert.equal(c.head, "Two drafts for the Guji page are ready");
-assert.equal(c.line, "3 of 3 steps done · $0.41 spent");
-assert.deepEqual(c.tiles.map((t) => t.label), ["Pages", "Words", "Cards"], "tiles skip Spent and stop at three");
+assert.equal(c.head, "Finished all 3 steps", "a step's raw first line is never the headline");
+assert.equal(c.chip, "Done");
+assert.deepEqual(c.lines, [{ mark: "did", text: "Read products" }, { mark: "did", text: "Save to store" }, { mark: "did", text: "Pick a draft" }]);
+assert.deepEqual(c.tiles.map((t) => t.label), ["Pages", "Words", "Cards"], "only numbers the owner picked or that moved, at most three");
+assert.equal(feedCard(run("r1"), rows("done", "done", "done"), job, { ...recap, picked: true }, TZ).head, "Subject: two drafts", "the owner's picked headline step stays");
 assert.equal(c.time, "8:06 AM", "the time is the business's, when the run ended");
 assert.equal(c.day, "2026-12-21");
 assert.deepEqual(c.act, { label: "Open run", dark: false });
+assert.equal(c.needs, false);
 assert.equal(c.href, "/jobs/j1?run=r1");
+assert.deepEqual(c.steps.map((x) => x.state), ["Done", "Done", "Done"]);
+// gaps: a done step's gaps, or a tool step's "Nothing to propose", make it Done with gaps and count in Needs you
+const gapped: FeedStepIn[] = [{ key: "a", idx: 0, state: "done", gaps: ["No sales pace for 3 items"] }, { key: "b", idx: 1, state: "done", output: "Nothing to propose: no received-stock file was uploaded.\nMore." }, { key: "c", idx: 2, state: "done" }];
+c = feedCard(run("g"), gapped, job, undefined, TZ);
+assert.equal(c.chip, "Done, 2 gaps"); assert.equal(c.gaps, 2); assert.equal(c.needs, true);
+assert.equal(c.head, "Finished all 3 steps, with 2 gaps to fill");
+assert.deepEqual(c.lines.slice(0, 2), [{ mark: "gap", text: "Read products: No sales pace for 3 items" }, { mark: "gap", text: "Save to store had nothing to propose: no received-stock file was uploaded." }]);
+assert.equal(c.lines.length, 4, "at most four lines");
+assert.deepEqual(c.act, { label: "See what's missing", dark: true });
+assert.equal(feedCard(run("gp", { practice: true }), gapped, job, undefined, TZ).needs, false, "a practice run never needs you");
+assert.deepEqual(stepGaps({ key: "x", idx: 0, state: "blocked", gaps: ["x"] }), [], "only a done step has gaps");
+assert.equal(lineWords("**Hi** there\nfriend"), "Hi there friend");
+assert.ok(lineWords("word ".repeat(80)).length <= FEED_CAPS.lineChars && lineWords("word ".repeat(80)).endsWith("…"));
+// waiting, stuck, running
 c = feedCard(run("r2", { state: "running", ended_at: null }), rows("done", "holding", "waiting"), job, undefined, TZ);
-assert.equal(c.head, "1 card waits for your OK");
-assert.equal(c.line, "1 of 3 steps done · 1 card in the Inbox · $0.41 spent");
+assert.equal(c.head, "1 card waits for your OK"); assert.equal(c.chip, "Needs you"); assert.equal(c.needs, true);
 assert.deepEqual(c.act, { label: "Review 1 card", dark: true });
 assert.equal(c.time, "now");
 assert.deepEqual(c.tiles, [], "a running run shows no tiles yet");
+assert.deepEqual(c.steps.map((x) => x.state), ["Done", "Waits on you", "Not reached"]);
 c = feedCard(run("r3", { state: "running" }), rows("done", "done", "yours"), job, undefined, TZ);
-assert.equal(c.head, "Pick a draft waits for you"); assert.equal(c.act?.label, "Answer");
-c = feedCard(run("r4", { state: "running" }), rows("done", "blocked", "waiting"), job, undefined, TZ);
-assert.equal(c.head, "Step 2 is stuck: Save to store"); assert.deepEqual(c.act, { label: "Fix it", dark: true });
+assert.equal(c.head, "Step 3 of 3, Pick a draft, waits for you"); assert.equal(c.act.label, "Answer");
+c = feedCard(run("r4", { state: "running" }), [{ key: "a", idx: 0, state: "done" }, { key: "b", idx: 1, state: "blocked", why: "Shopify refused the key." }, { key: "c", idx: 2, state: "waiting" }], job, undefined, TZ);
+assert.equal(c.head, "Step 2 of 3 is stuck: Save to store"); assert.equal(c.chip, "Stuck"); assert.deepEqual(c.act, { label: "Fix it", dark: true });
+assert.deepEqual(c.lines[0], { mark: "gap", text: "Shopify refused the key." });
 c = feedCard(run("r5", { state: "running" }), rows("doing", "waiting", "waiting"), job, undefined, TZ);
-assert.equal(c.head, "Working on Read products"); assert.equal(c.act?.label, "Watch it");
-c = feedCard(run("r6", { state: "stopped", practice: true, spent_usd: 0 }), rows("done", "blocked", "waiting"), job, undefined, TZ);
-assert.equal(c.head, "Stopped", "no recap: code's word");
-assert.equal(c.line, "1 of 3 steps done · practice run: nothing was sent");
-assert.equal(c.practice, true);
+assert.equal(c.head, "Working on step 1 of 3, Read products"); assert.equal(c.act.label, "Watch it"); assert.equal(c.chip, "Running");
+// stopped: by the reader or someone else, where it stopped, what it didn't get to, and Run again
+c = feedCard(run("r6", { state: "stopped" }), rows("done", "blocked", "blocked"), job, undefined, TZ, "you");
+assert.equal(c.chip, "Stopped by you"); assert.equal(c.head, "You stopped this at step 2 of 3, Save to store");
+assert.deepEqual(c.lines, [{ mark: "not", text: "Didn't get to Save to store or Pick a draft" }, { mark: "did", text: "Read products" }]);
+assert.deepEqual(c.act, { label: "Run again", dark: true, start: { practice: false } });
+assert.deepEqual(c.steps.map((x) => x.state), ["Done", "Stopped here", "Not reached"]);
+c = feedCard(run("r7", { state: "stopped", practice: true, spent_usd: 0 }), rows("done", "blocked", "waiting"), job, undefined, TZ, "other");
+assert.equal(c.chip, "Stopped"); assert.equal(c.head, "Stopped at step 2 of 3, Save to store");
+assert.deepEqual(c.act.start, { practice: true }, "a stopped practice run starts again as practice");
+assert.equal(c.practice, true); assert.equal(c.needs, false);
+// practice done: previews only, Run it for real
+c = feedCard(run("r8", { practice: true }), rows("done", "done", "done"), job, undefined, TZ);
+assert.equal(c.head, "Practice run finished all 3 steps. Nothing was sent or saved.");
+assert.deepEqual(c.lines[0], { mark: "not", text: "Practice run: the tool steps only made previews" });
+assert.equal(c.steps[1].state, "Preview only");
+assert.deepEqual(c.act, { label: "Run it for real", dark: true, start: { practice: false } });
 
 // the feed: newest first by day, running runs on top of today, runs of jobs no longer saved left out, at most 40
 const runs = [
@@ -114,6 +146,11 @@ const feedUi = read("dashboard/components/overviewFeed.tsx");
 assert.match(feedUi, /askJobRun\(c\.jobId, c\.runId, t\)/, "Ask is Ask about this run, the same action");
 assert.match(read("dashboard/jobmapActions.ts"), /export async function askJobRun[\s\S]{0,200}asRole\("approver"\)/, "the action checks the role again");
 assert.match(feedUi, /the model’s words/, "an answer says whose words it is");
+assert.match(feedUi, /<StartRun jobId=\{c\.jobId\} practice=\{c\.act\.start\.practice\}/, "Run again is the job's own Run, with its preflight");
+assert.match(feedUi, /c\.act\.start && canAsk/, "only a member who may start runs gets Run again");
+assert.match(home, /stoppedByOf\(stopped, me\.email\)/, "who stopped a run is read beside the recaps");
+assert.match(read("core/jobmaps.ts"), /export async function stoppedByOf[\s\S]{0,400}\.eq\("action", "stop_job"\)/, "from the audit log's stop rows");
+assert.match(read("core/jobmaps.ts"), /export async function feedRuns[\s\S]{0,900}withAsks\(/, "the feed reads each step's gaps");
 assert.ok(!/router\.refresh\(\)/.test(feedUi), "no refresh after an action");
 const css = read("app/globals.css");
 assert.ok(!/\.jb-(list|waits|handed|run-up|cover|dots)\b/.test(css), "the List's styles are gone");

@@ -128,7 +128,7 @@ const rules = read("core/overview-rules.ts");
 assert.ok(!/import[^;]+from "[^"]*(llm|runner|gateway|db|jobmaps)"/.test(rules), "the map's rules ask no model and read nothing");
 const home = read("app/(room)/page.tsx");
 assert.ok(/Promise\.all\(\[requireSession\(\), getTz\(\), listJobs\(\), handoffHistory\(\),\s*view === "feed" \? feedRuns\(/.test(home), "Home reads in one parallel round, the feed's runs beside the jobs");
-assert.ok(/await Promise\.all\(\[jobHandoffs\(got\.jobs\)\.catch\(\(\) => new Map\(\)\), cardsOf\(\)\]\)/.test(home), "one trust read for every tool step beside the recaps; unreadable reads as Ask me");
+assert.ok(/await Promise\.all\(\[jobHandoffs\(got\.jobs\)\.catch\(\(\) => new Map\(\)\), cardsOf\(\)[,\]]/.test(home), "one trust read for every tool step beside the recaps; unreadable reads as Ask me");
 assert.ok(/const view = v === "feed" \? "feed" : "map";/.test(home) && /if \(v === "list"\) redirect\("\/\?view=feed"\);/.test(home), "Map is the default view; an old List link opens the Feed");
 assert.ok(/redirect\("\/\?view=feed"\)/.test(read("app/(room)/jobs/page.tsx")), "/jobs opens Home's Feed");
 const jobsView = read("dashboard/components/jobs.tsx");
