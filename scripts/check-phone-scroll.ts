@@ -138,7 +138,7 @@ async function measure() {
     // the Overview's phone controls (decided 2026-12-13, + in the tools row 2026-12-14): its chip row scrolls inside the page and never widens it
     const chips = ["AI does it 12", "AI drafts, you check 3", "You do it 4", "Needs you 2", "Blocked 1"].map((t) => `<span><i class="ov-sw w-ai"></i>${t}</span>`).join("");
     const ovHtml = `<div class="dp jb ov-page map" id="pane"><div class="jb-head"><div class="jb-title"><h1>Overview</h1><p>sub</p></div></div>
-      <div class="ov"><div class="ov-bar"><div class="ov-tools"><nav class="jb-glass ov-view ov-view-bar"><a class="on"><svg class="ov-vic" width="16" height="16"></svg><span class="ov-vtx">Map</span></a><a><svg class="ov-vic" width="16" height="16"></svg><span class="ov-vtx">List</span></a></nav><a class="ov-plus">+</a></div><div class="ov-legend">${chips}</div></div>
+      <div class="ov"><div class="ov-bar"><div class="ov-tools"><a class="ov-plus">+</a></div><div class="ov-legend">${chips}</div></div>
       <div class="ov-split"><div class="ov-grid"><section class="jb-glass ov-dept"><div class="ov-job"><div class="ov-steps">${'<div class="ov-cell"><button class="ov-sq"></button></div>'.repeat(8)}</div></div></section></div></div></div></div>`;
     for (const w of [320, 375, 390]) {
       const t = await browser.newPage({ viewport: { width: w, height: 760 } });

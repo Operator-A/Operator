@@ -1,56 +1,30 @@
-// Born teammates (docs/job-maps.md, jobs slice 3b, decided 2026-12-13): the Team page and a teammate's page, per the
-// approved mockup. Server components: every number is worked out in code (core/teammate-rules.ts); the owner's taps are in
+// Born teammates (docs/job-maps.md, jobs slice 3b, decided 2026-12-13): the teammates under the jobs map and a teammate's
+// page. Server components: every number is worked out in code (core/teammate-rules.ts); the owner's taps are in
 // teamClient.tsx.
 import Link from "next/link";
 import { TEAMMATE } from "@/core/teammate-rules";
-import type { TeamView, TeammatePage } from "@/core/teammates";
-import { EditTeammate, TeammateOffer, UnTeammate } from "./teamClient";
+import type { TeamCard, TeammatePage } from "@/core/teammates";
+import { EditTeammate, UnTeammate } from "./teamClient";
 
-export function TeamHome({ v, owner, missing }: { v: TeamView | null; owner: boolean; missing?: string }) {
+/** The teammates under the jobs map (simpler menu, decided 2026-12-22: the Team page left the menu). An offer to name one is an
+ * Inbox card; each teammate opens its own page under Jobs. */
+export function TeammateList({ mates }: { mates: readonly TeamCard[] }) {
   return (
-    <div className="dp jb tm">
-      <div className="jb-head">
-        <div className="jb-title"><h1>Team</h1><p>Teammates are steps that proved themselves. Each keeps its record, lessons and Ask me / Allow, and you can put it on a step in any job.</p></div>
-      </div>
-      {missing && <p className="jb-note">{missing}</p>}
-      {v?.offers.map((o) => (
-        <section key={o.doer} className="jb-glass jb-hand tm-box" aria-label="Ready to become a teammate">
-          <span className="jb-lab tm-blue">Ready to become a teammate</span>
-          <b className="tm-big">“{o.step}” came back clean {o.streak} runs in a row</b>
-          <span className="jb-sub">In {o.job} · {o.model}{o.reads.length ? ` · reads ${o.reads.join(", ")}` : ""}{o.action ? ` · ${o.action}` : ""}</span>
-          {owner ? <TeammateOffer doer={o.doer} suggest={o.suggest} /> : <span className="jb-sub">The owner names it.</span>}
-          <span className="jb-sub">It keeps its record, lessons and level. Nothing else changes: the job runs the same.</span>
-        </section>
-      ))}
-      <section aria-label="Teammates" className="tm-list">
-        <span className="jb-lab">Teammates · {v?.teammates.length ?? 0}</span>
-        {v && !v.teammates.length && <p className="jb-sub">None yet. A step becomes one after {TEAMMATE.streak} clean runs in a row, when you say so.</p>}
+    <section aria-label="Teammates" className="jb-glass tm-box tm-list">
+      <span className="jb-lab">Teammates · {mates.length}</span>
+      {!mates.length && <p className="jb-sub">None yet. A step that comes back clean {TEAMMATE.streak} runs in a row is offered to you in the Inbox to name. Named ones show here, and on the steps they do.</p>}
+      {mates.length > 0 && (
         <div className="tm-grid">
-          {v?.teammates.map((t) => (
-            <Link key={t.id} href={`/team/${t.id}`} className="jb-glass tm-card">
+          {mates.map((t) => (
+            <Link key={t.id} href={`/jobs/teammates/${t.id}`} className="jb-glass tm-card">
               <div className="jb-row"><span className="tm-badge" aria-hidden="true">{t.initials}</span><div className="tm-who"><b>{t.name}</b><span>{t.what}</span></div></div>
               <div className="jb-row wrap"><span className="jb-chip grey">{t.model}</span>{t.action ? <span className="jb-chip blue">{t.action}</span> : <span className="jb-chip green">Writes words</span>}</div>
               <span className="jb-sub">In {t.jobs} {t.jobs === 1 ? "job" : "jobs"} · {t.record.runs} runs · {t.words}</span>
             </Link>
           ))}
         </div>
-      </section>
-      {v && v.proving.length > 0 && (
-        <section aria-label="Steps proving themselves" className="jb-glass tm-box">
-          <span className="jb-lab">Steps proving themselves</span>
-          <div className="tm-prove">
-            {v.proving.slice(0, 12).map((p) => (
-              <div key={p.doer} className="tm-prow">
-                <span className="tm-pname"><b>{p.step}</b> <span className="jb-sub">· {p.job}</span></span>
-                <span className="tm-bar" role="img" aria-label={`${p.streak} of ${TEAMMATE.streak}`}><i style={{ width: `${Math.min(100, (p.streak / TEAMMATE.streak) * 100)}%` }} /></span>
-                <span className="jb-sub">{p.streak} of {TEAMMATE.streak}</span>
-              </div>
-            ))}
-          </div>
-          <span className="jb-sub">A clean run is done the first time: no retry, no send-back, and its card applied as written. Anything else starts the count again. Code steps and your own steps don’t become teammates.</span>
-        </section>
       )}
-    </div>
+    </section>
   );
 }
 
@@ -58,7 +32,7 @@ export function TeammateView({ t, owner, models }: { t: TeammatePage; owner: boo
   const r = t.record;
   return (
     <div className="dp jb tm">
-      <nav aria-label="Breadcrumb" className="jb-crumb"><Link href="/team">Team</Link> / {t.name}</nav>
+      <nav aria-label="Breadcrumb" className="jb-crumb"><Link href="/jobs">Jobs</Link> / {t.name}</nav>
       <div className="jb-head">
         <span className="tm-badge big" aria-hidden="true">{t.initials}</span>
         <div className="jb-title"><h1>{t.name}</h1><p>{t.born ? <>Born from “{t.born.title}” in {t.born.jobTitle}</> : "A teammate"}</p></div>

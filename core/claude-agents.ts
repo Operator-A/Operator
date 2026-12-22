@@ -12,8 +12,6 @@ import { atLimit, readCodeWork, UNREAD, workLines, type RunPr } from "@/core/cod
 import { loadHandbookCard } from "@/core/handbook";
 import { deskSummary } from "@/core/desk";
 import { deskFireLines } from "@/core/desk-rules";
-import { saveSkillSuggestion, skillsForRun } from "@/core/skills";
-import { fireSkillsBlock, type RunSkill } from "@/core/skill-rules";
 import { saveLeftOff, saveLesson } from "@/core/memory";
 import { evidenceBlock, readEvidence, type Evidence } from "@/core/learning-rules";
 import { fireFits, fireNote, fireStart, finishable, FINISH, NO_RESULT, ROUTINE_CAPS, type RunsOn } from "@/core/routine-rules";
@@ -27,8 +25,6 @@ export interface ClaudeSession {
   /** The "Since your last run" lines the fire carried (docs/learning.md, slice 3): finish_run may then take one lesson,
    *  checked against exactly these (at most 8 short lines, already clipped). */
   evidence?: Evidence[];
-  /** Short ids of the skills the fire carried (docs/skills.md, slice 2): finish_run may suggest a change only to one of these. */
-  skills?: string[];
 }
 
 /** Where an agent runs. An agent row before the migration runs in OPERATOR. */
@@ -66,7 +62,7 @@ export async function fireLinked(agentId: string, runId: string | undefined, han
   if (!runId) return { status: "skipped", summary: "A linked agent runs only as a logged run." };
   const n = await firesLastHour(agentId);
   if (!fireFits(n.agent, n.org)) return { status: "skipped", summary: `Not fired: OPERATOR fires Claude routines at most ${ROUTINE_CAPS.perAgentHour} times an hour per agent and ${ROUTINE_CAPS.perOrgHour} per business.` };
-  const [{ data: run }, spec, { data: agent }, code, handbook, desk, skills] = await Promise.all([
+  const [{ data: run }, spec, { data: agent }, code, handbook, desk] = await Promise.all([
     db().from("agent_runs").select("trigger").eq("id", runId).maybeSingle(),
     loadSpec(agentId),
     db().from("agents").select("name").eq("id", agentId).maybeSingle(),
@@ -74,8 +70,6 @@ export async function fireLinked(agentId: string, runId: string | undefined, han
     loadHandbookCard(agentId).catch(() => ""),
     // its desk (agent desk slice 4): where it left off and its files' names, as data; a desk that can't be read leaves them out
     deskSummary(agentId).catch(() => null),
-    // its switched-on skills (docs/skills.md, slice 2), whole: a session can't call skill_read
-    skillsForRun(agentId).catch(() => [] as RunSkill[]),
   ]);
   const agentName = (agent?.name as string | undefined) ?? spec?.spec.name ?? agentId;
   // code work: the agent's open pull requests are counted first; at its limit the run doesn't start. If GitHub
@@ -93,7 +87,6 @@ export async function fireLinked(agentId: string, runId: string | undefined, han
   const text = fireNote({
     agentName, agentId, runId, work, handbook: !!handbook,
     desk: deskFireLines(desk?.leftOff?.text ?? null, desk?.files ?? []),
-    skills: fireSkillsBlock(skills) || null,
     // what happened since its last work run, as data (a work run only: withRun read it with its memory)
     evidence: evidence.length ? evidenceBlock(evidence) : null,
     start: fireStart(String(run?.trigger ?? "cron"), handoff?.kind),
@@ -107,7 +100,7 @@ export async function fireLinked(agentId: string, runId: string | undefined, han
     if (got.mayHaveStarted) return { status: "ok", summary: `[Claude] ${got.problem}` };
     throw new Error(got.problem);
   }
-  const session: ClaudeSession = { id: got.session.id, url: got.session.url, fired_at: new Date().toISOString(), finished_at: null, result: null, status: null, ...(evidence.length ? { evidence: [...evidence] } : {}), ...(skills.length ? { skills: skills.map((k) => k.short) } : {}) };
+  const session: ClaudeSession = { id: got.session.id, url: got.session.url, fired_at: new Date().toISOString(), finished_at: null, result: null, status: null, ...(evidence.length ? { evidence: [...evidence] } : {}) };
   const { error } = await db().from("agent_runs").update({ claude_session: session }).eq("id", runId);
   if (error) console.error("[claude-agents] session", error.message);
   return { status: "ok", summary: `[Claude] Started in Claude: ${got.session.url}. Its result shows here when the session calls finish_run.${unread ? ` ${UNREAD}` : ""}` };
@@ -117,7 +110,7 @@ export async function fireLinked(agentId: string, runId: string | undefined, han
  * Takes a Claude session's result onto its run (finish_run). Only a run of a linked agent that started a
  * session, once, within FINISH.withinHours. The result is the session's words: data, labelled as such.
  */
-export async function finishRun(runId: string, status: "ok" | "failed", result: string, numbers: Record<string, number> = {}, pr: RunPr | null = null, leftOff: string | null = null, lesson?: unknown, skill?: unknown, brief?: Brief): Promise<{ agentId: string; leftOffNote: string; lessonNote: string; lessonSaved: boolean; skillNote: string } | { problem: string }> {
+export async function finishRun(runId: string, status: "ok" | "failed", result: string, numbers: Record<string, number> = {}, pr: RunPr | null = null, leftOff: string | null = null, lesson?: unknown, brief?: Brief): Promise<{ agentId: string; leftOffNote: string; lessonNote: string; lessonSaved: boolean } | { problem: string }> {
   const { data, error } = await db().from("agent_runs").select("id, agent_id, claude_session, metrics").eq("id", runId).maybeSingle();
   if (error) throw new Error(error.message);
   if (!data) return { problem: "There is no run with that id in this business." };
@@ -154,18 +147,7 @@ export async function finishRun(runId: string, status: "ok" | "failed", result: 
         .catch((e) => ` Lesson not saved: ${e instanceof Error ? e.message : String(e)}.`)).trim();
     }
   }
-  // a skill (docs/skills.md, slice 2): one suggestion from a run that finished ok, a change only to a skill its note carried;
-  // the session read its connectors, so it is marked as from outside, and it waits for the owner's Keep
-  let skillNote = "";
-  if (skill !== undefined) {
-    if (status !== "ok") skillNote = "Skill not saved: only a run that finished ok may suggest one.";
-    else {
-      const r = await saveSkillSuggestion(skill, { agentId: data.agent_id as string, runId, source: "routine", by: data.agent_id as string, outside: true, opened: new Set(s?.skills ?? []) })
-        .catch((e) => ({ ok: false as const, text: e instanceof Error ? e.message : String(e) }));
-      skillNote = r.ok ? `Saved ${r.text}; it waits for the owner’s Keep in OPERATOR.` : `Skill not saved: ${r.text}`;
-    }
-  }
-  return { agentId: data.agent_id as string, leftOffNote, lessonNote, lessonSaved, skillNote };
+  return { agentId: data.agent_id as string, leftOffNote, lessonNote, lessonSaved };
 }
 
 /**

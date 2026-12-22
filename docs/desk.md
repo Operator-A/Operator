@@ -1,5 +1,9 @@
 # Agent desk
 
+> **Skills removed (simpler menu slice 2, decided 2026-12-22).** The Skills page, a run's skills list and `skill_read`,
+> skill suggestions from `finish_run` and `draft_skill`, `list_skills` and `get_skill`, built-in and community skills are
+> gone. Their tables stay until the owner drops them. What follows about skills is history.
+
 > **Chains removed (jobs slice 2, part 3c, decided 2026-12-12).** The chains engine is gone: no chain, schedule, event or approval starts an agent any more; agents run only as steps of jobs (`docs/job-maps.md`) or by hand. What follows about chains is history.
 
 
@@ -109,7 +113,7 @@ for the rows the timeline keeps.
 ## OPERATOR MCP
 
 `get_agent` adds `desk`: where it left off (with who wrote it; the agent's words are labelled data), how many notebook lines
-it has, how many skills are on for it (`skills_on`) and its files' names (`deskSummary` in `core/desk.ts`). Read only;
+it has and its files' names (`deskSummary` in `core/desk.ts`). Read only;
 nothing on a desk changes through MCP.
 
 ## Retire and packs

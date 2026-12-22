@@ -4,7 +4,7 @@
 // 2. Each matched page has a loading.tsx in its own folder that draws its skeleton from pageSkels.tsx.
 // 3. The skeleton and the page's component start their outer frame with the same classes, and a page whose title is
 //    fixed words shows them in both. A shared part (Settings' section heading) must be drawn by the page, and a second view
-//    of the same folder (New skill, Products) is held to the same skeleton.
+//    of the same folder (Products) is held to the same skeleton.
 // 4. Loading screens read nothing: pageSkels.tsx and every loading.tsx import only React, Next's navigation hooks and the
 //    skeleton modules, and never await.
 // 5. The old department page's loading screen (DeptSkel) and its styles stay gone.

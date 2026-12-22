@@ -135,9 +135,10 @@ assert.equal(w.spend.each, "about 51¢ a run, on your own keys");
 // wiring
 const rules = read("core/overview-feed-rules.ts");
 assert.ok(!/^import (?!type)/m.test(rules), "the feed's rules are pure: types only, no database, no model");
+// Home is the Feed (simpler menu, decided 2026-12-22); old ?view= links land where they meant
 const home = read("app/(room)/page.tsx");
-assert.match(home, /if \(v === "list"\) redirect\("\/\?view=feed"\);/, "an old List link opens the Feed");
-assert.match(home, /view === "feed" \? feedRuns\(since, FEED_CAPS\.cards\)/, "the feed's runs are read in the first round, capped");
+assert.match(home, /const to = HOME_VIEWS\[v \?\? ""\];\s*if \(to\) redirect\(to\);/, "an old Map, Feed or List link lands on its page");
+assert.match(home, /handoffHistory\(\),\s*feedRuns\(since, FEED_CAPS\.cards\)/, "the feed's runs are read in the first round, capped");
 assert.match(read("core/jobmaps.ts"), /export async function feedRuns[\s\S]{0,400}\.or\(`started_at\.gte\."\$\{since\}",state\.eq\.running`\)[\s\S]{0,200}\.limit\(limit\)/, "the last days' runs and any still running, at most the cap");
 const jobs = read("dashboard/components/jobs.tsx");
 assert.ok(!/jb-list|jb-waits|view === "list"|view=list/.test(jobs), "the List is gone");
@@ -155,7 +156,7 @@ assert.ok(!/router\.refresh\(\)/.test(feedUi), "no refresh after an action");
 const css = read("app/globals.css");
 assert.ok(!/\.jb-(list|waits|handed|run-up|cover|dots)\b/.test(css), "the List's styles are gone");
 assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{ \.of-card, \.of-dot \{ animation: none !important; \} \}/, "the rise and the pulse stop under reduced motion");
-assert.match(read("app/(room)/jobs/page.tsx"), /redirect\("\/\?view=feed"\)/);
-assert.match(read("app/(room)/jobs/loading.tsx"), /<OverviewSkel view="feed" \/>/, "the /jobs loading screen is the feed");
+assert.match(read("app/(room)/loading.tsx"), /if \(path === "\/"\) return <OverviewSkel view="feed" \/>;/, "Home's loading screen is the feed");
+assert.match(read("app/(room)/jobs/loading.tsx"), /<OverviewSkel view="map" \/>/, "the /jobs loading screen is the map");
 assert.ok(!/view=list/.test(read("dashboard/components/jobsClient.tsx") + read("dashboard/jobmapActions.ts")), "every Jobs link goes to the Feed");
 console.log("check:overview-feed ok");

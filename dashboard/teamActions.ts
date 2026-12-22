@@ -16,7 +16,7 @@ const DOER = /^s_[a-z0-9_]{1,58}$/;
 export async function makeTeammateNow(doer: string, name: string): Promise<Result> {
   const { me, no } = await asRole("owner"); if (no) return no;
   if (!DOER.test(String(doer))) return { ok: false, text: "That step isn't here." };
-  try { const res = await makeTeammate(doer, name, me); if (res.ok) { redraw(); return { ...res, href: `/team/${doer}` }; } return res; } catch (e) { return fail(e); }
+  try { const res = await makeTeammate(doer, name, me); if (res.ok) { redraw(); return { ...res, href: `/jobs/teammates/${doer}` }; } return res; } catch (e) { return fail(e); }
 }
 
 /** Not now: OPERATOR asks again after 10 more clean runs. Owner only. */
@@ -37,5 +37,5 @@ export async function editTeammateNow(id: string, fields: { name: string; instru
 export async function unTeammateNow(id: string): Promise<Result> {
   const { me, no } = await asRole("owner"); if (no) return no;
   if (!DOER.test(String(id))) return { ok: false, text: "That teammate isn't here." };
-  try { const res = await unTeammate(id, me); if (res.ok) { redraw(); return { ...res, href: "/team" }; } return res; } catch (e) { return fail(e); }
+  try { const res = await unTeammate(id, me); if (res.ok) { redraw(); return { ...res, href: "/jobs" }; } return res; } catch (e) { return fail(e); }
 }

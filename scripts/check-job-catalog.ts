@@ -2,14 +2,14 @@
 // against the catalog, no problems, no step dropped), holds no doer, teammate or schedule, no address, phone number or link
 // anywhere, keeps its words within caps (refused, never cut), and is offered only when it matches its sha256 in index.json,
 // is the id and version listed and isn't a built-in id; index.json's jobs list is read line by line; an exported job leaves
-// out what belongs to the business and reads back as a valid file; and the wiring: community jobs are read like community
-// skills (GET only, no redirects, a size cap, once an hour), only through findLibraryJob by id, setup's pick stays built in,
+// out what belongs to the business and reads back as a valid file; and the wiring: community jobs are read through one catalog
+// fetch (GET only, no redirects, a size cap, once an hour), only through findLibraryJob by id, setup's pick stays built in,
 // using one only opens the editor, the packs repo's check covers jobs, and the gateway and integrations never read them.
 // Run: npm run check:job-catalog
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { JOB_FILE_CAPS, checkJobEntry, checkJobFile, jobCatalogFile, jobFileFor, jobIdFromTitle, readJobIndex, sharedLine, type JobEntry } from "../core/job-catalog-rules";
-import { sha256 } from "../core/skill-catalog-rules";
+import { sha256 } from "../core/catalog-rules";
 import { LIBRARY, libraryMap } from "../core/job-library";
 import { readLibraryId } from "../core/job-library-rules";
 import { JOBMAP_CAPS, readMap, type Catalog } from "../core/jobmap-rules";
@@ -119,8 +119,11 @@ for (const j of LIBRARY) {
 // ---- wiring
 const rd = read("core/jobs-catalog.ts");
 assert.match(rd, /^import "server-only";/);
-assert.match(rd, /catalogText\(/, "read like community skills");
-assert.match(read("core/skills-catalog.ts"), /redirect: "error"/);
+assert.match(rd, /catalogText\(/, "read through the one catalog fetch");
+const cf = read("core/catalog-fetch.ts");
+assert.match(cf, /^import "server-only";/);
+assert.match(cf, /redirect: "error"/);
+assert.match(cf, /method: "GET"/);
 assert.match(rd, /checkJobEntry\(e, t, cat, OPERATOR_VERSION, ids\)/, "checked again in code before it is offered");
 assert.match(rd, /CATALOG_CAPS\.everyMs/);
 assert.doesNotMatch(rd, /method: "POST"|db\(\)|insert\(|update\(/, "reading the catalog changes nothing");

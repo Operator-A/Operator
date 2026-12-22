@@ -1,6 +1,10 @@
 # Overview
 
-Home (`/`) is the Overview (decided 2026-12-13): a bird's-eye map of the business. Each department is a panel, each job in
+Since the simpler menu (decided 2026-12-22) the Overview is two pages, each in the menu: Home (`/`) is the **Feed** of job
+runs and **Jobs** (`/jobs`) is the map, with the named teammates under it. There is no Map / Feed switch; an old `?view=map`
+link opens Jobs and `?view=feed` or `?view=list` opens Home (`HOME_VIEWS` in `dashboard/nav-rules.ts`). Tested by `check:nav`.
+
+Jobs (`/jobs`, was Home's Map view) is a bird's-eye map of the business. Each department is a panel, each job in
 it a bundle of soft squares, one square per step. It answers two questions at a glance: which steps AI already does and
 which are still yours, and where every job stands right now. Spec: "OPERATOR: Overview map spec" (Build Board epic 820).
 
@@ -51,9 +55,9 @@ which are still yours, and where every job stands right now. Spec: "OPERATOR: Ov
 
 ## Feed (Overview feed slice 2, decided 2026-12-21)
 
-`/?view=feed` replaced the List: one card per job run of the last 7 days (and any still running), at most 40, newest first
-under day headings (Today, Yesterday, a weekday, then a date), running runs on top of Today. `/jobs`, every Jobs back link
-and an old `?view=list` link open it. Its loading screen is a feed (`OverviewSkel view="feed"`).
+The Feed is Home (`/`, simpler menu, decided 2026-12-22; it replaced the List): one card per job run of the last 7 days (and any still running), at most 40, newest first
+under day headings (Today, Yesterday, a weekday, then a date), running runs on top of Today. Every Jobs back link opens
+Jobs (`/jobs`). Its loading screen is a feed (`OverviewSkel view="feed"`), and Jobs' a map (`OverviewSkel view="map"`).
 
 - A card (`feedCard` in `core/overview-feed-rules.ts`, pure; clearer run cards slice 1, decided 2026-12-22) says what
   happened to you, what it did and didn't do, and the one next move: the job, the time in the business's zone, a chip
@@ -95,8 +99,8 @@ and an old `?view=list` link open it. Its loading screen is a feed (`OverviewSke
 
 ## On a phone (decided 2026-12-13, header 2026-12-14)
 
-The floating pill at the top of every phone page says "Overview", so the page drops its own title. One filled control:
-New job is a round + at the end of the row that holds Map / Feed, each with its icon and word, on both views. The legend is one row of chips that scrolls sideways. The tapped step is a sheet
+The floating pill at the top of every phone page names it ("Feed" or "Jobs"), so the page drops its own title. One filled
+control on Jobs: New job is a round + at the end of the key's row (the Feed has no New job). The legend is one row of chips that scrolls sideways. The tapped step is a sheet
 from the bottom that shows only after a tap and closes with ×; nothing covers the map until then. Desktop is unchanged.
 
 ## Moving

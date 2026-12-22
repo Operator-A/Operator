@@ -62,7 +62,7 @@ export const GROUP_LABEL: Record<MemoryGroup, string> = {
   working: "Working memory",
 };
 /** Loaded in this order. When over budget, lines are dropped from the end of this list first. */
-// how-tos (agent desk slice 4) became skills (docs/skills.md, skills library slice 1): they load as the run's skills list
+// how-tos (agent desk slice 4) became skills, which were removed (decided 2026-12-22)
 const ORDER: MemoryGroup[] = ["crew", "department", "standing_order", "focus", "left_off", "note", "lesson", "working"];
 // where it left off (agent desk slice 1) is one short note its next run needs first, so the budget never trims it
 const NEVER_TRIMMED = new Set<MemoryGroup>(["crew", "department", "standing_order", "left_off"]);

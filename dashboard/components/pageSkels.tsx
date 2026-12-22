@@ -38,22 +38,20 @@ const col = (gap = 6): CSSProperties => ({ display: "flex", flexDirection: "colu
 const lines = (...ws: (number | string)[]) => ws.map((w, i) => <Sk key={i} w={w} h={i ? 12 : 15} />);
 const BACK = <Sk w={36} h={36} r={999} />;
 
-/** The Overview (Home): the map of departments' jobs as step squares, or the feed of job runs (decided 2026-12-21). */
+/** Jobs (the map of departments' jobs as step squares) or Home, the Feed of job runs (simpler menu, decided 2026-12-22). */
 export function OverviewSkel({ view }: { view: "map" | "feed" }) {
-  // on a phone, New job is a round + at the end of the row (as the page draws it, NewJobPlus)
+  // on a phone, New job is a round + at the end of the map's row (as the page draws it, NewJobPlus)
   const plus = <span className="ov-plus" style={{ background: "none" }}><Sk w={44} h={44} r={999} /></span>;
-  const pills = (n: number) => Array.from({ length: n }, (_, i) => <Sk key={i} w={i ? 64 : 56} h={36} r={999} />);
   return (
     <Status className={`dp jb ov-page ${view}`}>
       <div className="jb-head">
-        <div className="jb-title"><h1>Overview</h1><div style={{ marginTop: 6 }}><Sk w="min(460px, 80vw)" /></div></div>
-        <Sk w={124} h={44} r={999} />
-        <span className="ov-new"><Sk w={110} h={44} r={999} /></span>
+        <div className="jb-title"><h1>{view === "map" ? "Jobs" : "Feed"}</h1><div style={{ marginTop: 6 }}><Sk w="min(460px, 80vw)" /></div></div>
+        {view === "map" && <span className="ov-new"><Sk w={110} h={44} r={999} /></span>}
       </div>
       {view === "map" ? (
         <div className="ov">
           <div className="ov-bar">
-            <div className="ov-tools">{pills(2)}{plus}</div>
+            <div className="ov-tools">{plus}</div>
             <div className="ov-legend">{[0, 1, 2, 3].map((i) => <Sk key={i} w={86} h={14} />)}</div>
           </div>
           <div className="ov-split">
@@ -74,7 +72,6 @@ export function OverviewSkel({ view }: { view: "map" | "feed" }) {
         </div>
       ) : (
         <div className="of" aria-hidden="true">
-          <div className="ov-bar of-bar"><div className="ov-tools">{pills(2)}{plus}</div></div>
           <div className="of-split">
             <div className="of-main">
               <div className="of-chips">{[48, 96, 80, 88].map((w, i) => <Sk key={i} w={w} h={36} r={999} />)}</div>
@@ -218,19 +215,6 @@ export function LibraryJobSkel() {
           <section className="jb-glass tm-box"><Sk w="50%" h={11} /><Sk w="90%" /><Sk h={44} r={999} /></section>
         </aside>
       </div>
-    </Status>
-  );
-}
-
-/** Team: the title, an offer or two, and the teammates. */
-export function TeamSkel() {
-  return (
-    <Status className="dp jb tm">
-      <JbHead title="Team" sub={["80%"]} />
-      <section className="tm-list" aria-hidden="true">
-        <Sk w={110} h={11} />
-        {[0, 1].map((i) => <div key={i} className="jb-glass tm-box"><div style={{ display: "flex", gap: 12, alignItems: "center" }}><Sk w={38} h={38} r={12} /><div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 6 }}><Sk w="35%" h={16} /><Sk w="55%" h={12} /></div></div><Sk w={180} h={24} r={999} /></div>)}
-      </section>
     </Status>
   );
 }
@@ -476,48 +460,3 @@ export function SettingsSkel() {
   );
 }
 
-/** Skills: the title and buttons, search and filters, then the skill tiles. */
-export function SkillsSkel() {
-  return (
-    <Status className="dp sk">
-      <header className="sk-head"><span className="sk-hl"><h1>Skills</h1><Sk w="min(380px, 70vw)" h={12} /></span><span className="sk-sp" /><span className="sk-browse" style={{ background: "none", border: 0, padding: 0 }}><Sk w={104} h={40} r={999} /></span><Sk w={104} h={40} r={999} /></header>
-      <div className="sk-bar" aria-hidden="true"><span className="sk-search"><Sk h={42} r={999} /></span><span className="sk-filters" style={{ display: "flex" }}>{[44, 62, 72, 92].map((w, i) => <Sk key={i} w={w} h={36} r={999} />)}</span></div>
-      <SkillTiles />
-      <span className="sk-browse-link" aria-hidden="true"><Sk w={190} h={12} style={{ margin: "0 auto" }} /></span>
-    </Status>
-  );
-}
-
-function SkillTiles() {
-  return <div className="sk-grid" aria-hidden="true">{Array.from({ length: 6 }, (_, i) => <div key={i} className="sk-tile"><span className="sk-tile-top"><Sk w={56} h={18} r={999} /><span className="sk-v"><Sk w={22} h={12} /></span></span><span className="sk-tile-t"><Sk w="65%" h={16} /></span><span className="sk-tile-w"><Sk w="90%" h={12} /><Sk w="70%" h={12} style={{ marginTop: 6 }} /></span><span className="sk-tile-foot"><Sk w={70} h={12} /><span className="sk-sp" /><Sk w={70} h={12} /></span></div>)}</div>;
-}
-
-/** One skill, or New skill: back to Skills, its source, title and when to use it, then Steps beside the agents with it. */
-export function SkillSkel({ isNew }: { isNew: boolean }) {
-  const steps = <section className="sk-card" aria-hidden="true"><span className="sk-ch" style={col(6)}><Sk w={60} h={16} /><Sk w="60%" h={12} /></span>{[0, 1, 2, 3].map((i) => <Sk key={i} w={`${92 - i * 9}%`} />)}</section>;
-  return (
-    <Status className="dp sk">
-      <span className="sk-back"><Sk w={60} h={14} /></span>
-      <header className="sk-head top" aria-hidden="true"><span className="sk-hl" style={col(8)}><Sk w={120} h={20} r={999} />{isNew ? <h1>New skill</h1> : <Sk w="min(320px, 60vw)" h={32} r={8} />}{!isNew && <Sk w="min(420px, 75vw)" h={12} />}</span><Sk w={90} h={40} r={999} /></header>
-      {isNew ? steps : (
-        <div className="sk-cols" aria-hidden="true">
-          <div className="sk-col">{steps}<section className="sk-card"><Sk w={50} h={16} /><span style={{ display: "flex", gap: 6 }}>{[70, 90].map((w, i) => <Sk key={i} w={w} h={26} r={999} />)}</span></section></div>
-          <div className="sk-col"><section className="sk-card">{[0, 1, 2].map((i) => <div key={i} style={{ display: "flex", gap: 10, alignItems: "center" }}><span style={col()}>{lines("45%", "70%")}</span><Sk w={44} h={26} r={999} /></div>)}</section><section className="sk-card"><Sk w="40%" h={22} r={6} /><Sk w="70%" h={12} /></section></div>
-        </div>
-      )}
-    </Status>
-  );
-}
-
-/** Browse more: back to Skills, its title, Built-in / Community, then the skills to add. */
-export function BrowseSkillsSkel() {
-  return (
-    <Status className="dp sk">
-      <span className="sk-back"><Sk w={60} h={14} /></span>
-      <header className="sk-head"><span className="sk-hl"><h1>Browse more</h1><Sk w="min(380px, 70vw)" h={12} /></span></header>
-      <div className="sk-tabs" aria-hidden="true" style={{ display: "flex", gap: 6 }}><Sk w={90} h={34} r={999} /><Sk w={110} h={34} r={999} /></div>
-      <Sk w="50%" h={12} />
-      <SkillTiles />
-    </Status>
-  );
-}

@@ -83,8 +83,8 @@ export interface OpsFacts {
   spend?: OpsSpend | null;
   /** Approval cards that expired unanswered in the last 7 days, and the hours a card waits before it does. */
   expiredApprovals?: { count: number; hours: number };
-  /** Lessons and skill suggestions that expire within EXPIRE_SOON_DAYS. */
-  expiring?: { lessons: number; skills: number };
+  /** Lessons that expire within EXPIRE_SOON_DAYS. */
+  expiring?: { lessons: number };
   /** Kept Handbook pages past Still true? (90 days unlooked at), and the most days of them. */
   handbookStale?: { count: number; days: number };
   /** Connections signed in for over UNUSED_DAYS that no run or card used in that time. */
@@ -119,7 +119,7 @@ export const OPS_RULES = {
   BUDGET_STOP_DAYS: 3,
   /** Approvals that expired unanswered in a week before it's worth a look ("your Inbox is the bottleneck"). */
   EXPIRED_MIN: 3,
-  /** Lessons and skill suggestions this close to expiring. */
+  /** Lessons this close to expiring. */
   EXPIRE_SOON_DAYS: 2,
   /** A connection no run or card used in this many days. */
   UNUSED_DAYS: 30,
@@ -300,7 +300,7 @@ export function opsFine(f: OpsFacts, found: readonly Finding[]): Fine[] {
   if (f.spend && !has("pace") && !has("run_cost")) out.push({ k: "Spend", v: `${usd(f.spend.monthCents / 100)} so far in ${f.spend.monthWord}, on a steady pace` });
   if (!has("budget_stops") && read("runs")) out.push({ k: "Daily budgets", v: "no step stopped often this week" });
   if (f.expiredApprovals && !has("approvals_expired")) out.push({ k: "Approvals", v: f.expiredApprovals.count ? `${plural(f.expiredApprovals.count, "card")} expired this week` : "none expired this week" });
-  if (f.expiring && !has("lessons_expiring") && !has("skills_expiring")) out.push({ k: "Suggestions", v: "no lesson or skill about to expire" });
+  if (f.expiring && !has("lessons_expiring")) out.push({ k: "Suggestions", v: "no lesson about to expire" });
   if (f.handbookStale && !has("handbook_stale")) out.push({ k: "Handbook", v: "every kept page looked at in 90 days" });
   if (f.unused && f.connChecked && !has("unused")) out.push({ k: "Connections", v: `each used in the last ${OPS_RULES.UNUSED_DAYS} days` });
   return out;
@@ -404,11 +404,6 @@ function upkeepFindings(f: OpsFacts): Omit<Finding, "hideKey">[] {
     key: "lessons_expiring", level: "look", title: `${plural(soon.lessons, "lesson")} expire${soon.lessons === 1 ? "s" : ""} in ${OPS_RULES.EXPIRE_SOON_DAYS} days`,
     why: `What a step suggested it learned goes away unless someone keeps it.`,
     fix: { kind: "link", label: "See the lessons", href: "/inbox?show=learned" }, sig: `${soon.lessons}`,
-  });
-  if (soon?.skills) out.push({
-    key: "skills_expiring", level: "look", title: `${plural(soon.skills, "skill suggestion")} expire${soon.skills === 1 ? "s" : ""} in ${OPS_RULES.EXPIRE_SOON_DAYS} days`,
-    why: `Skills suggested after runs go away unless you keep them.`,
-    fix: { kind: "link", label: "See the skills", href: "/skills" }, sig: `${soon.skills}`,
   });
   const hb = f.handbookStale;
   if (hb?.count) out.push({

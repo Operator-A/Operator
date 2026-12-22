@@ -1,6 +1,6 @@
-// The /jobs link goes to the Overview's Feed (decided 2026-12-21): its loading screen is that feed.
+// Jobs (simpler menu, decided 2026-12-22): its loading screen is the map.
 import { OverviewSkel } from "@/dashboard/components/pageSkels";
 
 export default function Loading() {
-  return <OverviewSkel view="feed" />;
+  return <OverviewSkel view="map" />;
 }

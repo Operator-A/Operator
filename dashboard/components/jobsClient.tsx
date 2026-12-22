@@ -1023,7 +1023,7 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
   return (
     <div className={embed ? "jb jc-ed" : "dp jb"}>
       {!embed && <>
-        <nav aria-label="Breadcrumb" className="jb-crumb"><Link href="/?view=feed">Jobs</Link> / {id ? "Edit map" : <Link href="/jobs/new">New job</Link>}</nav>
+        <nav aria-label="Breadcrumb" className="jb-crumb"><Link href="/jobs">Jobs</Link> / {id ? "Edit map" : <Link href="/jobs/new">New job</Link>}</nav>
         <div className="jb-head"><div className="jb-title"><h1>{id ? `Edit ${t0}` : "Map a job"}</h1><p>Each step: what goes in, who does it with which tool, what comes out, and when it’s done. A step only uses steps above it.</p></div></div>
       </>}
       {banner && <section className="jb-glass jb-hand tm-box" aria-label={banner.label}><span className="jb-lab tm-blue">{banner.label}</span><span>{banner.text}</span>{banner.words && <details className="lb-words"><summary>What you wrote</summary><p>{banner.words}</p></details>}</section>}
@@ -1088,7 +1088,7 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
                     <div className="tm-picks" role="radiogroup" aria-label="Pick a teammate">
                       {mates.map((x) => <button key={x.id} type="button" role="radio" aria-checked={x.id === d.teammate} className={`tm-pick${x.id === d.teammate ? " on" : ""}`} onClick={() => put(i, takeMate(x))}><span className="tm-badge" aria-hidden="true">{initialsOf(x.name)}</span><span className="tm-who"><b>{x.name}</b><span>{x.kind === "action" ? `${labels[x.action ?? ""] ?? "Sends or saves"} · ` : ""}{x.words}</span></span></button>)}
                     </div>
-                    <div className="jb-outbox"><b>{t?.name ?? "This teammate"} brings</b> its own instructions, model{t ? ` (${menu.models.find((m) => m.id === t.model)?.label ?? t.model})` : ""}, reads, lessons and record. <Link href={`/team/${d.teammate}`}>Change how it works on its page</Link></div>
+                    <div className="jb-outbox"><b>{t?.name ?? "This teammate"} brings</b> its own instructions, model{t ? ` (${menu.models.find((m) => m.id === t.model)?.label ?? t.model})` : ""}, reads, lessons and record. <Link href={`/jobs/teammates/${d.teammate}`}>Change how it works on its page</Link></div>
                     <label>Tell it about this job (optional)<textarea value={d.brief} rows={2} maxLength={TEAMMATE.briefMax} onChange={(e) => put(i, { brief: e.target.value })} placeholder="Write one 40-word blurb for the product picked in step 1." /></label>
                   </>;
                 })()}

@@ -126,14 +126,14 @@ assert.deepEqual(keyWho({ ai: 0, check: 0, you: 0, code: 1 }), ["ai", "check", "
 // wiring
 const rules = read("core/overview-rules.ts");
 assert.ok(!/import[^;]+from "[^"]*(llm|runner|gateway|db|jobmaps)"/.test(rules), "the map's rules ask no model and read nothing");
-const home = read("app/(room)/page.tsx");
-assert.ok(/Promise\.all\(\[requireSession\(\), getTz\(\), listJobs\(\), handoffHistory\(\),\s*view === "feed" \? feedRuns\(/.test(home), "Home reads in one parallel round, the feed's runs beside the jobs");
-assert.ok(/await Promise\.all\(\[jobHandoffs\(got\.jobs\)\.catch\(\(\) => new Map\(\)\), cardsOf\(\)[,\]]/.test(home), "one trust read for every tool step beside the recaps; unreadable reads as Ask me");
-assert.ok(/const view = v === "feed" \? "feed" : "map";/.test(home) && /if \(v === "list"\) redirect\("\/\?view=feed"\);/.test(home), "Map is the default view; an old List link opens the Feed");
-assert.ok(/redirect\("\/\?view=feed"\)/.test(read("app/(room)/jobs/page.tsx")), "/jobs opens Home's Feed");
+// Jobs is its own page (simpler menu, decided 2026-12-22): the map, no Map / Feed switch
+const home = read("app/(room)/jobs/page.tsx");
+assert.ok(/Promise\.all\(\[requireSession\(\), getTz\(\), listJobs\(\), handoffHistory\(\), teamView\(\)/.test(home), "Jobs reads in one parallel round, the teammates beside the jobs");
+assert.ok(/await Promise\.all\(\[jobHandoffs\(got\.jobs\)\.catch\(\(\) => new Map\(\)\), recapCards\(/.test(home), "one trust read for every tool step beside the recaps; unreadable reads as Ask me");
+assert.ok(/view="map"/.test(home) && !/searchParams/.test(home), "Jobs is the map, whatever the address says");
 const jobsView = read("dashboard/components/jobs.tsx");
-assert.ok(/<OverviewMap ov=\{overviewOf\(jobs, runs, steps, more\?\.allow, \{ now: nowMs, tz, me \}, approver, waiting\)\}/.test(jobsView) && /href="\/\?view=feed"/.test(jobsView) && !/view=list/.test(jobsView), "Home draws the map and links the Feed");
-assert.ok(/label: "Overview"/.test(read("app/(room)/layout.tsx")), "the menu says Overview");
+assert.ok(/<OverviewMap ov=\{overviewOf\(jobs, runs, steps, more\?\.allow, \{ now: nowMs, tz, me \}, approver, waiting\)\}/.test(jobsView) && !/ViewSwitch|view=feed|view=list/.test(jobsView), "Jobs draws the map; no Map / Feed switch is left");
+assert.ok(/label: "Jobs"/.test(read("dashboard/nav-rules.ts")), "the menu says Jobs");
 const acts = read("dashboard/jobmapActions.ts");
 assert.ok(/export async function overviewPulseOf\(\)[^{]*\{\s*const \{ no \} = await asRole\("viewer"\)/.test(acts), "the poll checks the member first");
 assert.ok(/"dashboard\/jobmapActions\.ts:overviewPulseOf"/.test(read("scripts/check-speed.ts")), "the poll only reads");
@@ -150,10 +150,10 @@ assert.ok(/org_id uuid not null/.test(mig) && /create policy org_rows on handoff
 assert.ok(/import \{ SplitBar \} from "@\/dashboard\/components\/charts"/.test(view), "the bars are visx (shared SplitBar), not hand-made");
 assert.ok(/owner \? <StepOffer/.test(view) && /export async function answerStepOffer[^{]*\{\s*const \{ me, no \} = await asRole\("owner"\)/.test(acts), "only the owner hands a step off");
 // phone header (decided 2026-12-14, the floating pill): the pill names the page, so the title goes; New job is the round +
-// at the end of the Map / List row (on the list, at the end of the Map / List row); the step sheet only after a tap
+// at the end of the key's row; the step sheet only after a tap
 const css = read("app/globals.css");
-assert.ok(/newJob=\{owner \? <NewJobPlus \/> : null\}/.test(jobsView) && /viewSwitch=\{<ViewSwitch view="map" where="bar" need=\{need\} \/>\}/.test(jobsView), "New job is the round +; Map / Feed share its row");
-assert.ok(/\{viewSwitch\}[\s\S]{0,200}\{newJob\}\s*<\/div>/.test(view), "the + closes the tools row, after Map / List");
+assert.ok(/newJob=\{owner \? <NewJobPlus \/> : null\}/.test(jobsView) && /<div className="ov-tools">[\s\S]{0,160}\{newJob\}\s*<\/div>/.test(view), "New job is the round + in the tools row");
+assert.ok(/\.ov-tools \{ flex: none; order: 2; \}/.test(read("app/globals.css")), "on a phone the + ends the key's row");
 // one square says both (decided 2026-12-21): colour = who, state on top; the lens and its saved pick are gone
 assert.ok(/const sqCls = \(s: OvStep\) => `ov-sq w-\$\{s\.who\} s-\$\{s\.now\}`/.test(view), "every square carries who and where it stands");
 assert.ok(!/lens|Lens|ov-lens|Right now<\/button>/.test(view) && !/LENS_KEY|readLens|FIRST_LENS/.test(read("core/overview-rules.ts")), "no lens left to flip");
@@ -161,7 +161,6 @@ assert.ok(/s\.now === "you" && <span className="ov-mark you"/.test(view) && /s\.
 for (const r of [/\.ov-sq\.s-todo \{ opacity: \.4; \}/, /\.ov-sq\.s-you \{ box-shadow: [^}]*#F26B4E/, /\.ov-sq\.s-block \{ box-shadow: [^}]*#E5484D/, /\.ov-mark \{ position: absolute; top: -5px; right: -5px;/, /\.ov-badge \{ position: absolute; right: -6px; bottom: -6px;/])
   assert.ok(r.test(read("app/globals.css")), `state style: ${r}`);
 assert.ok(!/\.n-(done|now|you|block|todo)\b/.test(read("app/globals.css")), "the old state colours are gone");
-assert.ok(/const bar = \(v: "map" \| "feed"\) => <><ViewSwitch view=\{v\} where="bar" need=\{need\} \/>\{owner \? <NewJobPlus \/> : null\}<\/>;/.test(jobsView) && /bar=\{bar\("feed"\)\}/.test(jobsView), "the feed has the same Map / Feed row and +");
 assert.ok(/\.ov-page \.jb-title, \.ov-page \.ov-new, \.ov-page\.map \.jb-head, \.ov-page\.feed \.jb-head \{ display: none; \}/.test(css), "on a phone the title, the word button and the head go");
 assert.ok(/\.ov-step \{ display: none; \}\s*\.ov-step\.picked \{ display: flex; position: fixed;/.test(css) && /ov-step\$\{sel \? " picked" : ""\}/.test(view) && /onClick=\{\(\) => setSel\(null\)\}/.test(view), "the step sheet shows only after a tap and closes");
 assert.ok(!/^\.ov-bar \{ display: flex; flex-direction: column/m.test(css), "the day bars have their own class, not the toolbar's");

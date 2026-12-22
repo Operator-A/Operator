@@ -1,12 +1,12 @@
 import "server-only";
-// Community jobs (docs/job-maps.md, decided 2026-12-13), read from the packs repo like community skills
-// (core/skills-catalog.ts): index.json's jobs list, then each listed file, matched to its sha256 and checked again with
+// Community jobs (docs/job-maps.md, decided 2026-12-13), read from the packs repo
+// (core/catalog-rules.ts): index.json's jobs list, then each listed file, matched to its sha256 and checked again with
 // checkJobEntry against this OPERATOR's catalog. At most once an hour per server, a few minutes after a failure; GET only,
 // no redirects, a size cap on every file. Public data, the same for every business, so one copy is kept for all of them.
 // A community job is words: using one opens the editor, and only the owner's Save map grants anything.
 import { OPERATOR_VERSION } from "@/core/version";
 import { catalogBase, CATALOG_CAPS } from "@/core/catalog-rules";
-import { catalogText } from "@/core/skills-catalog";
+import { catalogText } from "@/core/catalog-fetch";
 import { JOB_FILE_CAPS, checkJobEntry, jobCatalogFile, readJobIndex, type CommunityJob } from "@/core/job-catalog-rules";
 import { LIBRARY, libraryJob, type LibraryJob } from "@/core/job-library";
 import { jobCatalog } from "@/core/jobmaps";
