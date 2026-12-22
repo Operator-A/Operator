@@ -67,6 +67,16 @@ and an old `?view=list` link open it. Its loading screen is a feed (`OverviewSke
   picked one in the Recap panel; the last step's raw first line is no longer a headline.
 - Lines are code's: the stuck step's why, each done step's gaps (its `gaps`, or an action step's "had nothing to propose:
   why"), the steps a stopped run didn't get to, that a practice run's tool steps only made previews, then the done steps.
+- An ended real run's short summary (clearer run cards slice 2, decided 2026-12-22; `core/run-summary-rules.ts`,
+  `core/run-summary.ts`) writes the headline and lines when it has one: queued once as a `run_summary` job when a run ends
+  (done, or stopped after a step was done; never a practice run), one turn of the business's hidden Run summary agent through
+  `withRun` with no tools, on its thinking model within `SUMMARY_CAPS` ($0.01 a run, 200 a day, one try), reading only the
+  run's own steps fenced as data. Code reads the reply: a line with a number the run doesn't hold, a link, an email address
+  or a phone number is dropped; a headline that fails, or no line left, drops the summary and the card keeps code's words.
+  It is kept on the run (`job_map_runs.summary`, migration `20270327090000_run_summaries.sql`) and shows on the Feed, the
+  Runs list and Overview rows (the recap's line), the run's Recap header (labelled "Run summary · written by AI") and
+  `get_job_run` (`run_summary`, its words as `agent_words`). The owner's picked headline step still wins. The chip, the button
+  and every tile stay code's.
 - Who stopped a run is read from the audit log (`stop_job`, `stoppedByOf` in `core/jobmaps.ts`): "Stopped by you" when it
   was the member looking. A done real run with gaps counts as needing you.
 - The button: Fix it, Answer, Review N cards, Watch it, Run again (a stopped run, same practice or real), Run it for real
@@ -119,4 +129,4 @@ logged on Audit. Nothing moves until the owner taps.
   steps of those runs are one more read each, and every tool step's level and suggestion one trust read (`jobHandoffs`)
   beside the runs' recaps (`recapCards`). A level that can't be read reads as Ask me.
 
-`npm run check:overview` and `npm run check:overview-feed`.
+`npm run check:overview`, `npm run check:overview-feed` and `npm run check:run-summary`.

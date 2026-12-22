@@ -65,6 +65,7 @@
     "check:coordinator": "npx --yes tsx scripts/check-coordinator.ts",
     "check:run-feed": "npx --yes tsx scripts/check-run-feed.ts",
     "check:run-ask": "npx --yes tsx scripts/check-run-ask.ts",
+    "check:run-summary": "npx --yes tsx scripts/check-run-summary.ts",
     "check:run-feed-phone": "npx --yes tsx scripts/check-run-feed-phone.ts",
     "check:setup": "npx --yes tsx --conditions=react-server scripts/check-setup.ts",
     "check:setup-check": "npx --yes tsx --conditions=react-server scripts/check-setup-check.ts",

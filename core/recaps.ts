@@ -53,7 +53,7 @@ export async function runsNumbers(jobId: string, x: { before?: string; limit: nu
 }
 
 type StepIn = RecapInput["rows"][number] & { run_id: string };
-interface RunIn { id: string; job_id: string; practice: boolean; state: string; steps: JobStep[]; spent_usd: number; started_at: string; ended_at: string | null }
+interface RunIn { id: string; job_id: string; practice: boolean; state: string; steps: JobStep[]; spent_usd: number; started_at: string; ended_at: string | null; summary?: unknown }
 const STEP_COLS = "run_id, key, idx, state, output, value, previews, action_ids, agent_run_id, cost_usd, started_at, ended_at";
 const MAX_CARDS = 100;
 
@@ -84,7 +84,7 @@ export async function recapCards(runs: readonly RunIn[], layouts: Readonly<Recor
     const files: Record<string, { id: string; name: string; kind: string; url: string | null }[]> = {};
     for (const x of fileRows) if (x.run_id === run.id) (files[x.step_key] ??= []).push({ id: x.id, name: x.name, kind: x.kind, url: null });
     const recap = recapOf({ map: Array.isArray(run.steps) ? run.steps : [], rows: rows.filter((r) => r.run_id === run.id), practice: run.practice, spentUsd: run.spent_usd, startedAt: run.started_at, endedAt: run.ended_at,
-      metrics: reads.metrics, cards: reads.cards, files, layout: layouts[run.job_id] ?? null });
+      metrics: reads.metrics, cards: reads.cards, files, layout: layouts[run.job_id] ?? null, summary: run.summary });
     out[run.id] = recapCard(recap);
   }
   // one batch of short links, only for the pictures a row shows
