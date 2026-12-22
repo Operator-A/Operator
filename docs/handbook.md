@@ -141,7 +141,7 @@ builds on, in the rail. On a phone the rail becomes a row of dots under the titl
 
 - **Who and how.** Each message is one run of the agent in the company seat through `withRun` (trigger
   `interview`), logged in `agent_runs` and inside its daily budget (`core/brand-interview.ts`). It uses that agent's
-  model, or `claude-sonnet-5-5` when its own is priced below it, at medium effort at least, capped at
+  model, or `claude-sonnet-5-6` when its own is priced below it, at medium effort at least, capped at
   `INTERVIEW_CAP_USD` ($0.25) a message. Its job is written in code per section (`interviewDirective`): one question
   at a time in order, a real example for a vague answer, a "Notice:" line when answers connect or contradict, the
   kept sections it builds on as context, never re-asked. Interview runs don't count as work in overviews, reports,

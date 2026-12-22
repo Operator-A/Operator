@@ -37,7 +37,7 @@ One sheet for the whole frame (`dashboard/components/thinking.tsx`, `ThinkingRoo
 frame's one round by `dashboard/thinking.ts`):
 
 - **Phone:** on the Overview, New job and a job's page, the top pill's second line is the model and effort
-  ("✦ Sonnet 5.5 · Balanced"); a tap opens the sheet from the bottom (swipe down or tap the dim to close). Other pages
+  ("✦ Sonnet 5.6 · Balanced"); a tap opens the sheet from the bottom (swipe down or tap the dim to close). Other pages
   keep tap-to-top (`thinkingPill` in `dashboard/thinking-view.ts`).
 - **Wide screens:** the Overview's "Thinking" chip, and the chip under the job chat box (with a reply's cost), open it as
   a popover by the chip.

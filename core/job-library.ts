@@ -21,7 +21,7 @@ export interface LibraryJob {
 }
 
 const HAIKU = "claude-haiku-5-5";
-const SONNET = "claude-sonnet-5-5";
+const SONNET = "claude-sonnet-5-6";
 const VOICE = "First read the Handbook's voice sections (how the business sounds, who it serves) and write in that voice. If none is kept yet, write plainly and warmly.";
 
 export const LIBRARY: readonly LibraryJob[] = [

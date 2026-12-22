@@ -43,7 +43,7 @@ export const THIN_DESCRIPTION = 120;
 export const SALES_GAP_KEYS = ["analytics_revenue_usd", "store_revenue_usd", "gap_usd", "analytics_share_pct"] as const;
 
 /** The setup agent's run (decided 2026-11-22: about $0.25 a tool). Its own cap, under the thinking brain's model. */
-export const SETUP_CHECK_MODEL = "claude-sonnet-5-5";
+export const SETUP_CHECK_MODEL = "claude-sonnet-5-6";
 export const SETUP_CHECK_EFFORT = "medium" as const;
 export const SETUP_CHECK_LIMITS = { maxSteps: 16, maxCostUsd: 0.3 };
 /** Web search and web fetch, each, limited to the tool's help domains. */

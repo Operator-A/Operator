@@ -6,7 +6,8 @@ import type { ModelProvider } from "@/core/model-key-rules";
 // A run reaches its model through one interface (integrations/llm.ts), which picks the client by
 // provider: Claude on the business's own key, the others only on the business's own key for
 // that provider (docs/agent-setup.md, "Models across providers"). Check a provider's price page on the
-// day a model is added (the ones below: 2026-11-23). Adding a model is a pull request on purpose: the
+// day a model is added (the ones below: 2026-11-23; Claude Fable 5.2, Opus 5.6, Sonnet 5.6, GPT-6.3 Astra and the
+// Gemini 4 models: 2026-12-22). Adding a model is a pull request on purpose: the
 // Control Room can only pick from this list.
 
 /** What a step can ask of a model. A step's menu names what it needs; only models with all of it are offered. */
@@ -28,17 +29,29 @@ export interface ModelDef {
 
 const M = 1e-6;
 const LIST: ModelDef[] = [
+  { id: "claude-fable-5-2", label: "Claude Fable 5.2", provider: "anthropic", in: 8 * M, out: 40 * M, caps: ["structured-output", "anthropic-web-search", "pdf", "reasoning"] },
+  { id: "claude-opus-5-6", label: "Claude Opus 5.6", provider: "anthropic", in: 4 * M, out: 20 * M, caps: ["structured-output", "anthropic-web-search", "pdf", "reasoning"] },
+  { id: "claude-sonnet-5-6", label: "Claude Sonnet 5.6", provider: "anthropic", in: 2 * M, out: 10 * M, caps: ["structured-output", "anthropic-web-search", "pdf", "reasoning"] },
+  // kept so saved steps and settings that name them still run
   { id: "claude-opus-5-5", label: "Claude Opus 5.5", provider: "anthropic", in: 4 * M, out: 20 * M, caps: ["structured-output", "anthropic-web-search", "pdf", "reasoning"] },
   { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", provider: "anthropic", in: 2 * M, out: 10 * M, caps: ["structured-output", "anthropic-web-search", "pdf", "reasoning"] },
   // prompts up to 100K tokens; every agent's prompt is a few thousand
   { id: "claude-haiku-5-5", label: "Claude Haiku 5.5", provider: "anthropic", in: 0.1 * M, out: 0.5 * M, caps: ["structured-output", "anthropic-web-search", "pdf", "reasoning"] },
   // Other providers: no Claude web search (server tools run on Claude's side). A job's model step sends PDFs and
   // pictures only to the models in FILE_READERS (core/job-desk-rules.ts, picture references slice 3)
+  // cache writes bill at $10 / MTok (30 minutes); the Responses API doesn't report them apart, so they count as plain input
+  { id: "gpt-6.3-astra", label: "GPT-6.3 Astra", provider: "openai", in: 8 * M, cacheIn: 0.4 * M, out: 40 * M, caps: ["structured-output", "reasoning"] },
   { id: "gpt-6.2-sol", label: "GPT-6.2 Sol", provider: "openai", in: 2 * M, cacheIn: 0.1 * M, out: 10 * M, caps: ["structured-output", "reasoning"] },
   { id: "grok-4.7", label: "Grok 4.7", provider: "xai", in: 2 * M, cacheIn: 0.5 * M, out: 6 * M, caps: ["structured-output", "reasoning"] },
   { id: "grok-4.3", label: "Grok 4.3", provider: "xai", in: 1.25 * M, cacheIn: 0.2 * M, out: 2.5 * M, caps: ["structured-output", "reasoning"] },
+  // no prompt-size tiers on the Gemini 4 models; from 2027-01-12 Google bills cache writes at 1.25x input (check then)
+  { id: "gemini-4-carbon", label: "Gemini 4 Carbon", provider: "google", in: 4 * M, cacheIn: 0.2 * M, out: 20 * M, caps: ["structured-output", "reasoning"] },
+  { id: "gemini-4-neon", label: "Gemini 4 Neon", provider: "google", in: 3 * M, cacheIn: 0.15 * M, out: 15 * M, caps: ["structured-output", "reasoning"] },
+  { id: "gemini-4-hydrogen", label: "Gemini 4 Hydrogen", provider: "google", in: 1.5 * M, cacheIn: 0.075 * M, out: 7.5 * M, caps: ["structured-output", "reasoning"] },
+  { id: "gemini-helium", label: "Gemini Helium", provider: "google", in: 1.5 * M, cacheIn: 0.075 * M, out: 7.5 * M, caps: ["structured-output", "reasoning"] },
   // prompts up to 200K tokens; preview models can be withdrawn by Google
   { id: "gemini-3.1-pro-preview", label: "Gemini 3.1 Pro (preview)", provider: "google", in: 2 * M, cacheIn: 0.2 * M, out: 12 * M, caps: ["structured-output", "reasoning"] },
+  // Google shuts it down 2027-05-07 (its deprecations page)
   { id: "gemini-3.1-flash-lite", label: "Gemini 3.1 Flash-Lite", provider: "google", in: 0.25 * M, cacheIn: 0.025 * M, out: 1.5 * M, caps: ["structured-output", "reasoning"] },
   // Through the AI Gateway (conductor ticket 1b), on the business's gateway key, billed by Vercel at each maker's own
   // price: prices from the gateway's model list on 2026-11-25, at the tier for prompts under 272K tokens (every agent's
