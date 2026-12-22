@@ -3,7 +3,7 @@
 // drawn by a skeleton in dashboard/components/pageSkels.tsx with the page's outer classes and fixed title.
 
 export interface PageSkel {
-  /** The page's folder under app/(room), "" for the Overview. */
+  /** The page's folder under app/(room), "" for Home (the Feed). */
   folder: string;
   /** The skeleton in dashboard/components/pageSkels.tsx its loading.tsx draws. */
   skel: string;
@@ -22,14 +22,14 @@ export interface PageSkel {
 const SETTINGS = (folder: string): PageSkel => ({ folder, skel: "SettingsSkel", page: "dashboard/components/settingsHead.tsx:SectionHead", frame: "set-head", via: "<SectionHead" });
 
 export const PAGE_SKELS: readonly PageSkel[] = [
-  { folder: "", skel: "OverviewSkel", page: "dashboard/components/jobs.tsx:JobsHome", frame: "dp jb ov-page", title: "Overview" },
+  { folder: "", skel: "OverviewSkel", page: "dashboard/components/jobs.tsx:JobsHome", frame: "dp jb ov-page" },
+  { folder: "jobs", skel: "OverviewSkel", page: "dashboard/components/jobs.tsx:JobsHome", frame: "dp jb ov-page" },
   { folder: "jobs/[id]", skel: "JobSkel", page: "dashboard/components/jobs.tsx:JobPage", frame: "dp jb" },
   { folder: "jobs/[id]/edit", skel: "EditSkel", page: "dashboard/components/jobsClient.tsx:JobEditor", frame: "dp jb" },
   { folder: "jobs/new", skel: "NewJobSkel", page: "dashboard/components/jobChat.tsx:JobChat", frame: "dp jb jc", title: "New job" },
   { folder: "jobs/library", skel: "LibrarySkel", page: "dashboard/components/library.tsx:LibraryHome", frame: "dp jb lb", title: "Job library" },
   { folder: "jobs/library/[id]", skel: "LibraryJobSkel", page: "dashboard/components/library.tsx:LibraryJobView", frame: "dp jb lb" },
-  { folder: "team", skel: "TeamSkel", page: "dashboard/components/team.tsx:TeamHome", frame: "dp jb tm", title: "Team" },
-  { folder: "team/[id]", skel: "TeammateSkel", page: "dashboard/components/team.tsx:TeammateView", frame: "dp jb tm" },
+  { folder: "jobs/teammates/[id]", skel: "TeammateSkel", page: "dashboard/components/team.tsx:TeammateView", frame: "dp jb tm" },
   // loading screens slice 2 (decided 2026-12-15)
   { folder: "activity", skel: "ActivitySkel", page: "app/(room)/activity/page.tsx:Activity", frame: "stack act", title: "Activity" },
   { folder: "inbox", skel: "InboxSkel", page: "dashboard/components/inbox.tsx:InboxView", frame: "dp ibx", title: "Inbox" },
@@ -59,7 +59,7 @@ export const PAGE_SKELS: readonly PageSkel[] = [
 ];
 
 /** Pages that only send you on to another page: they draw nothing, so they need no loading screen of their own. */
-export const REDIRECT_ONLY: readonly string[] = ["approvals", "jobs", "runs", "status", "handbook/walk"];
+export const REDIRECT_ONLY: readonly string[] = ["approvals", "runs", "status", "handbook/walk"];
 
 /** The source of one exported function (from its `export function` line to the next top-level `export`). */
 export function functionSource(src: string, name: string): string | null {

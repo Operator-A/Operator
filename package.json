@@ -121,6 +121,7 @@
     "check:pick-from": "npx --yes tsx --conditions=react-server scripts/check-pick-from.ts",
     "check:teammates": "npx --yes tsx scripts/check-teammates.ts",
     "check:job-library": "npx --yes tsx --conditions=react-server scripts/check-job-library.ts",
+    "check:nav": "npx --yes tsx scripts/check-nav.ts",
     "check:overview": "npx --yes tsx scripts/check-overview.ts",
     "check:overview-feed": "npx --yes tsx scripts/check-overview-feed.ts",
     "check:thinking": "npx --yes tsx scripts/check-thinking.ts",

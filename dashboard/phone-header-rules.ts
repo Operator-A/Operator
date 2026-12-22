@@ -1,12 +1,12 @@
 // The phone header's title pill (decided 2026-12-14, docs/control-room.md): the page's name on the first line, the business
 // and how many runs are working on the second. Pure, so check:phone-header tests it without a browser.
 
-// longest prefix first: a job page reads "Job", a new job "New job", the Overview's Feed still "Overview"
+// longest prefix first: a job page reads "Job", a new job "New job", a teammate's page "Teammate"; home is the Feed
 const TITLES: [string, string][] = [
   ["/jobs/new", "New job"],
+  ["/jobs/teammates/", "Teammate"],
   ["/jobs/", "Job"],
-  ["/jobs", "Overview"],
-  ["/team", "Team"],
+  ["/jobs", "Jobs"],
   ["/inbox", "Inbox"],
   ["/approvals", "Inbox"],
   ["/handbook", "Handbook"],
@@ -22,7 +22,7 @@ const TITLES: [string, string][] = [
 /** The first line of the pill: the page's name, from its path. */
 export function phoneTitle(path: string): string {
   const p = (path.split(/[?#]/)[0] || "/").replace(/\/+$/, "") || "/";
-  if (p === "/") return "Overview";
+  if (p === "/") return "Feed";
   for (const [pre, name] of TITLES) if (p === pre || p.startsWith(pre.endsWith("/") ? pre : `${pre}/`)) return name;
   return "OPERATOR";
 }
@@ -39,7 +39,8 @@ const PARENTS: [RegExp, string | ((m: RegExpMatchArray) => string)][] = [
   [/^\/jobs\/library\/[^/]+$/, "/jobs/library"], // a library job: back to the library
   [/^\/jobs\/library$/, "/jobs/new"], // the library opens from New job
   [/^\/jobs\/([^/]+)\/edit$/, (m) => `/jobs/${m[1]}`], // a job's editor: back to the job
-  [/^\/jobs\/[^/]+$/, "/"], // a job or New job: the jobs live on the Overview
+  [/^\/jobs\/teammates\/[^/]+$/, "/jobs"], // a teammate: they're listed on Jobs
+  [/^\/jobs\/[^/]+$/, "/jobs"], // a job or New job: back to Jobs
   [/^\/runs\/[^/]+$/, "/activity"], // a run opens from Activity
   [/^\/handbook\/interview\/([^/]+)$/, (m) => `/handbook/${m[1]}`], // the interview opens from its section
   [/^\/handbook\/walk\/[^/]+$/, "/handbook/walk"],
@@ -57,7 +58,7 @@ export function phoneParent(path: string): string | null {
   return `/${parts[0]}`;
 }
 
-/** The back arrow's link: the parent as you last left it (the Overview's Feed, a filter), else the parent itself. */
+/** The back arrow's link: the parent as you last left it (a filter, a step), else the parent itself. */
 export function backHref(parent: string, seen: ReadonlyMap<string, string>): string {
   return seen.get(parent) ?? parent;
 }

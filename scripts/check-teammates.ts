@@ -89,7 +89,7 @@ assert.doesNotMatch(acts + read("dashboard/components/teamClient.tsx"), /router\
 const sql = read("supabase/migrations/20270304090000_teammates.sql");
 assert.match(sql, /add column if not exists teammate_at/);
 assert.doesNotMatch(sql, /drop |delete from|update /i, "additive");
-assert.match(read("app/(room)/layout.tsx"), /label: "Team"/, "Team is in the menu");
+assert.doesNotMatch(read("dashboard/nav-rules.ts"), /label: "Team"/, "Team left the menu (simpler menu, decided 2026-12-22): teammates are listed on Jobs");
 assert.match(read("dashboard/components/jobsClient.tsx"), /A teammate/, "the editor offers teammates");
 assert.match(read("dashboard/inbox.ts"), /source: "teammate"/, "offers reach the Inbox");
 assert.doesNotMatch(read("core/gateway/index.ts"), /teammate/, "the gateway never reads teammates");

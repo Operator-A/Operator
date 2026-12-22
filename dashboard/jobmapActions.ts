@@ -117,7 +117,7 @@ export async function keepCompareWinner(jobId: string, key: string): Promise<Res
 /** Takes a job off the list. Owner only. */
 export async function archiveJobMap(id: string): Promise<Result> {
   const { me, no } = await asRole("owner"); if (no) return no;
-  try { const res = await archiveJob(id, me); if (res.ok) redraw(); return res.ok ? { ...res, href: "/?view=feed" } : res; } catch (e) { return fail(e); }
+  try { const res = await archiveJob(id, me); if (res.ok) redraw(); return res.ok ? { ...res, href: "/jobs" } : res; } catch (e) { return fail(e); }
 }
 
 /** Starts a run after preflight: practice (nothing is sent or written) or real. Approver. */

@@ -568,7 +568,7 @@ assert.match(read("docs/handbook.md"), /handbook card/);
   const cfg = read("next.config.ts");
   assert.match(cfg, /source: "\/brand\/:path\*", destination: "\/handbook\/:path\*", permanent: false/, "old /brand links keep working");
   if (new Date().toISOString().slice(0, 10) > "2027-01-06") assert.fail("the /brand redirects were for 30 days: remove them from next.config.ts (handbook slice 1)");
-  assert.match(read("app/(room)/layout.tsx"), /href: "\/handbook", match: \["\/handbook", "\/handbook\/\*"\], icon: "book-open", label: "Handbook"/, "the Handbook is in the menu");
+  assert.match(read("dashboard/nav-rules.ts"), /href: "\/handbook", match: \["\/handbook", "\/handbook\/\*"\], icon: "book-open", label: "Handbook"/, "the Handbook is in the menu");
   assert.match(read("core/setup-rules.ts"), /brand: "Your handbook"/, "setup's step is Your handbook");
   for (const f of ["core/gateway/index.ts", "integrations/mcp.ts"]) assert.doesNotMatch(read(f), /core\/handbook/, `${f} never reads the handbook`);
 }

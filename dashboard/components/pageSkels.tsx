@@ -38,22 +38,20 @@ const col = (gap = 6): CSSProperties => ({ display: "flex", flexDirection: "colu
 const lines = (...ws: (number | string)[]) => ws.map((w, i) => <Sk key={i} w={w} h={i ? 12 : 15} />);
 const BACK = <Sk w={36} h={36} r={999} />;
 
-/** The Overview (Home): the map of departments' jobs as step squares, or the feed of job runs (decided 2026-12-21). */
+/** Jobs (the map of departments' jobs as step squares) or Home, the Feed of job runs (simpler menu, decided 2026-12-22). */
 export function OverviewSkel({ view }: { view: "map" | "feed" }) {
-  // on a phone, New job is a round + at the end of the row (as the page draws it, NewJobPlus)
+  // on a phone, New job is a round + at the end of the map's row (as the page draws it, NewJobPlus)
   const plus = <span className="ov-plus" style={{ background: "none" }}><Sk w={44} h={44} r={999} /></span>;
-  const pills = (n: number) => Array.from({ length: n }, (_, i) => <Sk key={i} w={i ? 64 : 56} h={36} r={999} />);
   return (
     <Status className={`dp jb ov-page ${view}`}>
       <div className="jb-head">
-        <div className="jb-title"><h1>Overview</h1><div style={{ marginTop: 6 }}><Sk w="min(460px, 80vw)" /></div></div>
-        <Sk w={124} h={44} r={999} />
-        <span className="ov-new"><Sk w={110} h={44} r={999} /></span>
+        <div className="jb-title"><h1>{view === "map" ? "Jobs" : "Feed"}</h1><div style={{ marginTop: 6 }}><Sk w="min(460px, 80vw)" /></div></div>
+        {view === "map" && <span className="ov-new"><Sk w={110} h={44} r={999} /></span>}
       </div>
       {view === "map" ? (
         <div className="ov">
           <div className="ov-bar">
-            <div className="ov-tools">{pills(2)}{plus}</div>
+            <div className="ov-tools">{plus}</div>
             <div className="ov-legend">{[0, 1, 2, 3].map((i) => <Sk key={i} w={86} h={14} />)}</div>
           </div>
           <div className="ov-split">
@@ -74,7 +72,6 @@ export function OverviewSkel({ view }: { view: "map" | "feed" }) {
         </div>
       ) : (
         <div className="of" aria-hidden="true">
-          <div className="ov-bar of-bar"><div className="ov-tools">{pills(2)}{plus}</div></div>
           <div className="of-split">
             <div className="of-main">
               <div className="of-chips">{[48, 96, 80, 88].map((w, i) => <Sk key={i} w={w} h={36} r={999} />)}</div>
@@ -218,19 +215,6 @@ export function LibraryJobSkel() {
           <section className="jb-glass tm-box"><Sk w="50%" h={11} /><Sk w="90%" /><Sk h={44} r={999} /></section>
         </aside>
       </div>
-    </Status>
-  );
-}
-
-/** Team: the title, an offer or two, and the teammates. */
-export function TeamSkel() {
-  return (
-    <Status className="dp jb tm">
-      <JbHead title="Team" sub={["80%"]} />
-      <section className="tm-list" aria-hidden="true">
-        <Sk w={110} h={11} />
-        {[0, 1].map((i) => <div key={i} className="jb-glass tm-box"><div style={{ display: "flex", gap: 12, alignItems: "center" }}><Sk w={38} h={38} r={12} /><div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 6 }}><Sk w="35%" h={16} /><Sk w="55%" h={12} /></div></div><Sk w={180} h={24} r={999} /></div>)}
-      </section>
     </Status>
   );
 }

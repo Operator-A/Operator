@@ -120,8 +120,8 @@ for (const m of ["**/core/skills", "**/core/skill-rules", "**/core/skill-tool", 
 
 const page = read("app/(room)/skills/[id]/page.tsx");
 assert.match(page, /act=\{owner \?/, "only the owner gets the skill page's taps");
-assert.match(read("app/(room)/layout.tsx"), /href: "\/skills"[^\n]*label: "Skills"/, "Skills in the sidebar");
-assert.ok(read("app/(room)/layout.tsx").indexOf('label: "Handbook"') < read("app/(room)/layout.tsx").indexOf('label: "Skills"'), "after Handbook");
+assert.match(read("dashboard/nav-rules.ts"), /href: "\/skills"[^\n]*label: "Skills"/, "Skills in the sidebar");
+assert.ok(read("dashboard/nav-rules.ts").indexOf('label: "Handbook"') < read("dashboard/nav-rules.ts").indexOf('label: "Skills"'), "after Handbook");
 assert.match(read("CLAUDE.md"), /- Skills \(`docs\/skills\.md`\)/, "the hard rule is written down");
 
 // ---- slice 2: suggestions (one per finished run, waiting for the owner's Keep)

@@ -330,7 +330,7 @@ is given; the step is then done with "Nothing to propose: why" as its output and
 ## Born teammates (slice 3b, decided 2026-12-13)
 
 - **The offer.** When a model or tool step comes back clean 10 runs in a row (real runs only: done the first time, never
-  sent back, no card edited), OPERATOR offers it on the Team page and in the Inbox (an FYI, never red). Only the owner's tap
+  sent back, no card edited), OPERATOR offers it in the Inbox (an FYI, never red; the owner names it on the card). Only the owner's tap
   makes it a teammate, under a name the owner types (`readName`: no links or addresses). Not now starts the count again.
   At most 30 teammates per business (`TEAMMATE` in `core/teammate-rules.ts`).
 - **What a teammate is.** The step's own hidden doer, named and marked (`agents.teammate_at`, `born_from`). It keeps its
@@ -340,7 +340,9 @@ is given; the step is then done with "Nothing to propose: why" as its output and
   here and of the step's kind, and copies its model, instructions, reads and action over the step (never from the request);
   the step's doer is the teammate. "Tell it about this job" (at most 600 characters) is the job's own words, added to the
   prompt as "In this job". One job's save never rewrites a teammate, and a teammate's doer never goes to a plain step.
-- **Its page** (`/team/<id>`): how it works, its record over its last 30 runs (numbers in code), lessons, the jobs it works
+- **Where they show** (simpler menu, decided 2026-12-22: the Team page left the menu): the named teammates are listed under
+  the map on Jobs, and a step a teammate does carries a "by <name>" chip. Old `/team` links redirect to Jobs until 2027-01-21.
+- **Its page** (`/jobs/teammates/<id>`): how it works, its record over its last 30 runs (numbers in code), lessons, the jobs it works
   in. The owner may edit its name, instructions and model once for every job (its reads and action don't change there), or
   turn it back into a plain step (each job keeps its step as it is).
 - Migration `20270304090000_teammates.sql` (additive). Tested by `check:teammates`.

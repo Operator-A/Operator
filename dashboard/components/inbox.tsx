@@ -231,7 +231,7 @@ function Detail({ r, f, d, now, approver, owner, rules, show, dept }: { r: Inbox
     if (!o) return <div className="ibx-clear">This was answered.</div>;
     return <>{head}<p className="ibx-body">In {o.job} · {o.model}{o.reads.length ? ` · reads ${o.reads.join(", ")}` : ""}</p>
       {owner ? <TeammateOffer key={c.id} doer={o.doer} suggest={o.suggest} /> : <p className="ibx-body">The owner names it.</p>}
-      <div className="ibx-foot"><span className="ibx-sp" /><Link href="/team" className="ibx-btn soft">Open Team</Link></div></>;
+      <div className="ibx-foot"><span className="ibx-sp" /><Link href={c.href ?? "/jobs"} className="ibx-btn soft">Open the job</Link></div></>;
   }
   if (c.source === "question") {
     const q = d.questions[c.ref];

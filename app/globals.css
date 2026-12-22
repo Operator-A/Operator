@@ -3590,22 +3590,16 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
   --ov-todo: #ECECF2; --ov-todo-ink: #5F5F6B; --ov-grid: rgba(20, 20, 26, .045); --ov-paper: rgba(255, 255, 255, .55); }
 :root[data-theme="dark"] .jb { --ov-track: rgba(255, 255, 255, .08); --ov-ai: #7C8CF8; --ov-ai-ink: #0E0E18; --ov-check: #2E3566; --ov-check-ink: #C7CEFF; --ov-you: #4A2B1E; --ov-you-ink: #F5B595; --ov-code: #34343E; --ov-code-ink: #C9C9D4;
   --ov-todo: #2A2A32; --ov-todo-ink: #A0A0AE; --ov-grid: rgba(255, 255, 255, .05); --ov-paper: rgba(20, 20, 30, .4); }
-.ov-view { display: flex; padding: 4px; border-radius: 999px; gap: 2px; }
-.ov-view a { height: 36px; padding: 0 16px; border-radius: 999px; display: grid; place-items: center; font-size: 13px; font-weight: 600; color: var(--jb-ink2) !important; text-decoration: none; }
-.ov-view a.on { background: var(--jb-dark); color: var(--jb-on-dark) !important; }
 .ov { display: flex; flex-direction: column; gap: 18px; }
 .ov-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .ov-tools { display: flex; align-items: center; gap: 8px; }
 /* phone-only parts of the header (decided 2026-12-13, "Plus by the title"): hidden on desktop */
-.ov-view-bar, .ov-plus, .ov-vic, .ov-close { display: none; }
+.ov-plus, .ov-close { display: none; }
 
 /* The Overview's Feed (Overview feed slice 2, mockup boards "Feed, phone" and "Feed, desktop", decided 2026-12-21): one card
    per job run under day headings, filter chips, and the week block (a right rail on wide screens, under Today's cards else) */
-.ov-vn { margin-left: 6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 99px; background: #F26B4E; color: #fff; font-size: 11px; font-weight: 700; display: inline-grid; place-items: center; }
-.ov-view a { display: flex; align-items: center; }
 .of { --of-card: var(--jb-solid); --of-tile: var(--jb-grey, #F1F1F5); --of-mut: var(--jb-mut); }
 :root[data-theme="dark"] .of { --of-card: #15151D; --of-tile: rgba(255, 255, 255, .05); }
-.of-bar { display: none; }
 .of-split { display: flex; gap: 28px; align-items: flex-start; justify-content: center; }
 .of-main { flex: 1 1 480px; max-width: 680px; min-width: 0; display: flex; flex-direction: column; }
 .of-rail { flex: 0 0 300px; position: sticky; top: 16px; }
@@ -3688,7 +3682,6 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
 @media (prefers-reduced-motion: reduce) { .of-card, .of-dot { animation: none !important; } }
 @media (max-width: 1100px) { .of-rail { display: none; } .of-week-in { display: block; } }
 @media (max-width: 860px) {
-  .of-bar { display: flex; margin-bottom: 10px; }
   .of-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -12px; padding: 0 12px; } .of-chips::-webkit-scrollbar { display: none; }
   .of-card { padding: 18px 18px 14px; } .of-head { font-size: 19px; }
 }
@@ -3841,25 +3834,18 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
   .jb-grp summary { padding: 10px; }
   /* the Overview map on a phone (mockup board "Overview, phone"): panels stacked, squares without names, the tapped step
      as a sheet held at the bottom of the scroller */
-  .jb-head .ov-view { flex: 0 0 auto; }
-  /* one filled control at the top (decided 2026-12-13, "Plus by the title"): New job is the round + by the title, the
-     subtitle goes, Map / List (icon and word, decided 2026-12-21) fill one light row, the legend is one row of chips */
-  /* the floating pill names the page (decided 2026-12-14), so the title goes; New job is the round + at the end of the
-     Map / List and lens row (on the list, at the end of the Map / List row) */
+  /* the floating pill names the page (decided 2026-12-14), so the title goes; on Jobs, New job is the round + at the end
+     of the key's row (simpler menu, decided 2026-12-22: Feed and Jobs are their own pages, so no Map / Feed row) */
   .ov-page .jb-title, .ov-page .ov-new, .ov-page.map .jb-head, .ov-page.feed .jb-head { display: none; }
   .ov-page .jb-head { flex-wrap: nowrap; align-items: center; }
   .ov-plus { display: grid; place-items: center; flex: none; margin-left: auto; width: 44px; height: 44px; border-radius: 999px; background: var(--jb-dark); color: var(--jb-on-dark) !important; }
-  .ov-bar { flex-direction: column; align-items: stretch; gap: 10px; }
-  .ov-tools { width: 100%; }
-  .ov-view-bar { display: flex; flex: 1; min-width: 0; padding: 3px; gap: 2px; border-radius: 999px; background: var(--ov-track); border: 0; box-shadow: none; backdrop-filter: none; }
-  .ov-view-bar a { flex: 1; display: flex; align-items: center; justify-content: center; gap: 7px; height: 40px; padding: 0 12px; font-size: 14px; color: var(--jb-ink2) !important; }
-  .ov-view-bar a.on { background: var(--jb-solid); color: var(--ink) !important; box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
-  .ov-view-bar .ov-vic { display: block; }
+  .ov-bar { flex-wrap: nowrap; gap: 8px; }
+  .ov-tools { flex: none; order: 2; }
+  .ov-bar .ov-legend { flex: 1; }
   /* the chip row scrolls inside the page; nothing in the toolbar may widen it (min-width: 0 all the way down) */
   .ov, .ov-bar, .ov-tools { min-width: 0; max-width: 100%; }
   .ov-legend { flex-wrap: nowrap; overflow-x: auto; gap: 6px; scrollbar-width: none; min-width: 0; max-width: 100%; }
   .ov-legend::-webkit-scrollbar { display: none; }
-  @media (max-width: 360px) { .ov-view-bar a { padding: 0 9px; } }
   .ov-legend span { flex: 0 0 auto; gap: 5px; font-size: 12.5px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--jb-line); background: var(--jb-solid); white-space: nowrap; }
   .ov-grid { grid-template-columns: minmax(0, 1fr); flex-basis: 100%; gap: 12px; }
   .ov-dept { padding: 14px; border-radius: 20px; gap: 10px; }
