@@ -52,6 +52,6 @@ for (const p of [...walk("app"), ...walk("dashboard"), ...walk("core")]) {
   assert.ok(!/["'`]\/team(\/|["'`])/.test(s), `${p} still links to /team`);
   assert.ok(!/\/\?view=(feed|map|list)/.test(s), `${p} still links to an old Home view`);
   assert.ok(!/["'`]\/skills(\/|["'`?#])/.test(s), `${p} still links to /skills`);
-  assert.ok(!/@\/core\/skill|skill_read|skill_suggestions|agent_skills/.test(s) || p.endsWith("tenancy.ts"), `${p} still uses skills`);
+  assert.ok(!/@\/core\/skill|skill_read|skill_suggestions|agent_skills/.test(s), `${p} still uses skills`);
 }
 console.log("check:nav ok");

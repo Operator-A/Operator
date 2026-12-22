@@ -278,7 +278,7 @@ only customer emails any action causes are Shopify's own shipping and refund con
   the approver's own lines as the note. An edited or sent-back draft is not clean for Allow. A lesson from an edit or a note
   waits for a person's Keep like any other.
 - Skills were removed (simpler menu slice 2, decided 2026-12-22): no page, no run list or `skill_read`, no suggestions from
-  `finish_run` or a member's Claude. Their tables stay until the owner drops them; no code reads or writes them.
+  `finish_run` or a member's Claude. Their tables were dropped in slice 3.
 - Ops check (`docs/ops.md`): OPERATOR checking on itself for the owner is code only (no model, no agent, no run): fixed
   rules over the business's own rows, read through `db()`, every number worked out in code. It changes nothing by itself:
   each fix is a link, and it never grants a tool, raises a budget or cap, moves a Can do level or turns the org on. Error text it quotes is the run's words and never picks a
