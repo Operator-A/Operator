@@ -3408,9 +3408,10 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
    per job run under day headings, filter chips, and the week block (a right rail on wide screens, under Today's cards else) */
 .of { --of-card: var(--jb-solid); --of-tile: var(--jb-grey, #F1F1F5); --of-mut: var(--jb-mut); }
 :root[data-theme="dark"] .of { --of-card: #15151D; --of-tile: rgba(255, 255, 255, .05); }
-.of-split { display: flex; gap: 28px; align-items: flex-start; justify-content: center; }
-.of-main { flex: 1 1 480px; max-width: 680px; min-width: 0; display: flex; flex-direction: column; }
-.of-rail { flex: 0 0 300px; position: sticky; top: 16px; }
+/* the same widths as Jobs (.ov-split, .ov-grid, .ov-side; decided 2026-12-22): the cards fill the page to the week rail, no side gutters */
+.of-split { display: flex; gap: 20px; align-items: flex-start; }
+.of-main { flex: 999 1 640px; min-width: 0; display: flex; flex-direction: column; }
+.of-rail { flex: 1 1 300px; max-width: 360px; min-width: 280px; position: sticky; top: 16px; }
 .of-week-in { display: none; }
 .of-chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .of-fc { all: unset; cursor: pointer; box-sizing: border-box; height: 36px; padding: 0 14px; border-radius: 999px; font-size: 13.5px; font-weight: 600; white-space: nowrap; flex: none; background: var(--ov-track); color: var(--jb-ink2); }
