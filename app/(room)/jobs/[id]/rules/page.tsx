@@ -8,7 +8,7 @@ import { JobRulesView } from "@/dashboard/components/rules";
 // them after its department's. One read round, then the view.
 export default async function JobRules({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ edit?: string }> }) {
   const [{ id }, sp, me, tz] = await Promise.all([params, searchParams, requireSession(), getTz()]);
-  const r = await loadJobRules(id);
+  const r = await loadJobRules(id, tz);
   if (r === "missing") return <div className="dp rl"><p className="rl-small">{RULES_MISSING}</p></div>;
   if (!r) notFound();
   const owner = atLeast(me.role, "owner");

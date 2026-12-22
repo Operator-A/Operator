@@ -1,6 +1,7 @@
 // Jobs (docs/job-maps.md, slice 1): the Jobs home and a job's live map, ported from the approved mockup
 // (Jobs mockup, boards "Jobs home", "A job's live map" and "Practice run"). Server components; the taps are in jobsClient.tsx.
 import { deptRulesHref, jobRulesHref } from "@/core/rule-page-rules";
+import type { RunRead } from "@/core/rule-pages";
 import { ThinkingChip } from "@/dashboard/components/thinking";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -121,9 +122,13 @@ function calcWords(s: Extract<JobStep, { kind: "code" }>, titles: ReadonlyMap<st
   return `${side(s.a)} ${CALC_WORDS[s.op]} ${side(s.b)}`;
 }
 
-export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tools, missing, handoffs = {}, checks = {}, undoMinutes = 10, mates = {}, files = {}, scores = {}, tasks = {}, inClaude = {}, marks = {}, desk, onDesk, recap = null, runCards = {}, changes = {}, coords = {}, feedCalls = {}, feedCards = {}, notesOk = false, asks = [], asksOk = false, line = [], started = null, rules = null }: {
+export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tools, missing, handoffs = {}, checks = {}, undoMinutes = 10, mates = {}, files = {}, scores = {}, tasks = {}, inClaude = {}, marks = {}, desk, onDesk, recap = null, runCards = {}, changes = {}, coords = {}, feedCalls = {}, feedCards = {}, notesOk = false, asks = [], asksOk = false, line = [], started = null, rules = null, deptJobs = null, read = null }: {
   /** Saved rules slice 1 (docs/rules.md): how many of its own rules the job has, for the Rules link; null hides it. */
   rules?: number | null;
+  /** how many jobs carry this job's department, for Remember this (saved rules slice 2) */
+  deptJobs?: number | null;
+  /** which rules this run's steps read (saved rules slice 2), for the feed's first line */
+  read?: RunRead | null;
   /** Run feed slice 2: whether notes and Pause can be saved (its migration is applied). */
   notesOk?: boolean;
   /** questions asked about this run (run feed slice 3); asksOk is false until its migration is applied */
@@ -192,7 +197,7 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
         {st === "holding" && s.kind !== "claude" && (where === "feed" && r ? <FeedCards items={r.action_ids.flatMap((id) => (feedCards[id] ? [feedCards[id]] : []))} canAct={canAct} /> : <div className="jb-inner"><span>Its approval card is in your Inbox. The job moves on once it’s approved and applied.</span><Link href="/inbox" className="jb-btn">Open the Inbox</Link></div>)}
         {st === "blocked" && r && <BlockBox jobId={job.id} stepId={r.id} why={r.why} kind={s.kind} canAct={canAct && going} owner={owner} />}
         {mine && r?.ask && !r.ask.answer && (s.kind === "model" || s.kind === "action") && (canAct
-          ? <AskBox jobId={job.id} stepId={r.id} n={i + 1} question={r.ask.question} options={r.ask.options} why={r.ask.why} from={r.ask.from} owner={owner} />
+          ? <AskBox jobId={job.id} stepId={r.id} n={i + 1} question={r.ask.question} options={r.ask.options} why={r.ask.why} from={r.ask.from} owner={owner} where={{ step: s.title, job: job.title, dept: job.department, jobs: deptJobs }} />
           : <span className="jb-sub">Waiting on an approver to answer: {r.ask.question}</span>)}
         {mine && r && !r.ask && s.kind === "model" && (canAct ? <CheckStep jobId={job.id} stepId={r.id} output={r.output ?? ""} note={r.why?.startsWith(SENT_BACK) ? r.why.slice(r.why.indexOf("Their note: ") + 12) : null} /> : <span className="jb-sub">Waiting on an approver to check it.</span>)}
         {mine && r && s.kind === "compare" && (canAct
@@ -400,7 +405,7 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
       {/* keyed by run: Start moves to ?run=<new> on the same route, and the new run must open on its own first tab */}
       <JobTabs key={run?.id ?? "none"} head={head} feedHead={feedHead} pill={run ? { title: job.title, sub: `${chip.label} · ${money(run.spent_usd)} of ${money(run.budget_usd)}` } : undefined} desk={desk && "files" in desk ? desk.files.length : null} recap={!!recap} feed={!!feed} first={firstTab(run, !!recap)} topRun={canAct && run ? <TopRunMenu going={going} paused={paused}>{runButtons}</TopRunMenu> : null}>
         <Live runId={going && run ? run.id : null} sig={pulseKey(steps)}>
-        {feed && <RunFeed feed={feed} slots={slots} sig={feed.items.map((x) => (x.kind === "step" ? `${x.id}:${x.look}:${x.acts.length}` : x.id)).join(",")} foot={feedFoot} />}
+        {feed && <RunFeed feed={feed} read={read} slots={slots} sig={feed.items.map((x) => (x.kind === "step" ? `${x.id}:${x.look}:${x.acts.length}` : x.id)).join(",")} foot={feedFoot} />}
         {recap && run && <div className="jb-recapwrap"><RunRecap recap={recap} practice={run.practice} jobId={job.id} /></div>}
         {stepsList}
         <aside className="jb-side">

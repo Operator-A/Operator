@@ -143,7 +143,7 @@ assert.ok((rules.match(/keepMissing\(kind, s\.missing\)/g) ?? []).length === 2, 
   assert.ok(/expireAsks\(origin\)/.test(jm.slice(jm.indexOf("export async function tickJobRuns"), jm.indexOf("export async function tickJobRuns") + 400)), "old questions expire in the scheduler's round");
   const acts = read("dashboard/jobmapActions.ts");
   const a1 = acts.slice(acts.indexOf("export async function answerJobAsk"), acts.indexOf("export async function skipJobAsk"));
-  assert.ok(/asRole\("approver"\)/.test(a1) && /remember && atLeast\(me\.role, "owner"\)/.test(a1), "approvers answer; Remember is owner only");
+  assert.ok(/asRole\("approver"\)/.test(a1) && /const owner = atLeast\(me\.role, "owner"\);\n  const w = owner && isWhere\(where\) \? where : "none";/.test(a1), "approvers answer; Remember is owner only (saved rules slice 2)");
   assert.ok(/asRole\("approver"\)/.test(acts.slice(acts.indexOf("export async function skipJobAsk"), acts.indexOf("export async function skipJobAsk") + 300)));
   const ed = read("dashboard/components/jobsClient.tsx");
   assert.ok(ed.includes("Add to directions") && ed.includes("It goes into the map when you save."), "Remember changes the map only through Save");

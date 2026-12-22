@@ -25,6 +25,8 @@ import { draftInputs } from "./jobmaps";
 import { deskUploadSlot, putRunFileOnDesk, putWordsOnDesk, takeDeskUpload, takeOffDesk } from "@/core/job-desk";
 import { audit } from "@/core/audit";
 import { askAboutRun } from "@/core/run-ask";
+import { rememberAsRule } from "@/core/rule-pages";
+import { deptRulesHref, isWhere, jobRulesHref } from "@/core/rule-page-rules";
 
 interface Result { ok: boolean; text: string; href?: string; problems?: Problem[] }
 const fail = (e: unknown): Result => ({ ok: false, text: e instanceof Error ? e.message.slice(0, 300) : String(e) });
@@ -139,12 +141,30 @@ export async function answerJobStep(jobId: string, stepId: string, answer: strin
 }
 
 /**
- * The answer to a step's question (jobs unblock slice 2): the owner or an approver answers; Remember this for next time is
- * kept only for the owner, since it becomes a line on Edit map that only the owner's Save puts in the map.
+ * The answer to a step's question (jobs unblock slice 2): the owner or an approver answers. Remember this for next time
+ * (saved rules slice 2) is the owner's only: "step" is a line ready on Edit map that only the owner's Save puts in the map;
+ * "job" and "dept" add the owner's (edited) line to that job's or its department's rules, with the answer as its source.
+ * The answer goes first; a rule that can't be saved is said, and the answer still stands.
  */
-export async function answerJobAsk(jobId: string, stepId: string, answer: string, remember: boolean): Promise<Result> {
+export async function answerJobAsk(jobId: string, stepId: string, answer: string, where: string, rule = ""): Promise<Result> {
   const { me, no } = await asRole("approver"); if (no) return no;
-  try { const res = await answerStepAsk(stepId, answer, { remember: remember && atLeast(me.role, "owner") }, me, await selfOrigin()); if (res.ok) redraw(jobId); return res; } catch (e) { return fail(e); }
+  const owner = atLeast(me.role, "owner");
+  const w = owner && isWhere(where) ? where : "none";
+  try {
+    const res = await answerStepAsk(stepId, answer, { remember: w === "step" }, me, await selfOrigin());
+    if (!res.ok) return res;
+    redraw(jobId);
+    if (w !== "job" && w !== "dept") return { ok: true, text: w === "step" ? "Answered. The line waits on Edit map for your Save." : "Answered. Nothing was saved." };
+    const kept = await rememberAsRule(jobId, w, rule, me.email, res.runId ?? null);
+    if (!kept.ok) return { ok: true, text: `Answered. The rule wasn’t saved: ${kept.text}` };
+    if (kept.version !== null) {
+      const t = kept.target;
+      await audit(me, "rules_add", t.scope === "dept" ? `dept:${t.key}` : `job:${t.jobId}`, { page: t.scope === "dept" ? t.name : "this job", version: kept.version, from: "answer" });
+      revalidatePath(t.scope === "dept" ? deptRulesHref(t.name) : jobRulesHref(t.jobId));
+      revalidatePath("/handbook");
+    }
+    return { ok: true, text: `Answered. ${kept.text}`, href: kept.target.scope === "dept" ? deptRulesHref(kept.target.name) : jobRulesHref(kept.target.jobId) };
+  } catch (e) { return fail(e); }
 }
 
 /** Skip a step that asked (jobs unblock slice 2): it finishes with nothing. Approver. */

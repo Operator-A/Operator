@@ -217,7 +217,7 @@ function Detail({ r, f, d, now, approver, owner, rules, show, dept }: { r: Inbox
     const open = <Link href={c.href ?? "/jobs"} className="ibx-btn soft">Open the job</Link>;
     if (!approver) return <>{head}<p className="ibx-body">Waiting on an approver.</p><div className="ibx-foot">{open}</div></>;
     if (st.kind === "ask" && st.question) return <>{head}<p className="ibx-body">{st.job} · step {st.n}, {st.question.step}</p>
-      <AskBox key={c.id} jobId={st.jobId} stepId={st.stepId} n={st.n} question={st.question.question} options={st.question.options} why={st.question.why} from={st.question.from} owner={owner} />
+      <AskBox key={c.id} jobId={st.jobId} stepId={st.stepId} n={st.n} question={st.question.question} options={st.question.options} why={st.question.why} from={st.question.from} owner={owner} where={{ step: st.question.step, job: st.job, dept: st.question.dept, jobs: null }} />
       <div className="ibx-foot"><span className="ibx-sp" />{open}</div></>;
     return <>{head}{st.kind === "compare"
       ? <ComparePick key={c.id} jobId={st.jobId} stepId={st.stepId} drafts={st.drafts.map((x) => ({ side: x.side, label: x.label ?? x.model, text: x.text }))} score={null} note={st.note} />

@@ -4,6 +4,8 @@
 // 2. Sources kept across an edit; Add and Forget; stored lines read back safely.
 // 3. The block a step reads: fenced as the owner's words, department then job, the more specific wins; none when empty.
 // 4. The Handbook's departments are job labels (case aside); tiles, lines and the "What a step reads" preview.
+// 6. Slice 2: Remember this (where, the rule offered from an answer, its part), what a step read (the record, the feed's line),
+//    the per-rule counts this month, and the wiring (one column, owner only, the step records what it read).
 // 5. Wiring: the table (org_id, row level security, TENANT_TABLES), owner-only audited actions, every words step and Claude
 //    task reads the block, picture and video steps don't, and the gateway and integrations never import the rules (lint).
 import assert from "node:assert/strict";
@@ -12,6 +14,7 @@ import { join } from "node:path";
 import {
   PARTS, READS_RULES, RULE_CAPS, addRule, checkPage, deptKey, deptRulesHref, deptTiles, forgetRule, hasRules, jobRulesHref, jobsLine, keepSources,
   readLines, readRule, readRulesText, readsPreview, ruleCount, rulesBlock, rulesPill, rulesText, rulesWords, samePage, srcWords, versionLine, type RulePage,
+  WHERES, isWhere, monthStart, partOfRule, readRecord, readRulesRead, readWords, ruleFromAnswer, usedWords, usesByRule, whereLabel, whereSub,
 } from "../core/rule-page-rules";
 import { phoneParent, phoneTitle } from "../dashboard/phone-header-rules";
 import { TENANT_TABLES } from "../core/tenancy";
@@ -190,7 +193,7 @@ Grow the waitlist before launch and get a few wholesale cafés to try us. We're 
   assert.doesNotMatch(read("dashboard/components/rulesClient.tsx"), /router\.refresh\(/, "the page redraws itself (revalidatePath)");
 
   const jm = read("core/jobmaps.ts");
-  assert.match(jm, /const \[ownerNote, rules\] = await Promise\.all\(\[stepNoteOf\(stepId\), rulesForStep\(run\.job_id\)\.catch\(\(\) => null\)\]\);/, "a model or tool step reads the rules in the same round as its note");
+  assert.match(jm, /const \[ownerNote, rules\] = await Promise\.all\(\[stepNoteOf\(stepId\), rulesForStep\(run\.job_id, stepId\)\.catch\(\(\) => null\)\]\);/, "a model or tool step reads the rules in the same round as its note");
   assert.match(jm, /stepPrompt\(\{ started, rules,/);
   assert.match(jm, /comparePrompt\(\{ rules,/, "a compare step's two models read them");
   assert.match(jm, /stepFireNote\(\{[^}]*, rules \}\)/, "a Claude task's note carries them");
@@ -210,9 +213,88 @@ Grow the waitlist before launch and get a few wholesale cafés to try us. We're 
 
   // pages: one read round each, and the old department tiles are gone
   assert.match(read("app/(room)/handbook/page.tsx"), /loadDeptTiles\(\)/);
-  assert.match(read("app/(room)/jobs/[id]/page.tsx"), /jobRuleCount\(got\.job\.id\)\.catch\(\(\) => 0\)\]\);/, "the Rules link's count is in the job page's one round");
+  assert.match(read("app/(room)/jobs/[id]/page.tsx"), /jobRuleCount\(got\.job\.id\)\.catch\(\(\) => 0\),/, "the Rules link's count is in the job page's one round");
   assert.match(read("dashboard/components/jobs.tsx"), /<Link href=\{jobRulesHref\(job\.id\)\} className="jb-btn tall jb-rules">Rules · \{rules\}<\/Link>/);
   assert.doesNotMatch(read("dashboard/components/handbookPage.tsx"), /deptTileLine|deptHref|hb-dgrid/);
+}
+
+// ---- 6. slice 2: Remember this, and what a run read
+{
+  assert.deepEqual([...WHERES], ["none", "step", "job", "dept"]);
+  assert.ok(isWhere("dept") && !isWhere("everyone") && !isWhere(null));
+  assert.equal(whereLabel("none", null), "No, just this once");
+  assert.equal(whereLabel("step", null), "Only for this step");
+  assert.equal(whereLabel("job", null), "For this whole job");
+  assert.equal(whereLabel("dept", "Marketing"), "For every Marketing job");
+  const names = { step: "Write the email", job: "Weekly waitlist update email", dept: "Marketing", jobs: 7 };
+  assert.equal(whereSub("none", names), "Nothing is saved.");
+  assert.equal(whereSub("step", names), "Added to Write the email’s directions on the map.");
+  assert.equal(whereSub("job", names), "Every step of Weekly waitlist update email reads it.");
+  assert.equal(whereSub("dept", names), "7 jobs read it from their next run.");
+  assert.equal(whereSub("dept", { ...names, jobs: 1 }), "1 job read it from their next run.");
+  assert.equal(whereSub("dept", { ...names, jobs: null }), "Every Marketing job reads it from its next run.");
+
+  // the rule offered from an answer: the mockup's example; a short answer keeps its question
+  const r1 = ruleFromAnswer("Can I mention 10% off for the first 100 waitlist orders?", "No. No discounts before launch; say new coffees are coming.");
+  assert.deepEqual(r1, { part: "never", text: "No discounts before launch; say new coffees are coming." });
+  assert.deepEqual(ruleFromAnswer("Use grams or ounces?", "Grams"), { part: "always", text: "Use grams or ounces? Grams" });
+  assert.equal(ruleFromAnswer("q?", "yes, always put the roast date in the first words of the subject").text, "Always put the roast date in the first words of the subject");
+  assert.ok(ruleFromAnswer("q?", "x".repeat(600)).text.length <= RULE_CAPS.ruleChars);
+  assert.equal(partOfRule("Never name a farm"), "never");
+  assert.equal(partOfRule("Don't say sale"), "never");
+  assert.equal(partOfRule("Nothing ships until launch"), "always", "a word that only starts with no isn't a never");
+  assert.equal(partOfRule("Keep it short"), "always");
+
+  // what a step read: kept only when it read rules, read back safely
+  const pg = (n: number): RulePage => ({ purpose: "", lines: Array.from({ length: n }, (_, i) => ({ part: "always" as const, text: `Rule ${i}`, src: you })) });
+  assert.equal(readRecord(null, null), null);
+  assert.equal(readRecord({ key: "marketing", name: "Marketing", version: 2, page: pg(0) }, null), null, "an empty page isn't read");
+  const rec = readRecord({ key: "marketing", name: "Marketing", version: 4, page: pg(6) }, { id: "j1", version: 1, page: pg(1) });
+  assert.deepEqual(rec, { dept: { key: "marketing", name: "Marketing", v: 4, n: 6 }, job: { id: "j1", v: 1, n: 1 } });
+  assert.deepEqual(readRulesRead(JSON.parse(JSON.stringify(rec))), rec);
+  assert.equal(readRulesRead({ dept: { key: "x", v: 0, n: 1 } }), null, "a version starts at 1");
+  assert.equal(readRulesRead("nope"), null);
+  assert.equal(readWords(rec), "Read the Handbook, 6 Marketing rules and 1 of this job’s rules", "the mockup's line");
+  assert.equal(readWords({ dept: { key: "m", name: "Marketing", v: 1, n: 1 } }), "Read the Handbook and 1 Marketing rule");
+  assert.equal(readWords({ job: { id: "j", v: 2, n: 3 } }), "Read the Handbook and 3 of this job’s rules");
+  assert.equal(readWords(null), "Read the Handbook");
+
+  // this month, in the business's zone
+  assert.equal(monthStart(Date.parse("2026-12-22T23:00:00Z"), "America/Denver"), "2026-12-01T07:00:00.000Z");
+  assert.equal(monthStart(Date.parse("2027-01-01T03:00:00Z"), "America/Denver"), "2026-12-01T07:00:00.000Z", "still December in Denver");
+  assert.equal(monthStart(Date.parse("2027-01-01T03:00:00Z"), "UTC"), "2027-01-01T00:00:00.000Z");
+
+  // a run counts once per rule, for any version that held it
+  const versions = [{ version: 1, lines: [{ text: "Say pre-launch plainly" }] }, { version: 2, lines: [{ text: "Say pre-launch plainly" }, { text: "Write to one reader" }] }];
+  const uses = usesByRule([{ run: "a", v: 1 }, { run: "a", v: 1 }, { run: "b", v: 2 }, { run: "c", v: 2 }, { run: "d", v: 9 }], versions);
+  assert.deepEqual(uses, { "say pre-launch plainly": 3, "write to one reader": 2 });
+  assert.equal(usedWords(uses, "Say Pre-launch plainly"), "Read in 3 runs this month");
+  assert.equal(usedWords({ "x": 1 }, "x"), "Read in 1 run this month");
+  assert.equal(usedWords(uses, "Never seen"), null);
+
+  // wiring
+  const mig2 = read("supabase/migrations/20270329090000_rules_read.sql");
+  assert.match(mig2, /alter table job_map_steps add column if not exists rules_read jsonb;/, "one column, additive");
+  assert.doesNotMatch(mig2, /\bdrop\b|delete from|update /i);
+  const rp = read("core/rule-pages.ts");
+  const rfs = rp.slice(rp.indexOf("export async function rulesForStep"), rp.indexOf("// ---- What runs read"));
+  assert.match(rfs, /update\(\{ rules_read: read \}\)\.eq\("id", stepId\)\.then\(\(\) => null, \(\) => null\)/, "the record never stops a step");
+  const jm = read("core/jobmaps.ts");
+  assert.equal((jm.match(/rulesForStep\(run\.job_id, (stepId|row\.id)\)/g) ?? []).length, 3, "model, tool, compare and Claude task steps keep what they read");
+  const acts = read("dashboard/jobmapActions.ts");
+  const a1 = acts.slice(acts.indexOf("export async function answerJobAsk"), acts.indexOf("export async function skipJobAsk"));
+  assert.ok(a1.indexOf("answerStepAsk(") < a1.indexOf("rememberAsRule("), "the answer goes first, then the rule");
+  assert.match(a1, /const w = owner && isWhere\(where\) \? where : "none";/, "only the owner remembers");
+  assert.match(a1, /audit\(me, "rules_add"/, "a remembered rule is on Audit");
+  const rar = rp.slice(rp.indexOf("export async function rememberAsRule"));
+  assert.match(rar, /addRule\(page, partOfRule\(raw\), raw, \{ kind: "answer"/, "a remembered rule is checked like any rule, with the answer as its source");
+  const ask = read("dashboard/components/jobsClient.tsx");
+  assert.doesNotMatch(ask, /type="checkbox" checked=\{remember\}/, "the old Remember checkbox is gone");
+  assert.match(ask, /Remember this for next time\?/);
+  assert.match(ask, /Saved as this rule \(edit it if you like\)/);
+  assert.match(read("dashboard/components/runFeed.tsx"), /\{read && <ReadLine read=\{read\} \/>\}/, "the feed opens with what the run read");
+  assert.match(read("app/(room)/jobs/[id]/page.tsx"), /runRulesRead\(got\.run\.id, got\.job\.id\)/, "in the job page's one round");
+  assert.match(read("dashboard/components/rules.tsx"), /usedWords\(uses, line\.text\)/, "each rule says how many runs read it");
 }
 
 console.log("check:rules ok");

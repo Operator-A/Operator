@@ -281,3 +281,94 @@ export function rulesWords(pages: readonly (RulePage | null | undefined)[]): num
 
 /** Which step kinds read the rules: words steps (model, tool, compare) and Claude tasks. Picture and video steps send a short prompt to a picture or video model and don't. */
 export const READS_RULES: ReadonlySet<string> = new Set(["model", "action", "compare", "claude"]);
+
+// ---- Remember this, and what a run read (saved rules slice 2)
+
+/** Where Remember this for next time keeps an answer: nowhere, the step's directions (on Edit map), the job's rules or its department's. */
+export type RememberWhere = "none" | "step" | "job" | "dept";
+export const WHERES: readonly RememberWhere[] = ["none", "step", "job", "dept"];
+export const isWhere = (v: unknown): v is RememberWhere => typeof v === "string" && (WHERES as readonly string[]).includes(v);
+
+/** Which part a rule goes in, worked out in code from its first words: "No…", "Never…", "Don't…" is Never; anything else Always. */
+export const partOfRule = (text: string): RulePart => (/^(no|never|don'?t|do not|avoid|stop)\b/i.test(flat(text)) ? "never" : "always");
+
+/**
+ * The rule Remember this offers from an answer, for the owner to edit before it's saved: the answer's own words when they say
+ * enough (a leading "Yes." or "No." dropped), else the question with the answer. Cut to a rule's length. Code's words.
+ */
+export function ruleFromAnswer(question: string, answer: string): { part: RulePart; text: string } {
+  const a = flat(answer);
+  const rest = a.replace(/^(yes|no|yeah|nope|ok|okay|sure)\s*[.,;:!-]+\s*/i, "");
+  const text = rest.length >= 25 ? rest[0].toUpperCase() + rest.slice(1) : `${flat(question)} ${a}`.trim();
+  const cut = text.length > RULE_CAPS.ruleChars ? `${text.slice(0, RULE_CAPS.ruleChars - 1).trimEnd()}…` : text;
+  return { part: partOfRule(a), text: cut };
+}
+
+/** The line a Remember this choice says under it, to the mockup. */
+export function whereSub(w: RememberWhere, o: { step: string; job: string; dept: string | null; jobs: number | null }): string {
+  if (w === "none") return "Nothing is saved.";
+  if (w === "step") return `Added to ${clip(flat(o.step), 40)}’s directions on the map.`;
+  if (w === "job") return `Every step of ${clip(flat(o.job), 40)} reads it.`;
+  return o.jobs ? `${o.jobs} job${o.jobs === 1 ? "" : "s"} read it from their next run.` : `Every ${flat(o.dept)} job reads it from its next run.`;
+}
+
+/** A Remember this choice's name, to the mockup. */
+export const whereLabel = (w: RememberWhere, dept: string | null): string =>
+  w === "none" ? "No, just this once" : w === "step" ? "Only for this step" : w === "job" ? "For this whole job" : `For every ${flat(dept)} job`;
+
+/** Which rules a step read on one run: the page versions and how many rules each held. Stored on the step (job_map_steps.rules_read). */
+export interface RulesRead { dept?: { key: string; name: string; v: number; n: number }; job?: { id: string; v: number; n: number } }
+
+/** The record a step keeps of what it read, or null when it read no rules. */
+export function readRecord(dept: { key: string; name: string; version: number; page: RulePage } | null, job: { id: string; version: number; page: RulePage } | null): RulesRead | null {
+  const out: RulesRead = {};
+  if (dept && hasRules(dept.page)) out.dept = { key: dept.key, name: flat(dept.name).slice(0, 40), v: dept.version, n: dept.page.lines.length };
+  if (job && hasRules(job.page)) out.job = { id: job.id, v: job.version, n: job.page.lines.length };
+  return out.dept || out.job ? out : null;
+}
+
+const posInt = (v: unknown) => (Number.isInteger(v) && (v as number) >= 0 ? (v as number) : null);
+/** A stored record read back, or null. */
+export function readRulesRead(raw: unknown): RulesRead | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const d = (r.dept && typeof r.dept === "object" ? r.dept : null) as Record<string, unknown> | null;
+  const j = (r.job && typeof r.job === "object" ? r.job : null) as Record<string, unknown> | null;
+  const out: RulesRead = {};
+  if (d && typeof d.key === "string" && posInt(d.v) && posInt(d.n) !== null) out.dept = { key: d.key, name: flat(d.name).slice(0, 40) || d.key, v: d.v as number, n: d.n as number };
+  if (j && typeof j.id === "string" && posInt(j.v) && posInt(j.n) !== null) out.job = { id: j.id, v: j.v as number, n: j.n as number };
+  return out.dept || out.job ? out : null;
+}
+
+/** The feed's line, to the mockup: "Read the Handbook, 6 Marketing rules and 1 of this job's rules". */
+export function readWords(r: RulesRead | null): string {
+  const bits = ["the Handbook"];
+  if (r?.dept?.n) bits.push(`${r.dept.n} ${r.dept.name} rule${r.dept.n === 1 ? "" : "s"}`);
+  if (r?.job?.n) bits.push(`${r.job.n} of this job’s rules`);
+  return `Read ${bits.length === 1 ? bits[0] : `${bits.slice(0, -1).join(", ")} and ${bits[bits.length - 1]}`}`;
+}
+
+/** Midnight on the first of this month in the business's zone, as an ISO time (the pages' "this month"). */
+export function monthStart(nowMs: number, tz: string): string {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).formatToParts(new Date(nowMs)).map((x) => [x.type, x.value]));
+  const asUtc = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second);
+  const offset = asUtc - Math.floor(nowMs / 1000) * 1000;
+  return new Date(Date.UTC(+p.year, +p.month - 1, 1) - offset).toISOString();
+}
+
+/**
+ * How many runs read each rule this month, by its words (case aside): a run counts once for a rule when any step of it read a
+ * version of the page that held that rule. Worked out in code.
+ */
+export function usesByRule(reads: readonly { run: string; v: number }[], versions: readonly { version: number; lines: readonly { text: string }[] }[]): Record<string, number> {
+  const held = new Map(versions.map((x) => [x.version, new Set(x.lines.map((l) => flat(l.text).toLowerCase()))]));
+  const runs = new Map<string, Set<string>>();
+  for (const r of reads) for (const t of held.get(r.v) ?? []) (runs.get(t) ?? runs.set(t, new Set()).get(t)!).add(r.run);
+  return Object.fromEntries([...runs].map(([t, s]) => [t, s.size]));
+}
+
+/** A rule's foot, to the mockup: "Read in 14 runs this month"; null when none did. */
+export const usedWords = (uses: Readonly<Record<string, number>> | undefined, text: string): string | null => {
+  const n = uses?.[flat(text).toLowerCase()] ?? 0;
+  return n ? `Read in ${n} run${n === 1 ? "" : "s"} this month` : null;
+};

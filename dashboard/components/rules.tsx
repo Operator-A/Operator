@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { PARTS, RULE_CAPS, deptRulesHref, hasRules, jobRulesHref, jobsLine, readsPreview, ruleCount, rulesPill, rulesText, rulesWords, srcWords, versionLine, READS_RULES, type RuleLine, type RulePage } from "@/core/rule-page-rules";
+import { PARTS, RULE_CAPS, deptRulesHref, hasRules, jobRulesHref, jobsLine, readsPreview, ruleCount, rulesPill, rulesText, rulesWords, srcWords, usedWords, versionLine, READS_RULES, type RuleLine, type RulePage } from "@/core/rule-page-rules";
 import type { DeptPage, JobRules, Version } from "@/core/rule-pages";
 import { ActionButton } from "@/dashboard/components/client";
 import { AddRule, RuleMenu, RulesText } from "@/dashboard/components/rulesClient";
@@ -40,25 +40,25 @@ export function DeptTiles({ tiles, missing }: { tiles: { key: string; name: stri
   );
 }
 
-function RuleRows({ lines, scope, refId, owner, from = 0 }: { lines: readonly { line: RuleLine; i: number }[]; scope: "dept" | "job"; refId: string; owner: boolean; from?: number }) {
+function RuleRows({ lines, scope, refId, owner, from = 0, uses }: { lines: readonly { line: RuleLine; i: number }[]; scope: "dept" | "job"; refId: string; owner: boolean; from?: number; uses?: Readonly<Record<string, number>> }) {
   return <>{lines.map(({ line, i }, k) => (
     <div key={`${i}:${line.text}`} className="rl-rule">
       <span className="rl-n">{from + k + 1}</span>
-      <span className="rl-rt"><span>{line.text}</span><span className="rl-src">{srcWords(line.src)}</span></span>
+      <span className="rl-rt"><span>{line.text}</span><span className="rl-foot"><span className="rl-src">{srcWords(line.src)}</span>{usedWords(uses, line.text) && <span className="rl-used">{usedWords(uses, line.text)}</span>}</span></span>
       {owner && <RuleMenu scope={scope} refId={refId} index={i} text={line.text} />}
     </div>
   ))}</>;
 }
 
 /** The rules in their parts, numbered down the page; a part with none says so on a department page, and is left out on a job's. */
-function PartsList({ page, scope, refId, owner, showEmpty }: { page: RulePage; scope: "dept" | "job"; refId: string; owner: boolean; showEmpty: boolean }) {
+function PartsList({ page, scope, refId, owner, showEmpty, uses }: { page: RulePage; scope: "dept" | "job"; refId: string; owner: boolean; showEmpty: boolean; uses?: Readonly<Record<string, number>> }) {
   const groups = PARTS.map((p) => ({ part: p, rows: page.lines.flatMap((line, i) => (line.part === p.id ? [{ line, i }] : [])) }));
   // numbered down the page: each part starts after the rules above it
   const starts = groups.map((_, k) => groups.slice(0, k).reduce((sum, g) => sum + g.rows.length, 0));
   return <>{groups.map(({ part, rows }, k) => (!rows.length && !showEmpty ? null : (
     <div key={part.id} className="rl-part">
       <p className="rl-h3">{part.title}</p>
-      {rows.length ? <RuleRows lines={rows} scope={scope} refId={refId} owner={owner} from={starts[k]} /> : <p className="rl-none">None yet.</p>}
+      {rows.length ? <RuleRows lines={rows} scope={scope} refId={refId} owner={owner} from={starts[k]} uses={uses} /> : <p className="rl-none">None yet.</p>}
     </div>
   )))}</>;
 }
@@ -119,7 +119,7 @@ export function DeptRulesView({ d, owner, editing, tz }: { d: DeptPage; owner: b
                 <p className="rl-h3">What {d.name} is for</p>
                 <p className="rl-purpose">{page.purpose || (owner ? "Not written yet. Edit as text to say what it's for." : "Not written yet.")}</p>
               </div>
-              <PartsList page={page} scope="dept" refId={d.name} owner={owner} showEmpty />
+              <PartsList page={page} scope="dept" refId={d.name} owner={owner} showEmpty uses={d.uses} />
               {owner && <AddRule scope="dept" refId={d.name} placeholder={`Add a rule for every ${d.name} job…`} />}
             </section>
           )}
@@ -168,7 +168,7 @@ export function JobRulesView({ r, owner, editing, tz }: { r: JobRules; owner: bo
             <section className="rl-page">
               <div className="rl-sh"><h2>This job&apos;s rules</h2>{owner && <Link href={`${href}?edit=1`} className="rl-a">Edit as text</Link>}</div>
               <p className="rl-small">Every step of this job reads these{dept ? `, after ${dept.name}'s` : ", after the Handbook"}.</p>
-              {page.lines.length ? <PartsList page={page} scope="job" refId={r.job.id} owner={owner} showEmpty={false} /> : <p className="rl-none">No rules for this job yet.</p>}
+              {page.lines.length ? <PartsList page={page} scope="job" refId={r.job.id} owner={owner} showEmpty={false} uses={r.uses} /> : <p className="rl-none">No rules for this job yet.</p>}
               {owner && <AddRule scope="job" refId={r.job.id} placeholder="Add a rule for this job…" />}
             </section>
           )}

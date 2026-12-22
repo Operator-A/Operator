@@ -19,6 +19,7 @@ import { approve, reject } from "@/dashboard/actions";
 import type { ApprovalItem } from "@/dashboard/data";
 import { inboxHref } from "@/dashboard/inbox-rules";
 import { BROWSER_SUBMIT } from "@/core/browser-form-rules";
+import type { RunRead } from "@/core/rule-pages";
 
 const MARK: Readonly<Record<Look, string>> = { done: "✓", you: "!", now: "•", block: "!", wait: "" };
 
@@ -34,7 +35,7 @@ export interface FeedView {
 }
 
 /** The feed column and, on a computer, its rail (the run's checklist, what needs you, where it reaches you when you're away). */
-export function RunFeed({ feed, slots, sig, foot = null }: { feed: FeedView; slots: Readonly<Record<string, ReactNode>>; sig: string; foot?: ReactNode }) {
+export function RunFeed({ feed, slots, sig, foot = null, read = null }: { feed: FeedView; slots: Readonly<Record<string, ReactNode>>; sig: string; foot?: ReactNode; read?: RunRead | null }) {
   const { checklist: c } = feed;
   return (
     <section className="rf" aria-label="Run feed">
@@ -44,6 +45,7 @@ export function RunFeed({ feed, slots, sig, foot = null }: { feed: FeedView; slo
       <span className="rf-stripline phone-only">{c.done} of {c.total} done{feed.needs ? ` · needs you: ${feed.needs.toLowerCase()}` : ""}</span>
       <div className="rf-cols">
         <FeedRise runId={feed.runId} sig={sig}>
+          {read && <ReadLine read={read} />}
           {feed.items.map((it) => <Item key={it.id} it={it} slot={it.kind === "step" ? slots[it.key] ?? null : null} recap={feed.recap} />)}
           {feed.live && (
             <div className="rf-item" data-rise="live">
@@ -75,6 +77,27 @@ export function RunFeed({ feed, slots, sig, foot = null }: { feed: FeedView; slo
         </aside>
       </div>
     </section>
+  );
+}
+
+/**
+ * What this run's steps read (saved rules slice 2, the mockup's "Saving a rule from a run"): code's line, opened in place to
+ * the rules of the versions read, each page with its version and a link to it. The rules are the owner's own words.
+ */
+function ReadLine({ read }: { read: RunRead }) {
+  return (
+    <div className="rf-item" data-rise="read">
+      <span className="rf-av rd" aria-hidden="true">i</span>
+      <div className="rf-body">
+        <details className="rf-read">
+          <summary>{read.words}<span className="rf-readarrow" aria-hidden="true" /></summary>
+          <div className="rf-readbox">
+            {read.dept && <p><b>{read.dept.name} (v{read.dept.v})</b>{read.dept.lines.map((l) => <span key={l}> · {l}</span>)} · <Link href={read.dept.href}>Open</Link></p>}
+            {read.job && <p><b>This job (v{read.job.v})</b>{read.job.lines.map((l) => <span key={l}> · {l}</span>)} · <Link href={read.job.href}>Open</Link></p>}
+          </div>
+        </details>
+      </div>
+    </div>
   );
 }
 
