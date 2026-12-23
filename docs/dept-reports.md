@@ -17,7 +17,11 @@ job saved with that department label (`job_maps.department`) and is laid out in 
 
 ## Where you find it
 
-- **Feed**: tap a department chip; its report card sits above the runs, with Write a report and the last report's headline.
+- **Feed**: tap a department chip; its report card sits above the runs, with the last report's headline (a bold lead and a
+  lighter follow-on, cut in code at its first ", but", ";" or ":") and two clear buttons (report card redesign, decided
+  2026-12-23). A fresh report, one with no real run of the department's jobs finished since its window ended, shows only Open
+  the report; Write a report comes back once one finishes, with a chip saying how many runs finished since. No report yet shows
+  only Write a report; one writing shows Writing the report · View.
 - **Jobs**: each department has a Report link. On a wide screen it opens the report in the side panel beside the map
   (`/jobs?report=<department>`), the map still usable; a toast says when a report written there is ready. On a phone it opens
   the report page.

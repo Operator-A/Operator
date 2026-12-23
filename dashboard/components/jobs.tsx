@@ -19,6 +19,7 @@ import { BUSY, UNSTICK_CAPS, busyWaits } from "@/core/unstick-why";
 import { overviewOf, type ReadyStep, type ThenNow } from "@/core/overview-rules";
 import { OverviewMap } from "./overview";
 import { OverviewFeed } from "./overviewFeed";
+import type { FeedCardReport } from "@/core/dept-report-rules";
 import { TeammateList } from "./team";
 import type { TeamCard } from "@/core/teammates";
 import { type FeedDay, type FeedWeek } from "@/core/overview-feed-rules";
@@ -61,7 +62,7 @@ const CHIP: Readonly<Record<RunState | "new", { label: string; cls: string }>> =
 /** cards: each job's last run's recap as a row, by run id (run recaps slice 3); only ended runs have one. */
 export function JobsHome({ jobs, runs, steps, tz, owner, approver = false, now: nowMs = 0, me = "", waiting = new Map(), missing, view, more, cards = {}, feed, mates, report }: { jobs: JobRow[]; runs: Map<string, RunRow>; steps: Map<string, StepRow[]>; tz: string; owner: boolean; /** may start runs and ask about them */ approver?: boolean; /** the page's clock, for when each job last ran */ now?: number; /** the member looking ("by you") */ me?: string; /** starts waiting in line per job */ waiting?: ReadonlyMap<string, number>; missing?: string; view: "map" | "feed"; more?: { allow: ReadonlySet<string>; time: ThenNow; ready: ReadyStep[] }; cards?: Readonly<Record<string, RecapCard>>;
   /** the Feed (Overview feed slice 2), worked out on the page from the last 7 days' runs */ feed?: { days: FeedDay[]; filters: { key: string; label: string; n: number }[]; week: FeedWeek | null;
-    /** each department's newest report (department reports slice 1) */ reports?: Readonly<Record<string, { state: "writing" | "ready" | "failed"; headline: string | null }>> };
+    /** each department's newest report (department reports slice 1) */ reports?: Readonly<Record<string, FeedCardReport>> };
   /** the named teammates, under the map (simpler menu, decided 2026-12-22) */ mates?: readonly TeamCard[];
   /** a department's report in the side panel (department reports slice 2) */ report?: { dept: string; node: ReactNode } }) {
   const recaps = Object.fromEntries(jobs.flatMap((j) => { const r = runs.get(j.id); return r && cards[r.id] ? [[j.id, cards[r.id]]] : []; }));

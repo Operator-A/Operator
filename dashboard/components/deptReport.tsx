@@ -11,7 +11,7 @@ import { dropDeptGoal, setDeptGoal, writeReport } from "@/dashboard/reportAction
 import { Select } from "@/dashboard/components/select";
 import { GOAL_CAPS, type GoalPick, type GoalView } from "@/core/dept-goal-rules";
 import { setPhoneTitle } from "@/dashboard/phone-title-store";
-import { REPORT_CAPS, youAct, rangeWords, reportAt, reportHref, stageWords, type PageReport, type PastReport, type RangeChip, type ReportBody, type ReportRange, type ReportState } from "@/core/dept-report-rules";
+import { REPORT_CAPS, feedCardState, newRunsWords, splitHeadline, youAct, rangeWords, reportAt, reportHref, stageWords, type PageReport, type PastReport, type RangeChip, type ReportBody, type ReportRange, type ReportState, type FeedCardReport } from "@/core/dept-report-rules";
 
 const POLL_MS = 2500;
 const START_EVENT = "dr:start";
@@ -20,7 +20,7 @@ const SEEN_KEY = "dr-seen";
 interface LiveReport { id: string; dept: string; state: ReportState; stage: number; runs: number; sugs: number }
 
 /** Write a report: starts it over the picked range, tells the pill, and opens the report (its page, or the Jobs side panel). */
-export function WriteReport({ dept, range = "30", to, label = "Write a report", className = "dr-pill dark", onError }: { dept: string; range?: ReportRange; to?: string; label?: string; className?: string; onError?: (t: string) => void }) {
+export function WriteReport({ dept, range = "30", to, label = "Write a report", className = "dr-pill dark", arrow = false, onError }: { dept: string; range?: ReportRange; to?: string; label?: string; className?: string; arrow?: boolean; onError?: (t: string) => void }) {
   const router = useRouter();
   const [busy, start] = useTransition();
   const [err, setErr] = useState<string | null>(null);
@@ -33,7 +33,7 @@ export function WriteReport({ dept, range = "30", to, label = "Write a report", 
   });
   return (
     <>
-      <button type="button" className={className} disabled={busy} onClick={go}>{busy ? "Starting…" : label}</button>
+      <button type="button" className={className} disabled={busy} onClick={go}>{busy ? "Starting…" : label}{arrow && !busy && <Arrow />}</button>
       {err && <p className="dr-err" role="alert">{err}</p>}
     </>
   );
@@ -371,17 +371,58 @@ export function ReportDock({ initial }: { initial: readonly LiveReport[] }) {
   );
 }
 
-/** The Feed's department card (the mockup's "<dept> report" card above the runs when a department chip is on). */
-export function DeptReportCard({ dept, last, canWrite }: { dept: string; last: { state: ReportState; headline: string | null } | null; canWrite: boolean }) {
-  const writing = last?.state === "writing";
+const Arrow = () => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>;
+
+/** The card's drawing: two report pages, a line and some columns (decoration, not a chart: it shows no numbers). */
+const ReportArt = () => (
+  <svg className="dr-fc-art" viewBox="0 0 132 104" fill="none" aria-hidden="true">
+    <path d="M22 10l-8-6M30 6l-2-9" stroke="#F26B4E" strokeWidth="3.5" strokeLinecap="round" />
+    <g transform="rotate(8 86 38)">
+      <rect x="48" y="10" width="76" height="56" rx="9" className="dr-fc-back" />
+      <rect x="92" y="38" width="7" height="18" rx="2" className="dr-fc-cols" /><rect x="102" y="30" width="7" height="26" rx="2" className="dr-fc-cols" /><rect x="112" y="22" width="7" height="34" rx="2" className="dr-fc-cols" />
+    </g>
+    <g transform="rotate(-7 50 64)">
+      <rect x="10" y="34" width="80" height="58" rx="9" className="dr-fc-front" />
+      <path d="M22 64L42 54L54 60L76 46" stroke="#F26B4E" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx="22" cy="64" r="4.5" fill="#F7934C" /><circle cx="54" cy="60" r="3.5" fill="#F26B4E" /><circle cx="76" cy="46" r="5" fill="#E5484D" />
+      <rect x="20" y="74" width="46" height="4" rx="2" className="dr-fc-ln" /><rect x="20" y="82" width="32" height="4" rx="2" className="dr-fc-ln" />
+    </g>
+  </svg>
+);
+
+/**
+ * The Feed's department card (report card redesign, the approved mockup, decided 2026-12-23): the department's newest report
+ * headline as a bold lead and a lighter follow-on, and two clear buttons. A fresh report (no run finished since) shows only
+ * Open the report; an older one says how many runs finished since and offers Write a report beside Open the last report.
+ * The headline is a model's words; the counts, times and links are code's.
+ */
+export function DeptReportCard({ dept, last, canWrite }: { dept: string; last: FeedCardReport | null; canWrite: boolean }) {
+  const kind = feedCardState(last);
+  const href = reportHref(dept);
+  const h = (kind === "fresh" || kind === "older") && last?.headline ? splitHeadline(last.headline) : null;
+  const lead = h ? h.lead : kind === "writing" ? `Writing the ${dept} report.` : "No report yet.";
+  const rest = h ? h.rest : kind === "writing" ? "It goes on if you leave this page." : `What ${dept}’s jobs achieved in the last ${REPORT_CAPS.start} days, how the runs went, and what to change.`;
+  const write = canWrite && (kind === "none" || kind === "older");
   return (
-    <section className="dr-feedcard" aria-label={`${dept} report`}>
-      <span className="dr-lab sug">{dept} report</span>
-      <b className="dr-teaser">{last?.headline ?? `What ${dept}’s jobs achieved in the last ${REPORT_CAPS.start} days, how the runs went, and what to change.`}</b>
-      {writing ? <Link href={reportHref(dept)} className="dr-pill dark">Writing… · View</Link>
-        : canWrite ? <WriteReport dept={dept} /> : null}
-      {last?.headline && !writing && <Link href={reportHref(dept)} className="dr-lk">Open the last report</Link>}
-      <span className="dr-small">Your thinking model · at most {Math.round(REPORT_CAPS.usd * 100)}¢ · changes nothing</span>
+    <section className={`dr-feedcard ${kind}`} aria-label={`${dept} report`}>
+      <span className="dr-fc-eye">{dept} report{kind === "fresh" && last?.ago && <span className="dr-fc-when">Written {last.ago}</span>}</span>
+      <ReportArt />
+      <div className="dr-fc-words">
+        <h3 className="dr-fc-lead">{lead}</h3>
+        {rest && <p className="dr-fc-rest">{rest}</p>}
+      </div>
+      {kind === "older" && last && <span className="dr-fc-chip"><i aria-hidden="true" />{newRunsWords(last.newRuns, last.ago)}</span>}
+      {(write || kind !== "none") && (
+        <div className="dr-fc-btns">
+          {kind === "writing" && <Link href={href} className="dr-fc-btn wr"><span className="dr-spin" aria-hidden="true" />Writing the report · View</Link>}
+          {write && <WriteReport dept={dept} className="dr-fc-btn go" arrow />}
+          {kind === "fresh" && <Link href={href} className="dr-fc-btn go">Open the report<Arrow /></Link>}
+          {kind === "older" && <Link href={href} className={`dr-fc-btn ${write ? "out" : "go"}`}>Open the last report</Link>}
+        </div>
+      )}
+      {kind === "fresh" ? <span className="dr-small dr-fc-foot">Up to date. Write a report comes back once new runs finish.</span>
+        : write ? <span className="dr-small dr-fc-foot"><Sparkle />Your thinking model · at most {Math.round(REPORT_CAPS.usd * 100)}¢ · changes nothing</span> : null}
     </section>
   );
 }
+const Sparkle = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3l1.8 4.6L18.5 9l-4.7 1.6L12 15l-1.8-4.4L5.5 9l4.7-1.4z" /></svg>;
