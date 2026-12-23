@@ -105,7 +105,7 @@ export async function takeSnapshot(tile: SnapshotTile): Promise<SnapshotFact[]> 
 
 /** The fixed reads for each tool: the catalog's own read tools (numbers in code) or Shopify's orders query. */
 async function readSnapshot(tile: SnapshotTile): Promise<{ facts: SnapshotFact[] }> {
-  const ctx = { agentId: SETUP_AGENT, notionPages: [], outputSources: [] };
+  const ctx = { agentId: SETUP_AGENT, notionPages: [] };
   const { callTool } = await import("@/core/tools/call");
   const numbers = async (id: string, input: Record<string, string | number> = {}) => (await callTool(id, input, ctx)).numbers ?? {};
   if (tile === "shopify") {

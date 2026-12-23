@@ -4,7 +4,7 @@ import type { Crew } from "../../core/pack-rules";
 
 const spec = (name: string, tools: string[], directive: string) => ({
   name, model: "claude-haiku-5-5", effort: "low", tools, limits: { maxSteps: 8, maxCostUsd: 0.25 },
-  mandate: `${name}'s job`, directive, goodResult: "", notionPages: [], outputName: name, readsFrom: [], reportPage: null,
+  mandate: `${name}'s job`, directive, goodResult: "", notionPages: [], outputName: name, reportPage: null,
 });
 
 export const SAMPLE_CREW: Crew = {

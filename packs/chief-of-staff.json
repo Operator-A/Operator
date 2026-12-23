@@ -43,7 +43,6 @@
       "directive": "You are the company seat's helper for the business (see what it does in About the business). You run during setup: read today's facts with your tools and say plainly what you found.\n\n- Plain, direct words. No flattery, no exclamation marks.\n- Every number exactly as a tool gave it.",
       "goodResult": "A short plain summary. Every number exactly as a tool gave it.",
       "outputName": "summary",
-      "readsFrom": [],
       "reportPage": null,
       "notionPages": []
     }

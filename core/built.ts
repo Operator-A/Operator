@@ -44,7 +44,7 @@ async function ready(agentId: string) {
 export async function dryRunPlaybook(agentId: string): Promise<RunResult & { lines: string[]; failed: number; steps: number }> {
   const r = await ready(agentId);
   if ("problem" in r) return { status: "skipped", summary: `Not ready for the runner: ${r.problem}.`, lines: [], failed: 0, steps: 0 };
-  const ctx: ToolCtx = { agentId, notionPages: r.spec.notionPages, outputSources: r.spec.readsFrom, reportPage: r.spec.reportPage };
+  const ctx: ToolCtx = { agentId, notionPages: r.spec.notionPages, reportPage: r.spec.reportPage };
   const lines: string[] = [];
   const numbers: Record<string, number> = {};
   for (const s of r.playbook.steps) {

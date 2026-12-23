@@ -12,7 +12,7 @@
 export type ToolKind = "read" | "calculate" | "report" | "action";
 
 /** Groups on the builder screen, one per integration. */
-export type ToolGroup = "shopify" | "mercury" | "supabase" | "notion" | "calculate" | "agents" | "web" | "gmail" | "email" | "klaviyo" | "analytics" | "calendar" | "stripe" | "mailchimp" | "woo" | "hubspot" | "apollo" | "meta" | "quickbooks" | "square" | "github"
+export type ToolGroup = "shopify" | "mercury" | "supabase" | "notion" | "calculate" | "web" | "gmail" | "email" | "klaviyo" | "analytics" | "calendar" | "stripe" | "mailchimp" | "woo" | "hubspot" | "apollo" | "meta" | "quickbooks" | "square" | "github"
   /** The agent's own desk (docs/desk.md, agent desk slice 2): given to every agent with a desk for its runs, never through Can do. */
   | "desk"
   /** A turned-on tool on a server the owner added by its address (docs/custom-servers.md), built from its row, not written here. */
@@ -51,8 +51,6 @@ export interface ToolCtx {
   agentId: string;
   /** Notion pages the spec allows notion_read_page to open: the model picks one of these ids, never a URL. */
   notionPages: { id: string; label: string }[];
-  /** Agents whose latest output agent_output may read: the model picks one of these ids. */
-  outputSources: { agentId: string; label: string }[];
   /** The Notion page a Notion report writes under, picked in the builder. */
   reportPage?: { id: string; label: string } | null;
   /** withRun's row, for reports that save rows against the run. */

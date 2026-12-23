@@ -73,8 +73,7 @@ export default async function Connections({ searchParams }: { searchParams: Prom
       <Legend />
       {grid(outside.map((c) => connTile(c, f, jobs)))}
       <span className="cg-label">Built in</span>
-      {/* "Your other agents" reads what agents saved: no job step can pick it (agents are gone, jobs decided 2026-12-12) */}
-      {grid(CONNECTIONS.filter((c) => c.builtIn && c.id !== "agents").map((c) => connTile(c, f, jobs)))}
+      {grid(CONNECTIONS.filter((c) => c.builtIn).map((c) => connTile(c, f, jobs)))}
       <span className="cg-label">Your servers</span>
       {grid(mine)}
       <span className="cg-label">AI models</span>

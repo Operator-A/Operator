@@ -79,7 +79,7 @@ const FINISH = {
       result: { type: "string", description: "Your result in plain words, at most about 1,500 characters. Numbers only as tools gave them." },
       numbers: {
         type: "array", maxItems: 12,
-        description: "The key numbers behind your result, for other agents to read. Name each one and say where it came from: the step number and key shown under a tool result. Code copies the value from that step; you never type a value.",
+        description: "The key numbers behind your result. Name each one and say where it came from: the step number and key shown under a tool result. Code copies the value from that step; you never type a value.",
         items: {
           type: "object",
           properties: { label: { type: "string", description: "A short name, like 'Lowest days of cover'." }, step: { type: "integer" }, key: { type: "string" } },
@@ -173,12 +173,6 @@ export function traceNumbers(raw: unknown, steps: Step[]): { numbers: OutputNumb
     out.push({ label, value, tool: s.tool!, step: s.idx, key });
   }
   return { numbers: out, refused };
-}
-
-/** Saves the run's one named output so other agents can read it. Like saveSteps, a failure only notes itself. */
-async function saveOutput(runId: string, agentId: string, name: string, summary: string, numbers: OutputNumber[], finished: boolean): Promise<string> {
-  const { error } = await db().from("agent_outputs").insert({ run_id: runId, agent_id: agentId, name, summary: summary.slice(0, 3000), numbers, finished });
-  return error ? ` (output not saved: ${error.message.slice(0, 100)})` : "";
 }
 
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}… [cut, ${s.length - n} more characters]` : s);
@@ -295,7 +289,7 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
   const lim = opts.long ? { maxSteps: opts.long.limits.maxSteps, maxCostUsd: opts.long.limits.maxCostUsd } : spec.limits;
   const clock = opts.long?.clock ?? Date.now;
   const hopStart = clock();
-  const ctx: ToolCtx = { agentId: opts.agentId, notionPages: spec.notionPages, outputSources: spec.readsFrom, reportPage: spec.reportPage, runId: opts.runId ?? null, granted: spec.tools };
+  const ctx: ToolCtx = { agentId: opts.agentId, notionPages: spec.notionPages, reportPage: spec.reportPage, runId: opts.runId ?? null, granted: spec.tools };
   // tools from servers the owner added, built for this run after each server's tool check passes
   const customIds = spec.tools.filter(isAddedToolId);
   const custom = customIds.length ? await (opts.customTools ?? loadCustomTools)(customIds) : { tools: {}, notes: [] };
@@ -762,7 +756,6 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
     if (opts.deliver && (finished || reports.length)) { const bad = reports.filter((r) => !r.ok); summary += ` (${plural(reports.length - bad.length, "report")} delivered${bad.length ? `; not delivered: ${bad.map((r) => `${TOOLS[r.tool]?.label ?? r.tool}: ${r.note.slice(0, 80)}`).join("; ")}` : ""})`; }
     else summary += ` (reports not sent: ${opts.deliver ? "the run didn't finish" : "a try sends nothing"})`;
   }
-  if (opts.runId && !opts.trying && !opts.chat) summary += await saveOutput(opts.runId, opts.agentId, spec.outputName, summary, traced.numbers, finished);
   // a finished run's brief, with code's notes as chips (never the model's words)
   const brief: Brief | null = briefOn && finished ? cleanBrief(briefRaw, splitNotes(summary).chips) : null;
   return {

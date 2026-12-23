@@ -148,7 +148,7 @@ ok(/tool === "browser_submit"[\s\S]{0,400}signInFor\(rest\.site, \[view\]/.test(
 // ---- The catalog tool and the runner
 const t = TOOLS[BROWSER_SUBMIT_GRANT];
 ok(t && t.kind === "action" && t.becomes === BROWSER_SUBMIT && t.agents === "granted" && t.group === "web" && !t.toolset, "Fill and send a form is a granted action on Web, answered by the runner");
-const ctx = { agentId: "kit", notionPages: [], outputSources: [], granted: [BROWSER_SUBMIT_GRANT, "browser_look"] };
+const ctx = { agentId: "kit", notionPages: [], granted: [BROWSER_SUBMIT_GRANT, "browser_look"] };
 const rec = { url: good.url, button: "Submit   listing", action: site, fields: good.fields, shot: good.shot, signedIn: false, target: site, siteProblem: null };
 const staged = t.stage!({ button: "ref_12", why: "Get listed", form: JSON.stringify(rec) }, ctx);
 ok(!("problem" in staged) && staged.gatewayTool === BROWSER_SUBMIT && staged.target === site && (staged.args as unknown as FormArgs).button === "Submit listing", "a recorded form stages, its target the listed site");

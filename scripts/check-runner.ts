@@ -310,12 +310,6 @@ async function main() {
   const r4c = await runExplore(bare, { agentId: "scratch", client: fake(() => { noReads++; return reply([{ type: "tool_use", id: "g", name: "finish", input: { result: "Done." } }]); }) });
   assert.equal(noReads, 1); assert.equal(r4c.finished, true);
 
-  // sources: picking agent_output needs an agent to read from
-  assert.ok(readSpec({ directive: "x", model: "claude-haiku-5-5", tools: ["agent_output"] }).problems.some((p) => /no agent is picked/.test(p)));
-  const reads = readSpec({ directive: "x", model: "claude-haiku-5-5", tools: ["agent_output"], readsFrom: [{ agentId: "b_green", label: "G" }, { agentId: "b_green" }, { agentId: "Bad Id!" }] });
-  assert.deepEqual(reads.spec.readsFrom, [{ agentId: "b_green", label: "G" }]);
-  assert.equal(reads.problems.length, 1);
-
   // playbooks: drafted from the tool calls that worked, in order, without repeats
   const ran: Step[] = [
     { idx: 0, kind: "model", ok: true, ms: 0 },
@@ -371,7 +365,7 @@ async function main() {
   const z = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
   const s0 = Math.ceil((Date.now() + 3 * 864e5) / 36e5) * 36e5;
   const slot = { kind: "slot", id: `${z(s0)}/${z(s0 + 300 * 6e4)}`, label: "Thu, 11:00 to 16:00 (300 min)" };
-  const hctx = { agentId: "b_ops_1", notionPages: [], outputSources: [], granted: ["calendar_free_time", "calendar_hold"] };
+  const hctx = { agentId: "b_ops_1", notionPages: [], granted: ["calendar_free_time", "calendar_hold"] };
   const staged = TOOLS.calendar_hold.stage!({ slot, minutes: 90, title: "Write the newsletter", why: "Friday send" }, hctx);
   assert.ok(!("problem" in staged) && staged.gatewayTool === "calendar.hold" && staged.target === `${z(s0)}/${z(s0 + 90 * 6e4)}`, JSON.stringify(staged));
   assert.ok(!("problem" in staged) && JSON.stringify(Object.keys(staged.args)) === JSON.stringify(["title", "start", "end"]));
@@ -379,26 +373,26 @@ async function main() {
   assert.ok("problem" in TOOLS.calendar_hold.stage!({ slot, minutes: 400, title: "Too long", why: "x" }, hctx), "longer than the slot: refused");
   // card 252: a Mailchimp draft names its audience by pick, only for an agent given it
   const aud = { kind: "audience", id: "a1b2c3d4e5", label: "Newsletter" };
-  const mctx = { agentId: "b_mkt_1", notionPages: [], outputSources: [], granted: ["mailchimp_audiences", "mailchimp_campaign_draft"] };
+  const mctx = { agentId: "b_mkt_1", notionPages: [], granted: ["mailchimp_audiences", "mailchimp_campaign_draft"] };
   const mstaged = TOOLS.mailchimp_campaign_draft.stage!({ audience: aud, subject: "New roast", preview: "Out Friday", body: "Hello", why: "Friday" }, mctx);
   assert.ok(!("problem" in mstaged) && mstaged.gatewayTool === "mailchimp.campaign_draft" && mstaged.target === "a1b2c3d4e5");
   assert.ok("problem" in TOOLS.mailchimp_campaign_draft.stage!({ audience: aud, subject: "x", preview: "y", body: "Hello", why: "z" }, { ...mctx, granted: [] }));
   // card 253: a HubSpot move names its deal and stage by pick, only for an agent given it
   const deal = { kind: "deal", id: "11", label: "Cafe Uno wholesale · Meeting booked · Sales" }, stg = { kind: "stage", id: "contractsent", label: "Sales · Contract sent" };
-  const hctx2 = { agentId: "b_sales_1", notionPages: [], outputSources: [], granted: ["hubspot_deals", "hubspot_move_deal"] };
+  const hctx2 = { agentId: "b_sales_1", notionPages: [], granted: ["hubspot_deals", "hubspot_move_deal"] };
   const hstaged = TOOLS.hubspot_move_deal.stage!({ deal, stage: stg, note: "Signed the quote", why: "Call today" }, hctx2);
   assert.ok(!("problem" in hstaged) && hstaged.gatewayTool === "hubspot.deal_stage" && hstaged.target === "11" && JSON.stringify(hstaged.args) === '{"stage":"contractsent","note":"Signed the quote"}');
   assert.ok("problem" in TOOLS.hubspot_move_deal.stage!({ deal, stage: stg, note: "x", why: "z" }, { ...hctx2, granted: ["hubspot_deals"] }));
   // card 255: a Meta pause names its ad by pick, only for an agent given it; the target never rides along
   const adPick = { kind: "ad", id: "120210000000001", label: "Spring A · Spring · 60 USD per purchase" };
-  const pctx = { agentId: "b_mkt_1", notionPages: [], outputSources: [], granted: ["meta_ad_results", "meta_pause_ad"] };
+  const pctx = { agentId: "b_mkt_1", notionPages: [], granted: ["meta_ad_results", "meta_pause_ad"] };
   const pstaged = TOOLS.meta_pause_ad.stage!({ ad: adPick, result: "purchase", period: "last_7_days", why: "Twice the target" }, pctx);
   assert.ok(!("problem" in pstaged) && pstaged.gatewayTool === "meta.pause_ad" && pstaged.target === "120210000000001" && JSON.stringify(pstaged.args) === '{"result":"purchase","period":"last_7_days","why":"Twice the target"}');
   assert.ok("problem" in TOOLS.meta_pause_ad.stage!({ ad: adPick, result: "purchase", period: "last_7_days", why: "x" }, { ...pctx, granted: ["meta_ad_results"] }));
   assert.ok("problem" in TOOLS.meta_pause_ad.stage!({ ad: adPick, result: "purchase", period: "lifetime", why: "x" }, pctx));
   // card 254: a WooCommerce note names its order by pick, only for an agent given it
   const ord = { kind: "order", id: "1234", label: "#1001, Nov 2, $30.00" };
-  const wctx = { agentId: "b_ops_1", notionPages: [], outputSources: [], granted: ["woo_orders", "woo_order_note"] };
+  const wctx = { agentId: "b_ops_1", notionPages: [], granted: ["woo_orders", "woo_order_note"] };
   const wstaged = TOOLS.woo_order_note.stage!({ order: ord, note: "Ship Monday", why: "Customer asked" }, wctx);
   assert.ok(!("problem" in wstaged) && wstaged.gatewayTool === "woocommerce.order_note" && wstaged.target === "1234" && JSON.stringify(wstaged.args) === '{"note":"Ship Monday"}');
   assert.ok("problem" in TOOLS.woo_order_note.stage!({ order: ord, note: "Ship Monday", why: "z" }, { ...wctx, granted: ["woo_orders"] }));

@@ -64,7 +64,7 @@ export default async function Replay({ params }: { params: Promise<{ id: string 
   });
   // Ask {agent}: the department's Ask page (its head hands the work down), or the chief of staff's; the words are typed in
   const leads = items ? items.length : null;
-  const map = mf && mapOf({ agentId: a.id, spec: mf.spec, menu: builderMenu(f.crew, f.health, custom), schedule: null, chain: null, usedBy: mf.usedBy, run: mapRunOf(run, steps, f.tz) });
+  const map = mf && mapOf({ agentId: a.id, spec: mf.spec, menu: builderMenu(f.crew, f.health, custom), schedule: null, chain: null, run: mapRunOf(run, steps, f.tz) });
   // a run in Claude shows as running until its session posts a result (2026-11-27)
   const live = inClaude(run, f.now);
   const look = runLook(run, f.now);

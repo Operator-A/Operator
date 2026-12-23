@@ -1043,7 +1043,7 @@ const hostChecks = (async () => {
     web: { id: "web", label: "Web", detail: "x", kind: "read", group: "web", trusted: false, needs: [], costUsd: 0, params: [], server: { type: "web_search_20260209", maxUses: 3 } },
   };
   const host = createHost(tools);
-  const ctx = { agentId: "b_test", notionPages: [{ id: "p1", label: "Page" }], outputSources: [] };
+  const ctx = { agentId: "b_test", notionPages: [{ id: "p1", label: "Page" }] };
   const out = await callThrough(host, "lots", { days: 3 }, ctx);
   assert.deepEqual(out, { data: { n: 2 }, numbers: { lots: 2 }, picks: { l1: { kind: "lot", id: "x", label: "X" } } }, "same result, NaN dropped");
   assert.deepEqual(seen.at(-1), { input: { days: 3 }, agent: "b_test", pages: 1 }, "the caller's context rides along");

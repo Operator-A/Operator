@@ -75,20 +75,6 @@ export async function runStats(agentIds: string[], since: string): Promise<Recor
   return out;
 }
 
-/** The latest finished saved output of each agent (core/runner.ts writes agent_outputs). Words are the agent's, so untrusted. */
-export async function latestOutputs(agentIds: string[]): Promise<Record<string, { name: string; summary: string; numbers: { label: string; value: number }[]; at: string }>> {
-  if (!agentIds.length) return {};
-  const { data, error } = await db().from("agent_outputs").select("agent_id, name, summary, numbers, created_at").in("agent_id", agentIds).eq("finished", true).order("created_at", { ascending: false }).limit(200);
-  if (error) throw new Error(error.message);
-  const out: Record<string, { name: string; summary: string; numbers: { label: string; value: number }[]; at: string }> = {};
-  for (const r of data ?? []) {
-    if (out[r.agent_id]) continue;
-    const nums = (Array.isArray(r.numbers) ? r.numbers : []) as { label: string; value: number }[];
-    out[r.agent_id] = { name: r.name, summary: String(r.summary ?? "").slice(0, 800), numbers: nums.filter((n) => Number.isFinite(n.value)).slice(0, 12), at: r.created_at };
-  }
-  return out;
-}
-
 // ---- Department limits (slice 2)
 
 /** AI spend this calendar month (the business's time zone) per agent, from the usage ledger (core/usage.ts). */

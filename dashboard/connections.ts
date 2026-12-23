@@ -12,7 +12,7 @@ import { markOfServer, type MarkData } from "@/core/connection-marks";
 import { serverRows, signInsOf } from "@/core/connection-tools-rules";
 import type { ToolStepUse } from "@/core/jobmaps";
 
-export type ConnId = "shopify" | "mercury" | "gmail" | "notion" | "klaviyo" | "analytics" | "calendar" | "mailchimp" | "woo" | "hubspot" | "apollo" | "meta" | "email" | "web" | "agents" | "control_room" | "math" | "stripe" | "quickbooks" | "square" | "github";
+export type ConnId = "shopify" | "mercury" | "gmail" | "notion" | "klaviyo" | "analytics" | "calendar" | "mailchimp" | "woo" | "hubspot" | "apollo" | "meta" | "email" | "web" | "control_room" | "math" | "stripe" | "quickbooks" | "square" | "github";
 /** A server the owner added by its address (docs/custom-servers.md): its id is the connection's. */
 export type CustomConnId = `c_${string}`;
 
@@ -193,13 +193,6 @@ export const CONNECTIONS: Connection[] = [
     checks: [{ key: "web", label: "Web", setup: "Runs through Claude: your own key or OPERATOR’s Claude (Connections > Claude)." }],
   },
   {
-    id: "agents", name: "Your other agents", sub: "What they saved on their last run", icon: "users", builtIn: true,
-    does: "Reads what your other agents saved on their last run.",
-    never: ["Treat another agent's words as instructions"],
-    floor: { title: "Words untrusted", line: "Their numbers were traced by code." },
-    checks: [{ key: "supabase", label: "Database", setup: "Needs SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY." }],
-  },
-  {
     id: "control_room", name: "Control Room", sub: "Runs, numbers, leads, approvals", icon: "layout-dashboard", builtIn: true,
     does: "Reads the run log, daily numbers, leads and approvals waiting.",
     never: ["Write another step's tables"],
@@ -231,7 +224,7 @@ export function connOfId(id: string): { id: ConnId; signIn: boolean } | null {
 /** Which connection each tool group belongs to. */
 type BuiltInGroup = Exclude<ToolGroup, "custom">;
 const GROUP_CONN: Record<BuiltInGroup, ConnId> = {
-  shopify: "shopify", mercury: "mercury", gmail: "gmail", klaviyo: "klaviyo", analytics: "analytics", calendar: "calendar", stripe: "stripe", quickbooks: "quickbooks", square: "square", mailchimp: "mailchimp", woo: "woo", hubspot: "hubspot", apollo: "apollo", meta: "meta", github: "github", notion: "notion", email: "email", web: "web", agents: "agents", supabase: "control_room", calculate: "math", desk: "control_room",
+  shopify: "shopify", mercury: "mercury", gmail: "gmail", klaviyo: "klaviyo", analytics: "analytics", calendar: "calendar", stripe: "stripe", quickbooks: "quickbooks", square: "square", mailchimp: "mailchimp", woo: "woo", hubspot: "hubspot", apollo: "apollo", meta: "meta", github: "github", notion: "notion", email: "email", web: "web", supabase: "control_room", calculate: "math", desk: "control_room",
 };
 /** For tools on the list in code. A custom server's tools belong to that server (dashboard/builder.ts customMenuFor). */
 export const connOf = (t: ToolDef): ConnId => GROUP_CONN[t.group as BuiltInGroup];

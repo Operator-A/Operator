@@ -34,10 +34,8 @@ export interface AgentSpec {
   /** Pages notion_read_page may open, picked in the app from pages the Notion integration can see. */
   notionPages: { id: string; label: string }[];
   limits: { maxSteps: number; maxCostUsd: number };
-  /** What each run's result is called when other agents read it (outputs as sources, slice 3). */
+  /** What each run's result is called, in the title of a report code delivers. */
   outputName: string;
-  /** Agents whose latest output agent_output may read, picked in the builder. */
-  readsFrom: { agentId: string; label: string }[];
   /** The Notion page report_notion_page writes under (slice 5), picked in the builder. */
   reportPage: { id: string; label: string } | null;
 }
@@ -60,7 +58,6 @@ export const modelReady = (id: string, keys: ModelKeys) => {
 
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 const NOTION_ID = /^[0-9a-f]{32}$/;
-const AGENT_ID = /^[a-z0-9_]{1,60}$/;
 /** Tool ids renamed since a spec may have been saved, old to new. */
 export const RENAMED_TOOLS: Readonly<Record<string, string>> = { brand_book: "handbook", brand_draft: "handbook_draft" };
 
@@ -104,13 +101,6 @@ export function readSpec(raw: unknown, agentId?: string): { spec: AgentSpec; pro
     return [{ id, label: str(x.label, 80) || "Notion page" }];
   }).slice(0, 10);
   if (tools.includes("notion_read_page") && !notionPages.length) problems.push("Read a Notion page is granted but no page is listed");
-  const readsFrom = (Array.isArray(r.readsFrom) ? r.readsFrom : []).flatMap((p) => {
-    const x = (p ?? {}) as Record<string, unknown>;
-    const agentId = str(x.agentId, 60);
-    if (!AGENT_ID.test(agentId)) { problems.push("an agent to read from is not valid"); return []; }
-    return [{ agentId, label: str(x.label, 80) || agentId }];
-  }).filter((x, i, a) => a.findIndex((y) => y.agentId === x.agentId) === i).slice(0, 10);
-  if (tools.includes("agent_output") && !readsFrom.length) problems.push("Read another agent's output is granted but no agent is picked");
   const rp = (r.reportPage ?? null) as Record<string, unknown> | null;
   let reportPage: AgentSpec["reportPage"] = null;
   if (rp) {
@@ -126,7 +116,7 @@ export function readSpec(raw: unknown, agentId?: string): { spec: AgentSpec; pro
     return k === "maxSteps" ? Math.floor(v) : v;
   };
   return {
-    spec: { name, mandate: str(r.mandate, 200), directive, goodResult: str(r.goodResult, 1000), model, effort, tools, notionPages, limits: { maxSteps: limit("maxSteps"), maxCostUsd: limit("maxCostUsd") }, outputName: str(r.outputName, 60) || "result", readsFrom, reportPage },
+    spec: { name, mandate: str(r.mandate, 200), directive, goodResult: str(r.goodResult, 1000), model, effort, tools, notionPages, limits: { maxSteps: limit("maxSteps"), maxCostUsd: limit("maxCostUsd") }, outputName: str(r.outputName, 60) || "result", reportPage },
     problems,
   };
 }

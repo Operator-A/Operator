@@ -292,8 +292,9 @@ only customer emails any action causes are Shopify's own shipping and refund con
   waits for a person's Keep like any other.
 - Agent-era code removed (decided 2026-12-23, `docs/job-maps.md`): the receipt matcher (`core/books`, its proposal queue and
   the Inbox's receipt photo card), the morning brief and its Notion rows, the daily-numbers report tool (the scheduler saves
-  them), and the team tools (a lead's team report, department reports and checking a team's drafts; no draft waits on a lead).
-  The `expense_docs` table stays, unread by new work.
+  them), and the team tools (a lead's team report, department reports and checking a team's drafts; no draft waits on a lead),
+  and reading another agent's saved output (`agent_output`; a job step reads an earlier step instead).
+  The `expense_docs` and `agent_outputs` tables stay, unread and unwritten by new work.
 - Skills were removed (simpler menu slice 2, decided 2026-12-22): no page, no run list or `skill_read`, no suggestions from
   `finish_run` or a member's Claude. Their tables were dropped in slice 3.
 - Saved rules (`docs/rules.md`, decided 2026-12-22): the owner's own rules, like a CLAUDE.md, on one page per department (the
