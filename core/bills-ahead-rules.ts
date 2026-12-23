@@ -1,0 +1,265 @@
+// Bills ahead (every connector tool in jobs, slice 4, decided 2026-12-23): the bills coming up, worked out in code with no
+// model. Bills come from emails a Gmail search found (their amount and due date read here, in code), each checked against
+// Mercury's money out to see whether it was already paid; repeating Mercury charges add an estimate for what comes next.
+// Totals and the cash left after them are added up in cents here. Pure, so `npm run check:bills-ahead` tests it.
+// Mail and merchant names are untrusted: they only label a row, and never pick a payee, recipient, URL or category.
+
+export const BILL_LIMITS = {
+  /** Emails one run reads. */
+  emails: 20,
+  /** The furthest ahead a run looks, in days. */
+  horizonMax: 90,
+  /** Days of Mercury history read for payments and repeats. */
+  history: 120,
+  /** A payment counts for a bill when it lands this many days before the email or later. */
+  paidSlackDays: 3,
+  /** A repeat is monthly when the days between charges sit in this range. */
+  monthly: [25, 35] as const,
+  /** A repeat's amounts may differ by this much (largest over smallest). */
+  spread: 1.25,
+  /** Rows shown of each kind. */
+  rows: 40,
+} as const;
+
+/** The Gmail search the tool runs unless the step writes its own: bills and invoices from the last two months. */
+export const BILL_QUERY = 'newer_than:60d (invoice OR bill OR statement OR "amount due" OR "payment due" OR "balance due") -category:promotions -category:social';
+
+/** One email as the tool hands it in: already scrubbed of links, addresses and phone numbers. */
+export interface BillMail { id: string; from: string; domain: string; subject: string; date: string; text: string }
+/** One Mercury transaction as the tool hands it in (negative = money out). */
+export interface BillTxn { date: string; merchant: string; amount: number }
+
+export interface Bill {
+  id: string;
+  biller: string;
+  subject: string;
+  emailed: string;
+  /** In dollars, read from the email in code; null when code can't find one. */
+  amount: number | null;
+  /** YYYY-MM-DD, read from the email in code; null when code can't find one. */
+  due: string | null;
+}
+
+const cents = (n: number) => Math.round(n * 100);
+const dollars = (c: number) => c / 100;
+const DAY = 864e5;
+const isoDay = (t: number) => new Date(t).toISOString().slice(0, 10);
+const dayOf = (s: string): number | null => { const t = Date.parse(s.length === 10 ? `${s}T00:00:00Z` : s); return Number.isFinite(t) ? Date.UTC(new Date(t).getUTCFullYear(), new Date(t).getUTCMonth(), new Date(t).getUTCDate()) : null; };
+
+// ---- reading a bill's amount and due date
+
+const MONEY = String.raw`\$\s?((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{2})?)`;
+// labels that name what is owed, strongest first; "total" alone is last, since receipts carry one too
+const AMOUNT_LABELS = [
+  String.raw`(?:amount|balance|total|payment)\s+(?:now\s+)?due`,
+  String.raw`amount\s+owed|please\s+pay|pay\s+this\s+amount`,
+  String.raw`new\s+balance|statement\s+balance|current\s+balance|minimum\s+payment\s+due`,
+  String.raw`invoice\s+total|total\s+amount|amount`,
+  String.raw`total`,
+];
+
+/** The amount a bill asks for, in dollars: the first one beside the strongest label, else the only amount in it; else null. */
+export function billAmount(text: string): number | null {
+  const t = String(text ?? "");
+  for (const label of AMOUNT_LABELS) {
+    const m = new RegExp(String.raw`(?:${label})[^$\n]{0,40}?${MONEY}`, "i").exec(t);
+    if (m) { const n = Number(m[1].replace(/,/g, "")); if (Number.isFinite(n) && n > 0) return n; }
+  }
+  const all = [...new Set([...t.matchAll(new RegExp(MONEY, "g"))].map((m) => Number(m[1].replace(/,/g, ""))).filter((n) => n > 0))];
+  return all.length === 1 ? all[0] : null;
+}
+
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+const MONTH_RE = String.raw`(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?`;
+
+/** A date written in a bill, as YYYY-MM-DD; a date with no year is the next one on or after the email's day. */
+function readDate(s: string, after: number): string | null {
+  let m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+  if (m) return valid(+m[1], +m[2], +m[3]);
+  m = /^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/.exec(s);
+  if (m) return withYear(+m[1], +m[2], m[3] ? (m[3].length === 2 ? 2000 + +m[3] : +m[3]) : null, after);
+  m = new RegExp(String.raw`^${MONTH_RE}\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{4}))?`, "i").exec(s);
+  if (m) return withYear(MONTHS.indexOf(m[1].slice(0, 3).toLowerCase()) + 1, +m[2], m[3] ? +m[3] : null, after);
+  m = new RegExp(String.raw`^(\d{1,2})\s+${MONTH_RE}(?:,?\s+(\d{4}))?`, "i").exec(s);
+  if (m) return withYear(MONTHS.indexOf(m[2].slice(0, 3).toLowerCase()) + 1, +m[1], m[3] ? +m[3] : null, after);
+  return null;
+}
+function valid(y: number, mo: number, d: number): string | null {
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+  const t = Date.UTC(y, mo - 1, d);
+  return new Date(t).getUTCDate() === d ? isoDay(t) : null;
+}
+function withYear(mo: number, d: number, y: number | null, after: number): string | null {
+  if (y != null) return valid(y, mo, d);
+  const y0 = new Date(after).getUTCFullYear();
+  const a = valid(y0, mo, d);
+  if (!a) return null;
+  return Date.parse(a) >= after ? a : valid(y0 + 1, mo, d);
+}
+
+const DUE_LABEL = /(?:payment\s+)?due(?:\s+date)?(?:\s+(?:on|by))?\s*[:\-]?\s*/gi;
+
+/** The due date a bill names (the first "due …" followed by a date), as YYYY-MM-DD; null when none. */
+export function billDue(text: string, emailed: string): string | null {
+  const t = String(text ?? "");
+  const after = dayOf(emailed) ?? 0;
+  for (const m of t.matchAll(DUE_LABEL)) {
+    const rest = t.slice((m.index ?? 0) + m[0].length, (m.index ?? 0) + m[0].length + 40).replace(/^[^\w]*/, "");
+    const d = readDate(rest, after);
+    if (d) return d;
+  }
+  return null;
+}
+
+/** The biller's short name: the email's sender name, else its domain's main word. */
+export function billerOf(from: string, domain: string): string {
+  const name = String(from ?? "").replace(/\s+/g, " ").trim();
+  if (name) return name.slice(0, 60);
+  return mainWord(domain) || "Unknown sender";
+}
+
+/** A domain's main word: billing.example.co.uk → example. */
+export function mainWord(domain: string): string {
+  const parts = String(domain ?? "").toLowerCase().split(".").filter(Boolean);
+  if (parts.length < 2) return parts[0] ?? "";
+  const tld2 = parts.length >= 3 && parts[parts.length - 2].length <= 3 && parts[parts.length - 1].length === 2;
+  return parts[parts.length - (tld2 ? 3 : 2)] ?? "";
+}
+
+/** One email read as a bill: its amount and due date found in code, never by a model. */
+export function readBill(m: BillMail): Bill {
+  const text = `${m.subject}\n${m.text}`;
+  const emailed = (dayOf(m.date) != null ? isoDay(dayOf(m.date)!) : m.date.slice(0, 10));
+  return { id: m.id, biller: billerOf(m.from, m.domain), subject: m.subject.slice(0, 120), emailed, amount: billAmount(text), due: billDue(text, emailed) };
+}
+
+// ---- matching payments and finding repeats
+
+const squash = (s: string) => String(s ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+/** Words of a name worth matching on: four letters or more, not generic ones. */
+const GENERIC = new Set(["billing", "bill", "bills", "invoice", "invoices", "payment", "payments", "noreply", "reply", "team", "account", "accounts", "service", "services", "support", "notifications", "inc", "llc", "company", "the"]);
+const keyWords = (s: string) => String(s ?? "").toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 4 && !GENERIC.has(w));
+
+/** Whether a Mercury merchant looks like this biller: a key word of the biller's name or domain is in the merchant's name. */
+export function sameBiller(biller: string, domain: string, merchant: string): boolean {
+  const m = squash(merchant);
+  if (!m) return false;
+  return [...keyWords(biller), ...keyWords(mainWord(domain))].some((w) => m.includes(w));
+}
+
+/** The payment that paid a bill: money out to the same biller, the same amount to the cent (or 1%), on or after the email. */
+export function paymentFor(bill: Bill, domain: string, txns: readonly BillTxn[]): BillTxn | null {
+  if (bill.amount == null) return null;
+  const from = (dayOf(bill.emailed) ?? 0) - BILL_LIMITS.paidSlackDays * DAY;
+  const want = cents(bill.amount);
+  return txns.find((t) => t.amount < 0 && (dayOf(t.date) ?? 0) >= from
+    && Math.abs(cents(-t.amount) - want) <= Math.max(1, Math.round(want / 100))
+    && sameBiller(bill.biller, domain, t.merchant)) ?? null;
+}
+
+export interface Repeat { merchant: string; amount: number; next: string; every: number; seen: number }
+
+const median = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); const h = s.length >> 1; return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2; };
+
+/** Monthly charges in Mercury's history (twice or more, a month apart, much the same amount), each with its next day. */
+export function repeats(txns: readonly BillTxn[], today: string): Repeat[] {
+  const now = dayOf(today) ?? 0;
+  const by = new Map<string, { merchant: string; days: number[]; amounts: number[] }>();
+  for (const t of txns) {
+    if (!(t.amount < 0)) continue;
+    const day = dayOf(t.date);
+    const k = squash(t.merchant);
+    if (day == null || !k) continue;
+    const g = by.get(k) ?? { merchant: t.merchant.slice(0, 60), days: [], amounts: [] };
+    g.days.push(day); g.amounts.push(cents(-t.amount)); by.set(k, g);
+  }
+  const out: Repeat[] = [];
+  for (const g of by.values()) {
+    if (g.days.length < 2) continue;
+    const days = [...g.days].sort((a, b) => a - b);
+    const gaps = days.slice(1).map((d, i) => Math.round((d - days[i]) / DAY));
+    const every = median(gaps);
+    if (every < BILL_LIMITS.monthly[0] || every > BILL_LIMITS.monthly[1]) continue;
+    if (gaps.some((x) => x < BILL_LIMITS.monthly[0] - 5 || x > BILL_LIMITS.monthly[1] + 5)) continue;
+    if (Math.max(...g.amounts) > Math.min(...g.amounts) * BILL_LIMITS.spread) continue;
+    let next = days[days.length - 1] + Math.round(every) * DAY;
+    // a repeat that missed more than one turn has likely stopped
+    if (next < now - Math.round(every) * DAY) continue;
+    while (next < now) next += Math.round(every) * DAY;
+    out.push({ merchant: g.merchant, amount: dollars(Math.round(median(g.amounts))), next: isoDay(next), every: Math.round(every), seen: days.length });
+  }
+  return out.sort((a, b) => a.next.localeCompare(b.next) || a.merchant.localeCompare(b.merchant));
+}
+
+// ---- the list ahead
+
+export interface BillsAheadIn {
+  mails: readonly BillMail[];
+  txns: readonly BillTxn[];
+  today: string;
+  days: number;
+  cash: number | null;
+}
+
+/** Bills ahead for the next `days`: emailed bills not paid yet, then repeating charges as estimates; every total in code. */
+export function billsAhead(x: BillsAheadIn) {
+  const days = Math.min(Math.max(Math.round(x.days) || 30, 1), BILL_LIMITS.horizonMax);
+  const now = dayOf(x.today) ?? 0;
+  const end = isoDay(now + days * DAY);
+  const domains = new Map(x.mails.map((m) => [m.id, m.domain]));
+  // one bill per email, newest email first, and only the newest email per biller and amount
+  const seen = new Set<string>();
+  const bills = x.mails.slice(0, BILL_LIMITS.emails).map(readBill)
+    .sort((a, b) => b.emailed.localeCompare(a.emailed))
+    .filter((b) => { const k = `${squash(b.biller)}|${b.amount ?? "?"}|${b.due ?? "?"}`; if (seen.has(k)) return false; seen.add(k); return true; });
+
+  const paid: { biller: string; amount: number; paidOn: string; merchant: string }[] = [];
+  const owed: (Bill & { overdue: boolean })[] = [];
+  const later: Bill[] = [];
+  const noAmount: Bill[] = [];
+  for (const b of bills) {
+    const p = paymentFor(b, domains.get(b.id) ?? "", x.txns);
+    if (p) { paid.push({ biller: b.biller, amount: b.amount!, paidOn: p.date.slice(0, 10), merchant: p.merchant.slice(0, 60) }); continue; }
+    if (b.amount == null) { noAmount.push(b); continue; }
+    if (b.due && b.due > end) { later.push(b); continue; }
+    owed.push({ ...b, overdue: !!b.due && b.due < x.today });
+  }
+  owed.sort((a, b) => (a.due ?? "9999").localeCompare(b.due ?? "9999"));
+
+  // a repeating charge already covered by an emailed bill from the same biller isn't counted twice
+  const billed = [...owed, ...later, ...noAmount];
+  const estimates = repeats(x.txns, x.today).filter((r) => r.next <= end
+    && !billed.some((b) => sameBiller(b.biller, domains.get(b.id) ?? "", r.merchant)));
+
+  const owedC = owed.reduce((a, b) => a + cents(b.amount!), 0);
+  const overdueC = owed.filter((b) => b.overdue).reduce((a, b) => a + cents(b.amount!), 0);
+  const estC = estimates.reduce((a, r) => a + cents(r.amount), 0);
+  const totalC = owedC + estC;
+  const numbers: Record<string, number> = {
+    days,
+    bills_found: bills.length,
+    bills_paid: paid.length,
+    bills_owed: owed.length,
+    bills_owed_usd: dollars(owedC),
+    bills_overdue_usd: dollars(overdueC),
+    amounts_not_found: noAmount.length,
+    repeats_ahead: estimates.length,
+    repeats_ahead_usd: dollars(estC),
+    total_ahead_usd: dollars(totalC),
+  };
+  if (x.cash != null) { numbers.cash_usd = dollars(cents(x.cash)); numbers.cash_after_usd = dollars(cents(x.cash) - totalC); }
+  return {
+    data: {
+      through: end,
+      owed: owed.slice(0, BILL_LIMITS.rows).map((b) => ({ biller: b.biller, subject: b.subject, emailed: b.emailed, amountUsd: b.amount, due: b.due ?? "due date not found", ...(b.overdue ? { overdue: true } : {}) })),
+      estimates: estimates.slice(0, BILL_LIMITS.rows).map((r) => ({ merchant: r.merchant, amountUsd: r.amount, expected: r.next, everyDays: r.every, seenTimes: r.seen, estimate: true })),
+      paid: paid.slice(0, BILL_LIMITS.rows),
+      notCounted: [
+        ...noAmount.slice(0, BILL_LIMITS.rows).map((b) => ({ biller: b.biller, subject: b.subject, emailed: b.emailed, why: "amount not found" })),
+        ...later.slice(0, BILL_LIMITS.rows).map((b) => ({ biller: b.biller, subject: b.subject, due: b.due, amountUsd: b.amount, why: `due after ${end}` })),
+      ],
+      ...(x.cash == null ? { note: "Cash isn't set up (Mercury accounts on Settings), so there's no cash left after." } : {}),
+    },
+    numbers,
+  };
+}
