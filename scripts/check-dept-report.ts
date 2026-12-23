@@ -19,7 +19,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import {
   RANGES, RANGE_WORDS, REPORT_CAPS, REPORTER_PREFIX, REPORT_TRIGGER, changeWords, jobRows, rangeStart, readDays, readDept, readRange, readSince, reportAt, readReport, readSay, readStoredReport, reportHref, reportNumbers, reportProblem, reportPrompt, reportRecord,
-  resultNumbers, shownState, stageWords, sugHref, readSavedNumbers, type InJob, type InRun,
+  resultNumbers, shownState, stageWords, sugHref, readSavedNumbers, youAct, type InJob, type InRun,
 } from "../core/dept-report-rules";
 import { GOAL_CAPS, GOAL_WORDS, goalLines, goalView, measureSay, readGoal, type GoalRow, type SavedNumber } from "../core/dept-goal-rules";
 import { phoneParent, phoneTitle } from "../dashboard/phone-header-rules";
@@ -137,7 +137,10 @@ assert.deepEqual(body.sugs.map((s) => s.kind), ["change", "new", "you"], "a chan
 assert.equal(body.sugs[0].href, `/jobs/new?job=${jobs[0].id}&say=Add%20a%20safe%20to%20spend%20number`);
 assert.equal(body.sugs[0].where, "Monthly burn rate and runway");
 assert.equal(body.sugs[1].href, "/jobs/new?say=Track%20the%20email%20list"); assert.equal(body.sugs[1].where, "New Finance job");
-assert.equal(body.sugs[2].href, "/inbox"); assert.equal(body.sugs[2].act, "Open Inbox");
+assert.equal(body.sugs[2].where, "To-do", "a For you suggestion is a to-do, not an Inbox item");
+// the Inbox button shows only while cards wait there (decided 2026-12-23: it led to an empty Inbox)
+assert.equal(youAct(0), null);
+assert.deepEqual(youAct(3), { label: "Open Inbox · 3 waiting", href: "/inbox" });
 assert.equal(body.runSum, "4 runs, 3 finished");
 assert.deepEqual(body.idle, ["Sort uncategorized expenses"]);
 assert.equal(readReport(JSON.stringify({ headline: "You'd need $559 for a year." }), ctx), null, "a headline with a number the runs don't hold drops the report");
@@ -288,10 +291,13 @@ assert.doesNotMatch(goalsSrc, /\.delete\(/);
 assert.match(goalsSrc, /audit\(me, "set_goal"/); assert.match(goalsSrc, /audit\(me, "drop_goal"/);
 const svc = read("core/dept-reports.ts");
 assert.match(svc, /goalViews\(dept, nums\.map/, "the report job measures goals against its own runs' numbers");
-assert.match(svc, /goalRows\(dept\),\n  \]\);/, "the page reads goals in its one round");
-assert.match(client, /Your goals/); assert.match(client, /<Select /, "the shared dropdown picks the number");
+assert.match(svc, /goalRows\(dept\),\n/, "the page reads goals in its one round");
+assert.match(client, /Your goals/);
+assert.match(client, /s\.kind === "you"\s*\? inbox \?/, "a For you suggestion shows the Inbox button only when cards wait");
+assert.match(svc, /from\("approvals"\)\.select\("id", \{ count: "exact", head: true \}\)\.eq\("status", "pending"\)/, "the page counts waiting cards in its one round"); assert.match(client, /<Select /, "the shared dropdown picks the number");
 assert.match(read("eslint.config.mjs"), /"\*\*\/core\/dept-goal-rules"/, "the gateway and integrations never read goals");
 assert.match(read("core/tenancy.ts"), /"goals"/);
 assert.match(css, /\.dr-goal\b/);
+assert.match(css, /\.dr-gform input \{[^}]*background: var\(--card\); color: var\(--ink\)/, "the goal inputs follow the theme like the dropdown (dark in dark mode)");
 
 console.log("check:dept-report ok");

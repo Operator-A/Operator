@@ -5037,7 +5037,9 @@ a.rl-src:hover { text-decoration: none; }
 .dr-gadd { align-self: flex-start; margin-top: 8px; }
 .dr-gform { display: flex; flex-direction: column; gap: 10px; padding: 12px; margin-top: 8px; border-radius: 14px; background: var(--of-tile, var(--jb-grey)); }
 .dr-gform label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; font-weight: 600; color: var(--of-mut, var(--mut)); min-width: 0; }
-.dr-gform input { font: inherit; font-size: 16px; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--jb-line, var(--line)); background: var(--bg, #fff); color: inherit; min-width: 0; }
+.dr-gform input { font: inherit; font-size: 16px; height: 48px; box-sizing: border-box; padding: 0 12px; border-radius: 12px; border: 1px solid var(--sel-line, var(--bd)); background: var(--card); color: var(--ink); min-width: 0; }
+.dr-gform input::placeholder { color: var(--of-mut, var(--mut)); }
+:root[data-theme="dark"] .dr-gform input { color-scheme: dark; }
 .dr-grow { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .dr-gacts { display: flex; gap: 8px; flex-wrap: wrap; }
 @media (max-width: 380px) { .dr-grow { grid-template-columns: 1fr; } }
