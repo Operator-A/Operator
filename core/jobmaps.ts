@@ -11,11 +11,12 @@ import { startedNote, type StartFacts } from "@/core/job-start-rules";
 // category, and the gateway and integrations never read them (lint).
 import { cleanRecap, type RecapLayout } from "@/core/recap-layout-rules";
 import { db } from "@/core/db";
-import { overviewSig, stepId, whoCounts, type DayRow } from "./overview-rules";
+import { changedSince, overviewSig, stepId, whoCounts, type DayRow } from "./overview-rules";
 import { saveSpecVersion, activateSpecVersion, RUN_LIMITS, type AgentSpec } from "@/core/agent-spec";
 import { MAX_ACTIONS, runExplore } from "@/core/runner";
 import { withRun } from "@/core/runs";
 import { enqueue, kick } from "@/core/jobs";
+import { queueRunSummary } from "@/core/run-summary";
 import { queuedLine } from "@/core/job-rules";
 import { orgTz } from "@/core/tz";
 import { dayTitle, localDate } from "@/core/time";
@@ -47,6 +48,8 @@ import { notMadeOf } from "@/core/step-changes-rules";
 import { lookAt } from "@/core/coordinator";
 import { COORD_START, againNote, againWhy, lookable, readAgain, readCoordSetting, type CoordCase, type CoordSetting, type Move } from "@/core/coordinator-rules";
 import { practiceStepWords, stepFireNote } from "@/core/routine-rules";
+import { rulesForStep, suggestRule } from "@/core/rule-pages";
+import { RULE_CAPS, SUGGEST_RULE, SUGGEST_RULE_WORDS } from "@/core/rule-page-rules";
 import { acceptOffer, declineOffer, listTrust, setLevel, standingsOf } from "@/core/trust";
 import { LEVEL_WORDS, TRUST, effectiveLevel, levelFor, type Level } from "@/core/trust-rules";
 import type { ToolName } from "@/core/gateway/policy";
@@ -82,7 +85,9 @@ export interface RunRow { id: string; job_id: string; version: number; practice:
   /** Run feed slice 2: when an approver asked it to pause after the steps working now; read apart (notesOf). */
   pause_after?: string | null;
   /** Job starts slice 1: the kept event that started it and code's line for it (undefined before 20270320090000_job_event_starts.sql). */
-  start_event?: string | null; start_label?: string | null }
+  start_event?: string | null; start_label?: string | null;
+  /** Clearer run cards slice 2: the run's short summary, read in code (readStoredSummary; undefined before 20270327090000_run_summaries.sql). */
+  summary?: unknown }
 export interface StepRow { id: string; run_id: string; key: string; idx: number; state: StepState; output: string | null; value: number | null; previews: Preview[] | null; action_ids: string[]; agent_run_id: string | null; attempts: number; why: string | null; cost_usd: number; answered_by: string | null; started_at: string | null; ended_at: string | null;
   /** Jobs unblock slice 2: the step's question and its gaps, read apart (asksOf) so pages work before that migration. */
   ask?: StepAsk | null; gaps?: string[];
@@ -183,8 +188,26 @@ export async function feedRuns(since: string, limit: number): Promise<{ runs: Ru
   const { data: s, error } = ids.length ? await db().from("job_map_steps").select(S_COLS).in("run_id", ids).order("idx") : { data: [], error: null };
   if (error) return { missing: missing(error.message) };
   const steps = new Map<string, StepRow[]>();
-  for (const row of (s ?? []).map((x) => asStep(x as Record<string, unknown>))) steps.set(row.run_id, [...(steps.get(row.run_id) ?? []), row]);
+  // each step's gaps too (clearer run cards, decided 2026-12-22): a done run that left gaps says so on its card
+  for (const row of await withAsks((s ?? []).map((x) => asStep(x as Record<string, unknown>)))) steps.set(row.run_id, [...(steps.get(row.run_id) ?? []), row]);
   return { runs, steps };
+}
+
+/**
+ * Who stopped each stopped run (clearer run cards, decided 2026-12-22), from the audit log's stop_job rows: "you" when it was
+ * the reader, "other" for anyone else. Only a person stops a run (stopRun), so a stopped run with no row reads as unknown.
+ */
+export async function stoppedByOf(runIds: readonly string[], me: string): Promise<Record<string, "you" | "other">> {
+  const ids = runIds.filter(isUuid).slice(0, 100);
+  if (!ids.length) return {};
+  const { data, error } = await db().from("audit_log").select("actor, detail").eq("action", "stop_job").in("detail->>run", ids).limit(200);
+  if (error) throw new Error(error.message);
+  const out: Record<string, "you" | "other"> = {};
+  for (const r of data ?? []) {
+    const run = (r.detail as { run?: unknown } | null)?.run;
+    if (typeof run === "string") out[run] = String(r.actor).toLowerCase() === me.toLowerCase() ? "you" : "other";
+  }
+  return out;
 }
 
 /** One job, its recent runs, and the steps of the run asked for (else the latest). */
@@ -197,11 +220,15 @@ export async function getJob(id: string, runId?: string | null): Promise<{ job: 
   if (j.error || r.error) return { missing: missing((j.error ?? r.error)!.message) };
   if (!j.data) return null;
   const runs = (r.data ?? []).map((x) => asRun(x as Record<string, unknown>));
-  const run = (runId && runs.find((x) => x.id === runId)) || runs[0] || null;
+  const job = asJob(j.data as Record<string, unknown>);
+  // the run asked for, else the latest; but not an ended run of an older version (fix 2026-12-21): after a save the page
+  // shows the map as saved now, and the old run stays one tap away under Runs
+  const latest = runs[0] && (runs[0].state === "running" || !changedSince(job, runs[0])) ? runs[0] : null;
+  const run = (runId && runs.find((x) => x.id === runId)) || latest;
   const { data: s, error } = run ? await db().from("job_map_steps").select(S_COLS).eq("run_id", run.id).order("idx") : { data: [], error: null };
   if (error) return { missing: missing(error.message) };
   const [steps, n] = await Promise.all([withAsks((s ?? []).map((x) => asStep(x as Record<string, unknown>))), run ? notesOf(run.id).catch(() => null) : Promise.resolve(null)]);
-  return { job: asJob(j.data as Record<string, unknown>), runs, run: run && n ? { ...run, pause_after: n.pauseAfter } : run, steps: n ? steps.map((x) => (n.notes.has(x.id) ? { ...x, note: n.notes.get(x.id)! } : x)) : steps, notesOk: !!n?.ok };
+  return { job, runs, run: run && n ? { ...run, pause_after: n.pauseAfter } : run, steps: n ? steps.map((x) => (n.notes.has(x.id) ? { ...x, note: n.notes.get(x.id)! } : x)) : steps, notesOk: !!n?.ok };
 }
 /** The Overview map's poll (docs/overview.md): the steps of every running run, as one signature, so the map is drawn again
  *  only when a step changed. Reads only. */
@@ -489,7 +516,11 @@ export async function advance(runId: string, origin: string): Promise<RunState |
     }
     if (!changed) {
       const state = runStateOf(map, rowsOf(rows));
-      if (state === "done") await db().from("job_map_runs").update({ state: "done", ended_at: now() }).eq("id", run.id).eq("state", "running");
+      if (state === "done") {
+        const { data: ended } = await db().from("job_map_runs").update({ state: "done", ended_at: now() }).eq("id", run.id).eq("state", "running").select("id");
+        // the run's one short summary for its cards (clearer run cards slice 2), only from the call that ended it
+        if (ended?.length) await queueRunSummary(run.id, origin);
+      }
       return state;
     }
   }
@@ -586,7 +617,8 @@ export async function runJobStep(stepId: string, origin: string): Promise<{ fail
   // the coordinator's note from its last look (jobs unblock slice 3) goes into this try fenced, like an owner's answer
   const coordNote = readAgain(row.why);
   // the owner's note to this step before it started (run feed slice 2), fenced as their words
-  const ownerNote = await stepNoteOf(stepId);
+  // and the owner's saved rules for the job's department and the job (saved rules slice 1), fenced as their words
+  const [ownerNote, rules] = await Promise.all([stepNoteOf(stepId), rulesForStep(run.job_id, stepId).catch(() => null)]);
   const answer = row.why?.startsWith(ANSWERED) && prior?.answer ? answerNote(prior) : coordNote ? againNote(coordNote) : null;
   let asked: { question: string; options: string[]; why: string | null } | null = null;
   const askTool: ToolDef = {
@@ -606,16 +638,37 @@ export async function runJobStep(stepId: string, origin: string): Promise<{ fail
     },
     deliver: async () => "held for the owner",
   };
+  // a finished model step of a real run may suggest one rule (saved rules slice 3): held here, saved by code only once the step
+  // is done, on the job's department page (or its own) for the owner's Keep. Words only: it changes nothing until kept.
+  const canSuggest = s.kind === "model" && !run.practice;
+  let suggested: { text: string; why: string } | null = null;
+  const suggestTool: ToolDef = {
+    id: SUGGEST_RULE, label: "Suggest a rule for next time", kind: "report", group: "desk", trusted: true, needs: [], costUsd: 0,
+    detail: SUGGEST_RULE_WORDS,
+    params: [
+      { name: "rule", type: "text", maxLength: RULE_CAPS.ruleChars, description: "The rule, one short line in the owner's voice." },
+      { name: "why", type: "text", maxLength: 200, description: "What in this run showed it, in a sentence." },
+    ],
+    collect: (input, held) => {
+      if (held.length || suggested) return { problem: "one suggestion a run" };
+      const text = String(input.rule ?? "").trim();
+      if (!text) return { problem: "say the rule" };
+      suggested = { text, why: String(input.why ?? "") };
+      return { row: { rule: text.slice(0, RULE_CAPS.ruleChars) } };
+    },
+    deliver: async () => "held for the owner's Keep",
+  };
   const askingRules = askRules({ missing: missingOf(s), canAsk });
   // what started the run (job starts slice 1): the event's named fields, read from its kept row, fenced as data
   const started = run.start_event ? await startedOf(run.start_event) : null;
-  const prompt = (reading?.before ?? "") + stepPrompt({ started, asking: askingRules, answer, note: ownerNote ? noteFence(ownerNote) : null, job: (await jobTitle(run.job_id)) ?? "this job", step: s, n: idx + 1, of: run.steps.length, today: `${dayTitle(d)}, ${d} (${tz} time)`, inputs, practice: run.practice, again: row.attempts || row.why?.startsWith(SENT_BACK) ? row.why : null, feedsPick: run.steps.some((x) => x.kind === "you" && x.ask === "pick" && x.from === s.key), ...(s.kind === "action" ? { perRun: MAX_ACTIONS, batch: { n: batch, earlier: earlier.map((p) => p.title) } } : {}) });
+  const prompt = (reading?.before ?? "") + stepPrompt({ started, rules, asking: askingRules, answer, note: ownerNote ? noteFence(ownerNote) : null, job: (await jobTitle(run.job_id)) ?? "this job", step: s, n: idx + 1, of: run.steps.length, today: `${dayTitle(d)}, ${d} (${tz} time)`, inputs, practice: run.practice, again: row.attempts || row.why?.startsWith(SENT_BACK) ? row.why : null, feedsPick: run.steps.some((x) => x.kind === "you" && x.ask === "pick" && x.from === s.key), ...(s.kind === "action" ? { perRun: MAX_ACTIONS, batch: { n: batch, earlier: earlier.map((p) => p.title) } } : {}) });
   let out: Awaited<ReturnType<typeof runExplore>> | null = null;
   try {
     const res = await withRun(s.doer, run.practice ? PRACTICE_TRIGGER : JOBMAP_TRIGGER, async (runId) => {
       await db().from("job_map_steps").update({ agent_run_id: runId }).eq("id", stepId);
       // a practice run delivers nothing (its actions stay staged, shown as previews); a real one proposes at the gateway
-      const r = await runExplore(canAsk ? { ...spec, tools: [...new Set([...spec.tools, ASK_YOU])] } : spec, { agentId: s.doer!, runId, prompt, deliver: !run.practice, trying: run.practice, chat: true, brief: false, ...(canAsk ? { tools: { ...TOOLS, [ASK_YOU]: askTool } } : {}), ...(already.size ? { already } : {}), ...(reading?.attach.length ? { attach: reading.attach } : {}) });
+      const extra = [...(canAsk ? [ASK_YOU] : []), ...(canSuggest ? [SUGGEST_RULE] : [])];
+      const r = await runExplore(extra.length ? { ...spec, tools: [...new Set([...spec.tools, ...extra])] } : spec, { agentId: s.doer!, runId, prompt, deliver: !run.practice, trying: run.practice, chat: true, brief: false, ...(extra.length ? { tools: { ...TOOLS, ...(canAsk ? { [ASK_YOU]: askTool } : {}), ...(canSuggest ? { [SUGGEST_RULE]: suggestTool } : {}) } } : {}), ...(already.size ? { already } : {}), ...(reading?.attach.length ? { attach: reading.attach } : {}) });
       // no brief here: a brief rewrites finish's result into one summary line, so the DONE line and the list the next
       // step needs would be lost (found in the first real practice run, 2026-12-13)
       out = r;
@@ -772,6 +825,9 @@ ${r?.result ?? ""}`, { canAsk: false, canGaps: false }) : null;
     }
     // Done, with gaps: kept apart for the page and the Recap; before the migration they are only in the output
     if (gaps.length) await db().from("job_map_steps").update({ gaps }).eq("id", stepId).then(() => null, () => null);
+    // its one suggested rule, saved only now the step is done; a refusal stops nothing
+    const sug = suggested as { text: string; why: string } | null;
+    if (canSuggest && sug) await suggestRule({ jobId: run.job_id, from: "run", text: sug.text, reason: sug.why, runId: res.runId, by: `${jobName} · ${s.title}`, tz });
     await advance(run.id, origin);
     return { outcome: res.summary.slice(0, 900), runId: res.runId };
   } catch (e) {
@@ -787,12 +843,12 @@ ${r?.result ?? ""}`, { canAsk: false, canGaps: false }) : null;
  * Claude plan.
  */
 async function runClaudeStep(run: RunRow, row: StepRow, s: ClaudeStep, idx: number, attempts: number, rows: readonly StepRow[], block: (why: string, patch?: Record<string, unknown>) => Promise<{ failed?: boolean; outcome: string; runId?: string }>, origin: string): Promise<{ failed?: boolean; outcome: string; runId?: string }> {
-  const [{ data: task }, job] = await Promise.all([db().from("agents").select("name").eq("id", s.task).eq("runs_on", "claude").maybeSingle(), jobTitle(run.job_id)]);
+  const [{ data: task }, job, rules] = await Promise.all([db().from("agents").select("name").eq("id", s.task).eq("runs_on", "claude").maybeSingle(), jobTitle(run.job_id), rulesForStep(run.job_id, row.id).catch(() => null)]);
   if (!task) return block(CLAUDE_BLOCK.gone);
   const titles = new Map(run.steps.map((x) => [x.key, x.title]));
   const inputs = s.waitsOn.map((k) => rows.find((r) => r.key === k)).filter((r): r is StepRow => !!r && r.state === "done" && !!r.output).map((r) => ({ title: titles.get(r.key) ?? r.key, output: r.output! }));
   const name = task.name as string;
-  const note = (runId: string) => stepFireNote({ task: name, job: job ?? "this job", jobId: run.job_id, step: s.title, n: idx + 1, of: run.steps.length, instructions: s.instructions, inputs, runId, origin });
+  const note = (runId: string) => stepFireNote({ task: name, job: job ?? "this job", jobId: run.job_id, step: s.title, n: idx + 1, of: run.steps.length, instructions: s.instructions, inputs, runId, origin, rules });
   if (run.practice) {
     // a practice run delivers nothing: the task is never started, and the step shows the note a real run would send
     const previews: Preview[] = [{ tool: "claude_task", title: `Would start ${name}`, lines: note("(the real run's id)").split("\n").slice(0, 40) }];
@@ -981,7 +1037,8 @@ async function runVideoStep(run: RunRow, row: StepRow, s: VideoStep & { doer: st
  * pick; nothing is sent. A send-back (Neither) runs both again with the person's note as data.
  */
 async function runCompareStep(run: RunRow, row: StepRow, s: CompareStep & { doer: string; doerB: string }, at: { n: number; today: string }, attempts: number, cap: number, inputs: { title: string; output: string }[], block: (why: string, patch?: Record<string, unknown>) => Promise<{ failed?: boolean; outcome: string; runId?: string }>, origin: string): Promise<{ failed?: boolean; outcome: string; runId?: string }> {
-  const prompt = comparePrompt({ job: (await jobTitle(run.job_id)) ?? "this job", title: s.title, instructions: s.instructions, n: at.n, of: run.steps.length, today: at.today, inputs, again: row.why?.startsWith(SENT_BACK) ? row.why.slice(row.why.indexOf("Their note: ") + 12) : null });
+  const [job, rules] = await Promise.all([jobTitle(run.job_id), rulesForStep(run.job_id, row.id).catch(() => null)]);
+  const prompt = comparePrompt({ rules, job: job ?? "this job", title: s.title, instructions: s.instructions, n: at.n, of: run.steps.length, today: at.today, inputs, again: row.why?.startsWith(SENT_BACK) ? row.why.slice(row.why.indexOf("Their note: ") + 12) : null });
   const system = "You write one draft for a step of a small business's job. Answer with only the words asked for.";
   const half = cap / 2;
   const sides = ([["a", s.model, s.doer], ["b", s.modelB, s.doerB]] as const).map(([side, model, doer]) => {
@@ -1183,7 +1240,7 @@ async function askRoom(): Promise<boolean> {
  * with its gaps, Stop the job stops the run. `remember` is kept only when the caller is the owner; it is a line ready to
  * keep on Edit map, which changes the map only through the owner's Save. The caller checks the role first.
  */
-export async function answerStepAsk(stepId: string, raw: string, o: { remember: boolean }, me: { email: string }, origin: string): Promise<{ ok: boolean; text: string }> {
+export async function answerStepAsk(stepId: string, raw: string, o: { remember: boolean }, me: { email: string }, origin: string): Promise<{ ok: boolean; text: string; runId?: string }> {
   if (!isUuid(stepId)) return { ok: false, text: "That step isn't here." };
   const { data: row } = await db().from("job_map_steps").select("id, run_id, key, state, why, ask").eq("id", stepId).maybeSingle();
   const ask = readAsk(row?.ask);
@@ -1210,7 +1267,7 @@ export async function answerStepAsk(stepId: string, raw: string, o: { remember: 
   await audit(me, "answer_job_step", runId, { step: row.key, remember: next.remember });
   const jobId = await enqueue("jobmap_step", { stepId }, `jobmap:${stepId}:answer:${Date.now()}`);
   if (jobId) await kick(origin, jobId);
-  return { ok: true, text: "Answered. The step is starting again with your words." };
+  return { ok: true, text: "Answered. The step is starting again with your words.", runId };
 }
 
 /**
@@ -1336,12 +1393,13 @@ export async function carryOnRun(runId: string, me: { email: string }, origin: s
   return { ok: true, text: "Carrying on." };
 }
 
-export async function stopRun(runId: string, me: { email: string }): Promise<{ ok: boolean; text: string }> {
+export async function stopRun(runId: string, me: { email: string }, origin: string | null = null): Promise<{ ok: boolean; text: string }> {
   if (!isUuid(runId)) return { ok: false, text: "That run isn't here." };
   const { data } = await db().from("job_map_runs").update({ state: "stopped", ended_at: now() }).eq("id", runId).eq("state", "running").select("job_id");
   if (!data?.length) return { ok: false, text: "That run isn't going any more." };
   await db().from("job_map_steps").update({ state: "blocked", why: "The run was stopped.", ended_at: now() }).eq("run_id", runId).in("state", ["waiting", "queued", "yours"]);
   await audit(me, "stop_job", data[0].job_id as string, { run: runId });
+  await queueRunSummary(runId, origin, true);
   return { ok: true, text: "Stopped." };
 }
 
@@ -1510,7 +1568,7 @@ export async function checkRecords(jobId: string, keys: readonly string[]): Prom
 /** A step waiting on a person in a running job (slice 3): their own step, or a writing step they check first. For the Inbox and Telegram. */
 export interface YourStep { stepId: string; jobId: string; job: string; runId: string; practice: boolean; n: number; of: number; title: string; kind: "you" | "check" | "compare" | "ask"; ask: YouStep["ask"] | null;
   /** A model or tool step's question to the owner (jobs unblock slice 2): its words, options and why; null otherwise. */
-  question?: { question: string; options: string[]; why: string | null; from: StepAsk["from"]; step: string } | null; options: string[]; unit: string; output: string | null; note: string | null; at: string;
+  question?: { question: string; options: string[]; why: string | null; from: StepAsk["from"]; step: string; dept: string | null } | null; options: string[]; unit: string; output: string | null; note: string | null; at: string;
   /** A pick-a-picture step's pictures, with short signed links (jobs slice 5a); empty otherwise. */
   pictures: { id: string; name: string; url: string | null }[];
   /** A compare step's two drafts, A then B, with their models' ids (jobs slice 5b); empty otherwise. */
@@ -1525,8 +1583,9 @@ export async function yourSteps(limit = 50): Promise<YourStep[]> {
   const runIds = [...new Set(data.map((r) => r.run_id as string))];
   const runs = await db().from("job_map_runs").select("id, job_id, practice, state, steps").in("id", runIds).eq("state", "running");
   const jobIds = [...new Set((runs.data ?? []).map((r) => r.job_id as string))];
-  const jobs = jobIds.length ? await db().from("job_maps").select("id, title").in("id", jobIds) : { data: [] };
+  const jobs = jobIds.length ? await db().from("job_maps").select("id, title, department").in("id", jobIds) : { data: [] };
   const titleOf = new Map((jobs.data ?? []).map((j) => [j.id as string, j.title as string]));
+  const deptOf = new Map((jobs.data ?? []).map((j) => [j.id as string, readDept((j as { department?: string | null }).department) || null]));
   // pick-a-picture steps (slice 5a): their runs' pictures with signed links, one read per such run
   const chooseRuns = [...new Set(data.filter((r) => { const run = (runs.data ?? []).find((x) => x.id === r.run_id); const s = ((run?.steps as JobStep[]) ?? []).find((x) => x.key === r.key); return s?.kind === "you" && s.ask === "choose"; }).map((r) => r.run_id as string))];
   const pics = new Map(await Promise.all(chooseRuns.map(async (id) => [id, await runFiles(id).catch(() => ({}))] as const)));
@@ -1547,7 +1606,7 @@ export async function yourSteps(limit = 50): Promise<YourStep[]> {
     if (q && s && (s.kind === "model" || s.kind === "action")) {
       out.push({ stepId: r.id as string, jobId: run.job_id as string, job: titleOf.get(run.job_id as string) ?? "A job", runId: run.id as string, practice: !!run.practice,
         n: num(r.idx) + 1, of: steps.length, title: s.title, kind: "ask", ask: null, options: [], unit: "", output: null, note: null, at: q.at, drafts: [], from: null, pictures: [],
-        question: { question: q.question, options: q.options, why: q.why, from: q.from, step: s.title } });
+        question: { question: q.question, options: q.options, why: q.why, from: q.from, step: s.title, dept: deptOf.get(run.job_id as string) ?? null } });
       continue;
     }
     if (!s || (s.kind !== "you" && s.kind !== "compare" && !(s.kind === "model" && s.check))) continue;

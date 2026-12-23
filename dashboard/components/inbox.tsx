@@ -217,12 +217,12 @@ function Detail({ r, f, d, now, approver, owner, rules, show, dept }: { r: Inbox
     const open = <Link href={c.href ?? "/jobs"} className="ibx-btn soft">Open the job</Link>;
     if (!approver) return <>{head}<p className="ibx-body">Waiting on an approver.</p><div className="ibx-foot">{open}</div></>;
     if (st.kind === "ask" && st.question) return <>{head}<p className="ibx-body">{st.job} · step {st.n}, {st.question.step}</p>
-      <AskBox key={c.id} jobId={st.jobId} stepId={st.stepId} n={st.n} question={st.question.question} options={st.question.options} why={st.question.why} from={st.question.from} owner={owner} />
+      <AskBox key={c.id} jobId={st.jobId} stepId={st.stepId} n={st.n} question={st.question.question} options={st.question.options} why={st.question.why} from={st.question.from} owner={owner} where={{ step: st.question.step, job: st.job, dept: st.question.dept, jobs: null }} />
       <div className="ibx-foot"><span className="ibx-sp" />{open}</div></>;
     return <>{head}{st.kind === "compare"
       ? <ComparePick key={c.id} jobId={st.jobId} stepId={st.stepId} drafts={st.drafts.map((x) => ({ side: x.side, label: x.label ?? x.model, text: x.text }))} score={null} note={st.note} />
       : st.kind === "check"
-      ? <CheckStep key={c.id} jobId={st.jobId} stepId={st.stepId} output={st.output ?? ""} note={st.note} />
+      ? <CheckStep key={c.id} jobId={st.jobId} stepId={st.stepId} output={st.output ?? ""} note={st.note} owner={owner} />
       : <AnswerStep key={c.id} jobId={st.jobId} stepId={st.stepId} ask={st.ask ?? "done"} options={st.options} from={st.from ? st.from.replace(". ", ", ") : null} unit={st.unit} title={st.title} pictures={st.pictures ?? []} />}
       <div className="ibx-foot"><span className="ibx-sp" />{open}</div></>;
   }
@@ -231,7 +231,7 @@ function Detail({ r, f, d, now, approver, owner, rules, show, dept }: { r: Inbox
     if (!o) return <div className="ibx-clear">This was answered.</div>;
     return <>{head}<p className="ibx-body">In {o.job} · {o.model}{o.reads.length ? ` · reads ${o.reads.join(", ")}` : ""}</p>
       {owner ? <TeammateOffer key={c.id} doer={o.doer} suggest={o.suggest} /> : <p className="ibx-body">The owner names it.</p>}
-      <div className="ibx-foot"><span className="ibx-sp" /><Link href="/team" className="ibx-btn soft">Open Team</Link></div></>;
+      <div className="ibx-foot"><span className="ibx-sp" /><Link href={c.href ?? "/jobs"} className="ibx-btn soft">Open the job</Link></div></>;
   }
   if (c.source === "question") {
     const q = d.questions[c.ref];
@@ -241,7 +241,7 @@ function Detail({ r, f, d, now, approver, owner, rules, show, dept }: { r: Inbox
   if (editable) return (
     <>
       {head}
-      <CardEdit key={c.id} kit="inbox" id={editable.id} agentName={c.who} deptName={(rules[editable.agentId] ?? NO_RULES).deptName} edit={editable.edit} {...editable.extras}
+      <CardEdit key={c.id} kit="inbox" id={editable.id} agentName={c.who} owner={owner} deptName={(rules[editable.agentId] ?? NO_RULES).deptName} edit={editable.edit} {...editable.extras}
         draft={<div className="ibx-dbody">{body}</div>} middle={<>{note && <span className="ibx-note">{note}</span>}<span className="ibx-sp" /></>}
         lead={lead} tail={buttons} />
       {line}

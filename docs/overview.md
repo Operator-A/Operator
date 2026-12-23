@@ -1,6 +1,10 @@
 # Overview
 
-Home (`/`) is the Overview (decided 2026-12-13): a bird's-eye map of the business. Each department is a panel, each job in
+Since the simpler menu (decided 2026-12-22) the Overview is two pages, each in the menu: Home (`/`) is the **Feed** of job
+runs and **Jobs** (`/jobs`) is the map, with the named teammates under it. There is no Map / Feed switch; an old `?view=map`
+link opens Jobs and `?view=feed` or `?view=list` opens Home (`HOME_VIEWS` in `dashboard/nav-rules.ts`). Tested by `check:nav`.
+
+Jobs (`/jobs`, was Home's Map view) is a bird's-eye map of the business. Each department is a panel, each job in
 it a bundle of soft squares, one square per step. It answers two questions at a glance: which steps AI already does and
 which are still yours, and where every job stands right now. Spec: "OPERATOR: Overview map spec" (Build Board epic 820).
 
@@ -8,7 +12,9 @@ which are still yours, and where every job stands right now. Spec: "OPERATOR: Ov
 
 - **Panels** are the department labels on jobs (`job_maps.department`), A to Z, with "No department" last
   (`byDept` in `core/jobmap-rules.ts`). A panel says how many of its steps AI does.
-- **Squares** are the steps of a job's latest run (that run's own copy of the map), else of the saved map. Each carries
+- **Squares** are the steps of a job's latest run (that run's own copy of the map), else of the saved map; once that run
+  has ended and the job was saved since (`changedSince`, fix 2026-12-21), the saved map, not yet run, and the job's page opens
+  on it too (the old run stays under Runs). Each carries
   its doer's mark (spark, eye, person, hash), so who does it reads without colour too. On a phone the step names under
   the squares are hidden; tap a square to see it.
 - One view (decided 2026-12-21): a square's colour says who does the step, and where it stands now is drawn on top of
@@ -49,16 +55,37 @@ which are still yours, and where every job stands right now. Spec: "OPERATOR: Ov
 
 ## Feed (Overview feed slice 2, decided 2026-12-21)
 
-`/?view=feed` replaced the List: one card per job run of the last 7 days (and any still running), at most 40, newest first
-under day headings (Today, Yesterday, a weekday, then a date), running runs on top of Today. `/jobs`, every Jobs back link
-and an old `?view=list` link open it. Its loading screen is a feed (`OverviewSkel view="feed"`).
+The Feed is Home (`/`, simpler menu, decided 2026-12-22; it replaced the List): one card per job run of the last 7 days (and any still running), at most 40, newest first
+under day headings (Today, Yesterday, a weekday, then a date), running runs on top of Today. Every Jobs back link opens
+Jobs (`/jobs`). Its loading screen is a feed (`OverviewSkel view="feed"`), and Jobs' a map (`OverviewSkel view="map"`).
 
-- A card (`feedCard` in `core/overview-feed-rules.ts`, pure): the job, the time in the business's zone, a chip (Done,
-  Running, Needs you, Blocked, Stopped; Practice beside it), a headline, one line of code's numbers ("3 of 3 steps done ·
-  1 card in the Inbox · $0.41 spent"), up to three of the recap's number tiles (never Spent), the recap's picture if it has
-  one, the next move (Review N cards, Answer, Fix it, Watch it, Open run, each to the run's page) and Ask.
-- An ended run's headline is its Recap's (a step's words when the recap says so); every other headline is code's
-  ("1 card waits for your OK", "Step 2 is stuck: Save to store", "Working on Read products").
+- A card (`feedCard` in `core/overview-feed-rules.ts`, pure; clearer run cards slice 1, decided 2026-12-22) says what
+  happened to you, what it did and didn't do, and the one next move: the job, the time in the business's zone, a chip
+  (Done, "Done, N gaps", Running, Needs you, Stuck, "Stopped by you" or Stopped; Practice beside it), a headline, up to
+  four lines with a mark each (did, didn't, a gap), a See each step list, the recap's picture if it has one, up to three
+  number tiles only when the owner picked numbers or one changed since the last run (never Spent), Ask (an icon) and one
+  button.
+- Headlines are code's: "Step 3 of 5 is stuck: T", "Step 2 of 4, T, waits for you", "2 cards wait for your OK",
+  "Working on step 2 of 4, T", "You stopped this at step 4 of 7, T", "Finished all 5 steps, with 1 gap to fill",
+  "Practice run finished all 4 steps. Nothing was sent or saved." A done run keeps its Recap's headline only when the owner
+  picked one in the Recap panel; the last step's raw first line is no longer a headline.
+- Lines are code's: the stuck step's why, each done step's gaps (its `gaps`, or an action step's "had nothing to propose:
+  why"), the steps a stopped run didn't get to, that a practice run's tool steps only made previews, then the done steps.
+- An ended real run's short summary (clearer run cards slice 2, decided 2026-12-22; `core/run-summary-rules.ts`,
+  `core/run-summary.ts`) writes the headline and lines when it has one: queued once as a `run_summary` job when a run ends
+  (done, or stopped after a step was done; never a practice run), one turn of the business's hidden Run summary agent through
+  `withRun` with no tools, on its thinking model within `SUMMARY_CAPS` ($0.01 a run, 200 a day, one try), reading only the
+  run's own steps fenced as data. Code reads the reply: a line with a number the run doesn't hold, a link, an email address
+  or a phone number is dropped; a headline that fails, or no line left, drops the summary and the card keeps code's words.
+  It is kept on the run (`job_map_runs.summary`, migration `20270327090000_run_summaries.sql`) and shows on the Feed, the
+  Runs list and Overview rows (the recap's line), the run's Recap header (labelled "Run summary · written by AI") and
+  `get_job_run` (`run_summary`, its words as `agent_words`). The owner's picked headline step still wins. The chip, the button
+  and every tile stay code's.
+- Who stopped a run is read from the audit log (`stop_job`, `stoppedByOf` in `core/jobmaps.ts`): "Stopped by you" when it
+  was the member looking. A done real run with gaps counts as needing you.
+- The button: Fix it, Answer, Review N cards, Watch it, Run again (a stopped run, same practice or real), Run it for real
+  (a finished practice run), See what's missing (gaps), else Open run. Run again and Run it for real start the job in place
+  (`StartRun`, approvers; others get Open run).
 - What a run waits on (`waitsOn`): a blocked step first, then a step for you or a card in the Inbox; a Claude task step
   holding is the session's, not the owner's. Practice runs keep their chip and never count as needing you (`needsYou`).
 - Filters: All, Needs you with its count, each department the cards name. The Feed tab shows the same count in orange
@@ -72,8 +99,8 @@ and an old `?view=list` link open it. Its loading screen is a feed (`OverviewSke
 
 ## On a phone (decided 2026-12-13, header 2026-12-14)
 
-The floating pill at the top of every phone page says "Overview", so the page drops its own title. One filled control:
-New job is a round + at the end of the row that holds Map / Feed, each with its icon and word, on both views. The legend is one row of chips that scrolls sideways. The tapped step is a sheet
+The floating pill at the top of every phone page names it ("Feed" or "Jobs"), so the page drops its own title. One filled
+control on Jobs: New job is a round + at the end of the key's row (the Feed has no New job). The legend is one row of chips that scrolls sideways. The tapped step is a sheet
 from the bottom that shows only after a tap and closes with ×; nothing covers the map until then. Desktop is unchanged.
 
 ## Moving
@@ -106,4 +133,4 @@ logged on Audit. Nothing moves until the owner taps.
   steps of those runs are one more read each, and every tool step's level and suggestion one trust read (`jobHandoffs`)
   beside the runs' recaps (`recapCards`). A level that can't be read reads as Ask me.
 
-`npm run check:overview` and `npm run check:overview-feed`.
+`npm run check:overview`, `npm run check:overview-feed` and `npm run check:run-summary`.

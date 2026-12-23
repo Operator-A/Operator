@@ -1,7 +1,7 @@
 import "server-only";
 // Ask about this run (docs/job-maps.md, run feed slice 3, decided 2026-12-20): one answer is one run of the business's
-// hidden Run questions agent through withRun (trigger "run_ask"), one model turn with no tools, on the cheapest ready model,
-// priced before and after in code inside FEED_TALK_CAPS. It reads only this run's own feed (feedOf, the same lines the page
+// hidden Run questions agent through withRun (trigger "run_ask"), one model turn with no tools, on the business's thinking model
+// (docs/thinking-model.md, the cheapest of its maker when it is over the cap), priced before and after in code inside FEED_TALK_CAPS. It reads only this run's own feed (feedOf, the same lines the page
 // shows) fenced as data. The answer is saved on the run (job_map_runs.asks) as the model's words; it changes nothing else.
 import { db } from "@/core/db";
 import { withRun } from "@/core/runs";
@@ -12,6 +12,7 @@ import { feedCalls } from "@/core/run-feed";
 import { feedOf } from "@/core/run-feed-rules";
 import { modelClient } from "@/integrations/llm";
 import { MODEL_LIST, modelDef } from "@/integrations/models";
+import { capPick } from "@/core/thinking-rules";
 import { costUsd } from "@/integrations/anthropic";
 import { maxOutFor, tokensIn } from "@/core/revise-rules";
 import { ASKER_NAME, ASKER_PREFIX, ASK_SYSTEM, FEED_TALK_CAPS, RUN_ASK_TRIGGER, askModel, askProblem, askPrompt, cleanQuestion, feedText, readAnswer, readAsks, type RunAsk } from "@/core/run-ask-rules";
@@ -46,7 +47,8 @@ async function asker(model: string): Promise<string> {
 }
 
 /**
- * One question about one run, answered and kept. `ready` is the business's ready models (draftInputs); the caller checked
+ * One question about one run, answered and kept. `ready` is the business's ready models, the thinking model first
+ * (draftInputs); answers stay at low effort inside the 2¢ cap. The caller checked
  * the approver role first. The answer never changes the run: no step, card, note or level moves because of it.
  */
 export async function askAboutRun(jobId: string, runId: string, raw: unknown, me: { email: string }, ready: readonly string[]): Promise<{ ok: boolean; text: string; ask?: RunAsk }> {
@@ -58,9 +60,7 @@ export async function askAboutRun(jobId: string, runId: string, raw: unknown, me
   if (!had.ok) return { ok: false, text: "Questions need the migration 20270323090000_run_asks.sql applied first." };
   const problem = askProblem({ runAsks: had.asks.length, dayAsks: day });
   if (problem) return { ok: false, text: problem };
-  const model = askModel(ready, MODEL_LIST);
-  const m = model ? modelDef(model) : null;
-  if (!model || !m) return { ok: false, text: "No model is ready. Add a model key on Connections first." };
+  if (!ready.length) return { ok: false, text: "No model is ready. Add a model key on Connections first." };
 
   // the run's record: the same feed the page shows, made in code from the run's own rows
   const { run, steps } = got;
@@ -71,8 +71,15 @@ export async function askAboutRun(jobId: string, runId: string, raw: unknown, me
   const coords = Object.fromEntries(steps.flatMap((r) => (coordBy.has(r.id) ? [[r.key, coordBy.get(r.id)!] as const] : [])));
   const items = feedOf({ run, rows: steps, calls, coords, tz: "UTC" });
   const prompt = askPrompt({ job: got.job.title, steps: run.steps, record: feedText(items), question: q.text, earlier: had.asks });
-  const maxOut = maxOutFor(m, tokensIn(ASK_SYSTEM + prompt), FEED_TALK_CAPS.usd, FEED_TALK_CAPS.outMax);
-  if (maxOut < 150) return { ok: false, text: `This run is too long to answer within ${Math.round(FEED_TALK_CAPS.usd * 100)}¢ on ${m.label}.` };
+  // the thinking model (ready[0], docs/thinking-model.md) when it fits the 2¢ cap, else the cheapest of its maker that does
+  const inTokens = tokensIn(ASK_SYSTEM + prompt);
+  const fits = (id: string) => { const d = modelDef(id); return !!d && maxOutFor(d, inTokens, FEED_TALK_CAPS.usd, FEED_TALK_CAPS.outMax) >= 150; };
+  const chosen = capPick(ready[0], ready, MODEL_LIST, fits);
+  const cheapest = askModel(ready, MODEL_LIST);
+  if (!chosen) return { ok: false, text: `This run is too long to answer within ${Math.round(FEED_TALK_CAPS.usd * 100)}¢ on ${modelDef(cheapest ?? "")?.label ?? "any ready model"}.` };
+  const model = chosen.model;
+  const m = modelDef(model)!;
+  const maxOut = maxOutFor(m, inTokens, FEED_TALK_CAPS.usd, FEED_TALK_CAPS.outMax);
 
   let text = "";
   let usd = 0;
@@ -88,7 +95,7 @@ export async function askAboutRun(jobId: string, runId: string, raw: unknown, me
   const read = readAnswer(text, { steps: run.steps.length, running: run.state === "running" });
   if (!read) return { ok: false, text: "The answer came back in a shape OPERATOR can't read. Ask again." };
 
-  const ask: RunAsk = { id: crypto.randomUUID(), q: q.text, ...read, model, usd: Math.round(usd * 10000) / 10000, at: new Date().toISOString(), by: me.email };
+  const ask: RunAsk = { id: crypto.randomUUID(), q: q.text, ...read, model, usd: Math.round(usd * 10000) / 10000, at: new Date().toISOString(), by: me.email, ...(chosen.fell ? { fell: chosen.fell } : {}) };
   // read again right before the write, so two questions at once both stay
   const now = await runAsksOf(runId);
   const asks = [...now.asks, ask].slice(-FEED_TALK_CAPS.perRun);

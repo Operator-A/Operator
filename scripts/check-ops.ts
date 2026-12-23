@@ -185,9 +185,11 @@ const apFix = ap(3)!.fix;
 assert.equal(apFix.kind === "link" && apFix.href, "/inbox");
 assert.equal(ap(2), undefined, "two in a week is not a pattern");
 assert.equal(opsFine({ ...clear, expiredApprovals: { count: 2, hours: 72 } }, []).find((x) => x.k === "Approvals")?.v, "2 cards expired this week");
-const ex = opsFindings({ ...clear, expiring: { lessons: 1, skills: 2 } });
-assert.deepEqual(ex.filter((x) => x.key.endsWith("_expiring")).map((x) => [x.key, x.title, x.fix.kind === "link" && x.fix.href]), [["lessons_expiring", "1 lesson expires in 2 days", "/inbox?show=learned"], ["skills_expiring", "2 skill suggestions expire in 2 days", "/skills"]]);
-assert.ok(opsFine({ ...clear, expiring: { lessons: 0, skills: 0 } }, []).some((x) => x.k === "Suggestions"));
+const ex = opsFindings({ ...clear, expiring: { lessons: 1 } });
+assert.deepEqual(ex.filter((x) => x.key.endsWith("_expiring")).map((x) => [x.key, x.title, x.fix.kind === "link" && x.fix.href]), [["lessons_expiring", "1 lesson expires in 2 days", "/inbox?show=learned"]]);
+assert.ok(opsFine({ ...clear, expiring: { lessons: 0 } }, []).some((x) => x.k === "Suggestions"));
+// skills were removed (decided 2026-12-22): no skills row, no read of skill_suggestions
+assert.doesNotMatch(readFileSync("core/ops.ts", "utf8"), /skill/i);
 const hb = opsFindings({ ...clear, handbookStale: { count: 2, days: 120 } }).find((x) => x.key === "handbook_stale");
 assert.ok(hb && hb.title === "2 Handbook pages to recheck" && /the oldest 120/.test(hb.why) && hb.fix.kind === "link" && hb.fix.href === "/handbook#waiting");
 assert.ok(opsFine({ ...clear, handbookStale: { count: 0, days: 0 } }, []).some((x) => x.k === "Handbook"));
@@ -245,7 +247,7 @@ assert.ok(!/offDutyMany/.test(hideAct), "taking agents off duty from the Ops che
 // slice 3 wiring: the light read skips upkeep; unused counts only old, unpaused connections, by their own tools; Claude can ask
 assert.ok(/light \? null : db\(\)\.from\("approvals"\)/.test(src) && /eq\("reject_reason", "stale"\)/.test(src), "expired cards are the gateway's stale ones");
 assert.ok(/unusedCandidates\(conns, now/.test(src) && /serverOfAction/.test(src) && /tool\.like\.h_\$\{id\}__\*/.test(src) && /\.limit\(1\)/.test(src), "candidates come from the pure rule; hosted tools count; each look stops at the first step");
-for (const what of ["approvals", "agent_memory", "skill_suggestions", "handbook_sections", "agent_actions", "mcp_custom_servers"]) assert.match(src, new RegExp(`light \\? [^\n]{0,40}db\\(\\)\\.from\\("${what}"\\)`), `the light read skips ${what}`);
+for (const what of ["approvals", "agent_memory", "handbook_sections", "agent_actions", "mcp_custom_servers"]) assert.match(src, new RegExp(`light \\? [^\n]{0,40}db\\(\\)\\.from\\("${what}"\\)`), `the light read skips ${what}`);
 const mcpSrc = read("core/operator-mcp.ts");
 assert.ok(/async function getOpsCheck[\s\S]{0,800}answerText\(body, `\$\{origin\}\/activity#ops`\)/.test(mcpSrc) && /quoted_text:/.test(mcpSrc), "get_ops_check answers through answerText (scrubbed), labels quoted words as data");
 assert.ok(/staleSections\(hbRows, now\)/.test(src), "Handbook pages past Still true? use the Handbook's own rule");

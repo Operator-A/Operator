@@ -12,7 +12,7 @@
 // Run: npm run check:job-chat
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { BLANK_LINE, CHAT_TRIGGER, JOB_CHAT_CAPS, JOB_LINE, OPEN_CHATS, SAVED_LINE, START_CHIPS, agoWords, chatPrompt, chatStepCap, chatWrites, keepOwnKinds, putBack, openChatOf, unsavedCount, diffMaps, handNotes, libraryIntro, readMessage, readReply, readiness, stepCards, stepSub, stripOf, undoable, type ChatTurn } from "../core/job-chat-rules";
+import { BLANK_LINE, CHAT_TRIGGER, JOB_CHAT_CAPS, JOB_LINE, OPEN_CHATS, SAVED_LINE, START_CHIPS, agoWords, chatPrompt, chatStepCap, chatWrites, keepOwnKinds, putBack, openChatOf, unsavedCount, diffMaps, handNotes, libraryIntro, readMessage, readReply, readiness, stepCards, stepSub, stripOf, talkMapFrom, undoable, type ChatTurn } from "../core/job-chat-rules";
 import { DRAFTER_PREFIX, JOB_DRAFT_CAPS, cleanDraft, parseDraftText } from "../core/job-draft-rules";
 import { BY_HAND, JOBMAP_CAPS, readMap, type Catalog, type JobMap, type JobStep } from "../core/jobmap-rules";
 import { TOOL_LIST } from "../core/tools/catalog";
@@ -123,10 +123,11 @@ const core = read("core/job-chat.ts");
 assert.match(core, /^import "server-only";/);
 assert.match(core, /withRun\(agent, CHAT_TRIGGER/, "each reply is a logged run of the drafter");
 assert.match(core, /tools: \[\]/, "one turn with no tools");
-assert.match(core, /maxOutFor\(m, tokensIn\(system \+ prompt\), JOB_CHAT_CAPS\.usd/, "priced inside the cap before the call");
+assert.match(core, /const inTokens = tokensIn\(system \+ prompt\)/, "priced inside the cap before the call");
+assert.match(core, /maxOutFor\(m, inTokens, JOB_CHAT_CAPS\.usd/, "priced inside the cap before the call");
 assert.ok(core.indexOf("repliesToday(agent)) >= JOB_CHAT_CAPS.perDay") < core.indexOf("withRun(agent"), "the daily cap is checked before the call");
 assert.match(core, /said >= JOB_CHAT_CAPS\.turns/, "the per-draft cap is checked before a message is kept");
-assert.match(core, /cleanDraft\(reply\.map, cat, allowed, model, \{ maxSteps: chatStepCap\(base\), own, pictures \}\)/, "the map a reply hands back is cleaned in code");
+assert.match(core, /cleanDraft\(reply\.map, cat, allowed, pick, \{ maxSteps: chatStepCap\(base\), own, pictures \}\)/, "the map a reply hands back is cleaned in code");
 assert.match(core, /diffMaps\(base, map, labels\)/, "what changed is worked out in code");
 assert.match(core, /readMap\(p\.live, cat\)/, "the editor's map is read like anything the editor saves");
 // only the owner's Save map / Save changes (saveFromTalk, the editor's own save) makes or changes a job
@@ -259,6 +260,12 @@ assert.match(ui, /readiness\(map\)/, "the pills are worked out in code");
   const t = (role: "owner" | "operator" | "note", text: string, change: ReturnType<typeof ch> | null = null) => ({ role, text, change });
   assert.equal(unsavedCount([t("owner", "hi"), t("operator", "Added", ch("Added to the map"))]), 1);
   assert.equal(unsavedCount([t("operator", "Added", ch("Added to the map")), t("note", `${SAVED_LINE} · Dec 14, 11:02 AM`)]), 0, "a save starts the count again");
+  // a saved job's chat opens on its own map while it holds changes newer than the job's last save (fix 2026-12-21: Save
+  // changes saved the old steps and the next message read the chat's steps as taken off by hand)
+  assert.equal(talkMapFrom({ unsaved: 2, chatAt: "2026-12-21T17:29:04Z", jobAt: "2026-12-21T17:15:28Z" }), "chat", "unsaved chat changes newer than the job open with the chat's map");
+  assert.equal(talkMapFrom({ unsaved: 2, chatAt: "2026-12-21T17:29:04Z", jobAt: "2026-12-21T18:00:00Z" }), "job", "a later save from the editor wins; the chat reads its edits as notes");
+  assert.equal(talkMapFrom({ unsaved: 0, chatAt: "2026-12-21T22:36:32Z", jobAt: "2026-12-21T22:36:32Z" }), "job", "nothing unsaved opens the job as saved");
+  assert.equal(talkMapFrom({ unsaved: 1, chatAt: null, jobAt: "2026-12-21T17:15:28Z" }), "job", "before the migration, the job as saved");
   assert.equal(unsavedCount([t("note", `${SAVED_LINE} · Dec 14`), t("operator", JOB_LINE), t("operator", "Changed", ch("Changed on the map", true)), t("note", "You undid that change")]), 0, "an undone change isn't one");
   assert.equal(unsavedCount([t("note", `${SAVED_LINE} · Dec 14`), t("note", "You renamed step 2")]), 1, "a hand edit is one");
   assert.equal(unsavedCount([t("operator", "From the library", ch("From the library"))]), 0, "the library opening isn't a change");
@@ -375,6 +382,7 @@ assert.ok(ui.includes("Put back"), "the chat offers Put back");
 assert.match(act, /export async function saveTalkJob\([^\n]*\n  const \{ me, no \} = await asRole\("owner"\)/, "saveTalkJob is owner only");
 assert.match(act, /seed === "job" && !\(typeof jobId === "string" && UUID\.test\(jobId\)\)/, "a job's chat names a real job id");
 assert.match(page, /q\.job \? getJob\(q\.job\)/, "?job= opens a saved job's chat");
+assert.match(page, /talkMapFrom\(\{ unsaved: unsavedCount\(talk\.turns\), chatAt: talk\.updatedAt, jobAt: of\.updated_at \}\)/, "a saved job's chat with newer unsaved changes opens on the chat's map, so Save changes saves them");
 assert.match(page, /openChats\(\)/, "New job lists chats never saved");
 assert.equal((page.match(/<JobChat /g) ?? []).length, (page.match(/<JobChat key=/g) ?? []).length, "each chat on New job has its own key: Continue and Talk to OPERATOR open that chat, not the last one's state");
 for (const words of ["Pick up where you left off", "Continue ›", "Save changes", "Saved job · ", "From when you made it"]) assert.ok(ui.includes(words) || page.includes(words), `the chat says "${words}"`);

@@ -160,10 +160,15 @@ export const READ_CAPS = {
  * `check:job-desk` checks every id here is a model in integrations/models.ts on the provider named.
  */
 export const FILE_READERS: Readonly<Record<string, { provider: "anthropic" | "openai"; reads: readonly ("pdf" | "picture")[] }>> = {
+  "claude-fable-5-2": { provider: "anthropic", reads: ["pdf", "picture"] },
+  "claude-opus-5-6": { provider: "anthropic", reads: ["pdf", "picture"] },
+  "claude-sonnet-5-6": { provider: "anthropic", reads: ["pdf", "picture"] },
   "claude-opus-5-5": { provider: "anthropic", reads: ["pdf", "picture"] },
   "claude-sonnet-5-5": { provider: "anthropic", reads: ["pdf", "picture"] },
   "claude-haiku-5-5": { provider: "anthropic", reads: ["pdf", "picture"] },
   "gpt-6.2-sol": { provider: "openai", reads: ["pdf", "picture"] },
+  // its model page lists picture input but says nothing of PDFs (2026-12-22)
+  "gpt-6.3-astra": { provider: "openai", reads: ["picture"] },
 };
 
 /** How a file goes in to a model: as the real file, as fenced text, or its name only. */

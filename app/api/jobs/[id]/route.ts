@@ -7,6 +7,8 @@ import { readCardPayload, runLearnJob, runReviseJob } from "@/core/revise";
 import { runAnswerJob } from "@/core/answer-run";
 import { readAnswerPayload } from "@/core/question-rules";
 import { readStepPayload, runJobStep } from "@/core/jobmaps";
+import { readSummaryPayload, runSummaryJob } from "@/core/run-summary";
+import { readReportPayload, runReportJob } from "@/core/dept-reports";
 import { orgOn } from "@/core/org-switch";
 import { drainStartLines } from "@/dashboard/job-starts";
 import { readPrivacyPayload } from "@/core/shopify-webhook-rules";
@@ -17,7 +19,7 @@ import { traced } from "@/core/trace";
 
 export const maxDuration = 300;
 
-// The worker (docs/tenancy.md, slice 3): runs one job as its org (a job map's step, a long run's next hop, a follow-up). Called by a kick (core/jobs.ts)
+// The worker (docs/tenancy.md, slice 3): runs one job as its org (a job map's step, a long run's next hop, a follow-up, a department report). Called by a kick (core/jobs.ts)
 // with the CRON_SECRET bearer and ?org=<org>. Everything here runs as that org, so the job is read
 // through db() scoped to it, and with the database lock on, with that org's token: a job of another
 // org can't be claimed whatever the request says. It claims the job, answers, then does the work
@@ -62,8 +64,10 @@ async function runJob(origin: string, job: Job): Promise<void> {
 async function doJob(origin: string, job: Job): Promise<void> {
   try {
     if (job.kind === "report") {
-      // department reports are no longer written (decided 2026-12-15): one still queued from before is closed, not run
-      return await finishJob(job.id, { outcome: "Department reports are no longer written." });
+      // a department report (department reports slice 1, decided 2026-12-22): a run of the hidden Department reports agent through withRun
+      const p = readReportPayload(job.payload);
+      if (!p) return await finishJob(job.id, { failed: true, outcome: "Bad report payload." });
+      return await finishJob(job.id, await runReportJob(p));
     }
     if (job.kind === "shopify_privacy") {
       // one of Shopify's privacy requests for a store of this business (one-click Shopify connect slice 2): ids only
@@ -102,6 +106,12 @@ async function doJob(origin: string, job: Job): Promise<void> {
       // a run that just ended lets the next start waiting in line for its job go (job starts slice 1), only while on
       if (await orgOn().catch(() => false)) await drainStartLines(origin).catch((e) => console.error("[jobs] start lines", e instanceof Error ? e.message : e));
       return await finishJob(job.id, res);
+    }
+    if (job.kind === "run_summary") {
+      // a run's one short summary for its cards (clearer run cards slice 2): a run of the hidden Run summary agent through withRun
+      const p = readSummaryPayload(job.payload);
+      if (!p) return await finishJob(job.id, { failed: true, outcome: "Bad run_summary payload." });
+      return await finishJob(job.id, await runSummaryJob(p));
     }
     return await finishJob(job.id, { failed: true, outcome: `Unknown kind ${job.kind}.` });
   } catch (e) {

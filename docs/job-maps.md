@@ -141,7 +141,7 @@ one way to run work in order. Their tables are dropped by `20270226090000_drop_p
 
 Home (`/`) is the Jobs page; a business still setting up goes to `/start` first. Since the Overview map (docs/overview.md, decided 2026-12-13) Home shows the jobs as a map by department, and this list is its List view (`/?view=list`; `/jobs` opens it). The Company page (Today) is deleted with
 its Overview, Inbox strip, follow-ups, brand book card, Scoreboard card and the Departments chart; a skipped setup-check
-finding now stays on its tool's card, last, with Open again. The menu is Jobs, Inbox, Handbook and Skills, then Activity
+finding now stays on its tool's card, last, with Open again. The menu is Jobs, Inbox, Handbook and Skills (since the simpler menu, decided 2026-12-22: Feed, Jobs, Inbox and Handbook), then Activity
 and Connections; the departments, Packs and the team's Ask bar and pill left it. Old links to the Company page's tabs
 (`?tab=`, `?agent=`, `?ask=`, `?add=dept`) now just open Jobs.
 
@@ -184,14 +184,14 @@ Setup is Your tools, Your AI, the Brand book, then **Your first job**: one line 
 job** (finishes setup and opens `/jobs/new`) or **Not now, go to Jobs** (`setupFirstJob`, `docs/setup.md`). Pick your tasks,
 First run, the task catalog and installing department and agent packs are deleted, with the packs pages, the market,
 uploads and the `list_packs` MCP tool. A new business starts empty with its owner; the only pack left is setup's Chief of
-Staff, installed off duty for the store snapshot and the brand interview (`docs/packs.md`). Community skills stay
-(`docs/skills.md`). No migration.
+Staff, installed off duty for the store snapshot and the brand interview (`docs/packs.md`). Community skills stayed
+until skills were removed (decided 2026-12-22). No migration.
 
 ## The agent tools gone from Claude's connection (slice 2, part 3e, decided 2026-12-13)
 
 OPERATOR's MCP server no longer makes, changes or tries agents: `create_agent`, `update_agent`, `try_agent`, the try code
 (`core/agent-try.ts`) and Settings > Connected apps' Move an agent from a Claude project guide are deleted. A member's Claude
-still reads OPERATOR, drafts handbook sections and skills, and finishes runs of agents that run in Claude.
+still reads OPERATOR, drafts handbook sections (and skills, until they were removed, decided 2026-12-22), and finishes runs of agents that run in Claude.
 No migration.
 
 ## Proposals and Claude's agent reads gone (slice 2, part 3f, decided 2026-12-13)
@@ -289,8 +289,12 @@ differs from where it starts): **Carry on and note it** (model steps start here)
 typed answer; a why line). The tool only holds it; after a finished run code saves it on `job_map_steps.ask` and the step
 waits as **Needs you: <question>** (state `yours`), on the job page, in Inbox and as a Telegram card. Nothing else in the job
 stops. An approver answers (or skips the step); the answer is cleaned in code and goes into the step's next try fenced as the
-owner's words (`answerNote`). **Remember this for next time** (owner only) keeps the answer as a line that Edit map offers
-under the step ("From your answers"); it goes into the directions only through the owner's Save. Caps in code: one question a
+owner's words (`answerNote`). **Remember this for next time** (owner only) is one of four choices (saved rules slice 2): just
+this once; this step (a line Edit map offers under the step, "From your answers", that goes into the directions only through
+the owner's Save); this whole job or every job in its department (the owner's edited line added to those saved rules,
+`docs/rules.md`). **Saved rules**
+(`docs/rules.md`, decided 2026-12-22): every model, tool, compare and Claude task step also reads its department's and its
+job's rules, fenced as the owner's words before its own directions (which win); a job's rules are at `/jobs/<id>/rules`. Caps in code: one question a
 try, 2 per step per run, 10 a day per business; a question waits 7 days, then the step blocks. A question asking for a
 password, card number, key or code is refused, and so is a typed answer that looks like one. Code's own causes (slice 1) come
 first: a step that hit a paused connection or a password page gets its fix, not a question. Before
@@ -330,7 +334,7 @@ is given; the step is then done with "Nothing to propose: why" as its output and
 ## Born teammates (slice 3b, decided 2026-12-13)
 
 - **The offer.** When a model or tool step comes back clean 10 runs in a row (real runs only: done the first time, never
-  sent back, no card edited), OPERATOR offers it on the Team page and in the Inbox (an FYI, never red). Only the owner's tap
+  sent back, no card edited), OPERATOR offers it in the Inbox (an FYI, never red; the owner names it on the card). Only the owner's tap
   makes it a teammate, under a name the owner types (`readName`: no links or addresses). Not now starts the count again.
   At most 30 teammates per business (`TEAMMATE` in `core/teammate-rules.ts`).
 - **What a teammate is.** The step's own hidden doer, named and marked (`agents.teammate_at`, `born_from`). It keeps its
@@ -340,7 +344,9 @@ is given; the step is then done with "Nothing to propose: why" as its output and
   here and of the step's kind, and copies its model, instructions, reads and action over the step (never from the request);
   the step's doer is the teammate. "Tell it about this job" (at most 600 characters) is the job's own words, added to the
   prompt as "In this job". One job's save never rewrites a teammate, and a teammate's doer never goes to a plain step.
-- **Its page** (`/team/<id>`): how it works, its record over its last 30 runs (numbers in code), lessons, the jobs it works
+- **Where they show** (simpler menu, decided 2026-12-22: the Team page left the menu): the named teammates are listed under
+  the map on Jobs, and a step a teammate does carries a "by <name>" chip. Old `/team` links redirect to Jobs until 2027-01-21.
+- **Its page** (`/jobs/teammates/<id>`): how it works, its record over its last 30 runs (numbers in code), lessons, the jobs it works
   in. The owner may edit its name, instructions and model once for every job (its reads and action don't change there), or
   turn it back into a plain step (each job keeps its step as it is).
 - Migration `20270304090000_teammates.sql` (additive). Tested by `check:teammates`.
@@ -426,8 +432,11 @@ squares, its name (the map's, else the owner's first words), how many messages, 
 A saved job's page has **Talk to OPERATOR** (owner only, beside Edit map; on a phone Practice run and Run it stay at the
 bottom of the screen), which opens `/jobs/new?job=<id>`: the chat the job was made in (or last talked about in), with a marker of when it was
 made and a green "You saved this job" note, or a fresh chat with OPERATOR's code-written line (`JOB_LINE`) when it was made by
-hand. The map is always the job as saved now, read on the server, never the request; edits made since in the editor go into
-the talk as notes on the first message. The header says how many changes aren't saved (`unsavedCount`), and so does the
+hand. The map is the job as saved now, read on the server, never the request; edits made since in the editor go into
+the talk as notes on the first message. The one exception (fix 2026-12-21, `talkMapFrom`): when the chat holds changes not
+saved yet that are newer than the job's last save, it opens on its own map (also read on the server), so leaving and coming
+back doesn't lose them: before, Save changes saved the old steps and the next message read the chat's new steps as taken off
+by hand. The header says how many changes aren't saved (`unsavedCount`), and so does the
 phone pill. **Save changes** (and Save map in any chat) is `saveTalkJob`: the same save as the editor (`saveJob`, the grant),
 on the chat's own job when it has one, else a new job; then the draft is linked to the job and marked saved, and code writes
 "You saved this job · <time>" into the talk. A reply that hands back the map never rewrites a step kind a draft can't hold
@@ -582,10 +591,10 @@ only by `integrations/llm.ts`; it never runs a chat model).
 ## Community jobs (decided 2026-12-13)
 
 The library also lists **community jobs**: job files people share with everyone on OPERATOR, kept in the public repo
-Operator-A/packs under `jobs/` and merged only after a review, the same trust path as community skills.
+Operator-A/packs under `jobs/` and merged only after a review, the same trust path community skills had.
 
-- `index.json`'s `jobs` list names each file with its sha256. OPERATOR reads it like community skills
-  (`core/jobs-catalog.ts`: GET only, no redirects, a size cap, at most once an hour, off when `PACK_CATALOG_URL` is empty)
+- `index.json`'s `jobs` list names each file with its sha256. OPERATOR reads it
+  (`core/jobs-catalog.ts`, each file through `core/catalog-fetch.ts`: GET only, no redirects, a size cap, at most once an hour, off when `PACK_CATALOG_URL` is empty)
   and offers a job only when its file matches its hash and passes `checkJobFile` (`core/job-catalog-rules.ts`): its steps
   read through `readMap` against this OPERATOR's catalog with no problems and none dropped (only tools in the catalog, only
   actions any agent may be given), no doer, teammate or schedule, no address, phone number or link anywhere, words within

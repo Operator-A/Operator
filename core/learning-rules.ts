@@ -244,11 +244,12 @@ export interface LessonItem { kind: EvidenceKind | "sent_back"; text: string; at
  *  and where a person kept it. */
 export interface LessonEvidence { by: string; items: LessonItem[]; kept?: KeepWhere; head?: string }
 
-/** Where Keep puts a lesson: the agent (an approver), its department, everyone, or a Handbook draft (the owner). */
-export type KeepWhere = "agent" | "department" | "everyone" | "handbook";
-export const KEEP_WHERE: readonly KeepWhere[] = ["agent", "department", "everyone", "handbook"];
+/** Where Keep puts a lesson: the agent (an approver), its department or everyone (the owner). The Handbook draft choice
+ *  went with the old department pages (saved rules slice 3, decided 2026-12-22): a job's or department's rule is a saved rule. */
+export type KeepWhere = "agent" | "department" | "everyone";
+export const KEEP_WHERE: readonly KeepWhere[] = ["agent", "department", "everyone"];
 export const isKeepWhere = (s: unknown): s is KeepWhere => typeof s === "string" && (KEEP_WHERE as readonly string[]).includes(s);
-/** Only the agent's own Keep is an approver's; the rest reach other agents or the Handbook, so they are the owner's. */
+/** Only the agent's own Keep is an approver's; the rest reach other agents, so they are the owner's. */
 export const keepNeedsOwner = (w: KeepWhere) => w !== "agent";
 
 /** finish's `lesson` field, for a work run with evidence (core/runner.ts FINISH_DESK). */
@@ -354,7 +355,7 @@ export function lessonsView(rows: readonly LessonRow[], agentName: string): { wa
   };
   const by = (a: LessonView, b: LessonView) => b.at.localeCompare(a.at);
   const waiting = rows.filter((r) => r.grp === "lesson" && r.state === "proposed").map(view).filter((v): v is LessonView => !!v).sort(by);
-  const kept = rows.filter((r) => r.state === "kept" || (r.state === "discarded" && lessonEvidence(r.evidence)?.kept === "handbook"))
+  const kept = rows.filter((r) => r.state === "kept")
     .map(view).filter((v): v is LessonView => !!v && !!v.kept).sort(by);
   return { waiting, kept };
 }
@@ -363,8 +364,7 @@ export function lessonsView(rows: readonly LessonRow[], agentName: string): { wa
 export function keptWhereWords(w: KeepWhere, agentName: string, deptName: string | null): string {
   if (w === "agent") return `${agentName} only`;
   if (w === "department") return deptName ?? "Its department";
-  if (w === "everyone") return "Everyone";
-  return "Handbook draft";
+  return "Everyone";
 }
 
 /** The Keep picker's choices, as the mockup words them. */
@@ -372,14 +372,7 @@ export function keepChoices(agentName: string, deptName: string | null): { where
   const out: { where: KeepWhere; label: string; sub: string; owner: boolean }[] = [{ where: "agent", label: `${agentName} only`, sub: `A rule ${agentName} follows from its next run`, owner: false }];
   if (deptName) out.push({ where: "department", label: `Everyone in ${deptName}`, sub: "A line on its Handbook page · owner", owner: true });
   out.push({ where: "everyone", label: "Everyone", sub: "A rule for every agent · owner", owner: true });
-  if (deptName) out.push({ where: "handbook", label: "Handbook draft", sub: `Add to ${deptName}’s How we work, waits for your Keep there · owner`, owner: true });
   return out;
-}
-
-/** The Handbook draft's Rules of thumb with the lesson added on its own line; a problem when it won't fit. */
-export function thumbsWith(had: string, lesson: string, max: number): { text: string } | { problem: string } {
-  const t = had.trim() ? `${had.trim()}\n${lesson}` : lesson;
-  return t.length > max ? { problem: `Rules of thumb would be over ${max} characters. Make room on the department page first.` } : { text: t };
 }
 
 // ---- Slice 3 (docs/learning.md): Monday's card "What your team learned" and Did it help. Pure, like the rest of this file.

@@ -6,6 +6,7 @@
 // and time); a number inside a model's words stays words. Step outputs and card text are the agent's words and data: a
 // recap never picks a recipient, URL, product or category, and the gateway and integrations never read it (lint). Pure, so
 // `npm run check:recap` can test it without a database.
+import { readStoredSummary, type SummaryLine } from "@/core/run-summary-rules";
 import { moneyWords, type JobStep } from "@/core/jobmap-rules";
 import { labelOfField, unitOfField } from "@/core/goal-number-rules";
 import { TREND, arrange, trendId, type RecapLayout } from "@/core/recap-layout-rules";
@@ -36,7 +37,9 @@ export const RUN_KEYS: ReadonlySet<string> = new Set([
 ]);
 
 export type TileUnit = "usd" | "days" | "months" | "count" | "seconds" | "minutes";
-export interface Tile { label: string; value: string; sub?: string; tone?: "good" | "bad" | "muted" }
+export interface Tile { label: string; value: string; sub?: string; tone?: "good" | "bad" | "muted";
+  /** A number worth a card's room (clearer run cards, decided 2026-12-22): the owner picked it, or it moved against the last run. */
+  keep?: boolean }
 export interface GalleryFile { id: string; name: string; kind: string; url: string | null; picked: boolean }
 export interface ChangeField { label: string; before: string | null; after: string }
 export interface Change { title: string; status: ChangeStatus; fields: ChangeField[] }
@@ -57,8 +60,12 @@ export type RecapBlock = { id: string } & (
 export interface StripStep { n: number; key: string; title: string; kind: JobStep["kind"]; state: string; line: string }
 export interface Recap {
   headline: string;
+  /** The run's short summary lines (clearer run cards slice 2) when the headline is its summary's, else null. */
+  summary: SummaryLine[] | null;
   /** The step the headline came from (1-based number and title), or null when code wrote it. */
   from: { n: number; title: string } | null;
+  /** Whether the headline is from the step the owner picked for it (slice 2's layout), not the last model step. */
+  picked: boolean;
   tiles: Tile[];
   blocks: RecapBlock[];
   strip: StripStep[];
@@ -82,6 +89,8 @@ export interface RecapInput {
   models?: Readonly<Record<string, string>>;
   /** The owner's layout (slice 2), cleaned when the map was saved. */
   layout?: RecapLayout | null;
+  /** The run's saved short summary (job_map_runs.summary, clearer run cards slice 2), read in code here. */
+  summary?: unknown;
   /** Earlier ended runs of the same job, oldest first, at most TREND.runs - 1: each run's numbers by key (slice 2). */
   history?: readonly { at: string; numbers: Readonly<Record<string, number>> }[];
 }
@@ -334,10 +343,14 @@ export function recapOf(p: RecapInput): Recap {
   const history = (p.history ?? []).slice(-(TREND.runs - 1));
   const before = (key: string) => { for (let k = history.length - 1; k >= 0; k--) { const v = history[k].numbers[key]; if (typeof v === "number" && Number.isFinite(v)) return v; } return undefined; };
   const shownNums = layout?.numbers ? layout.numbers.flatMap((x) => (numBy.has(x.key) ? [numBy.get(x.key)!] : [])) : nums;
-  const numberTiles: Tile[] = shownNums.slice(0, RECAP_CAPS.tiles).map((x) => ({
-    label: x.label, value: numberWords(x.value, x.unit),
-    sub: vsLast(x.value, before(x.key), x.unit) ?? (x.from === "tool" ? `step ${x.n}` : x.from === "code" ? "worked out in code" : "you typed it"),
-  }));
+  const numberTiles: Tile[] = shownNums.slice(0, RECAP_CAPS.tiles).map((x) => {
+    const vs = vsLast(x.value, before(x.key), x.unit);
+    return {
+      label: x.label, value: numberWords(x.value, x.unit),
+      sub: vs ?? (x.from === "tool" ? `step ${x.n}` : x.from === "code" ? "worked out in code" : "you typed it"),
+      keep: !!layout?.numbers || (vs != null && vs !== "same as last run"),
+    };
+  });
   // trends: the owner's, else the first tool number; drawn only from TREND.min runs
   const trendKeys = layout?.numbers ? layout.numbers.filter((x) => x.trend).map((x) => x.key) : nums.filter((x) => x.from === "tool").slice(0, 1).map((x) => x.key);
   const trends: RecapBlock[] = trendKeys.flatMap((key) => {
@@ -368,9 +381,13 @@ export function recapOf(p: RecapInput): Recap {
     const line = !r ? "not reached" : r.state === "done" ? [t, r.cost_usd > 0 ? moneyWords(r.cost_usd) : ""].filter(Boolean).join(" · ") || "done" : r.state === "yours" || r.state === "holding" ? "waiting on you" : r.state === "blocked" ? "blocked" : "not reached";
     return { n: i + 1, key: s.key, title: s.title, kind: s.kind, state: r?.state ?? "waiting", line };
   });
+  // the run's short summary writes the headline unless the owner picked a step for it (decided 2026-12-22)
+  const sum = picked ? null : readStoredSummary(p.summary);
   return {
-    headline: headline || fallback,
-    from: headline && from ? { n: from.n, title: from.title } : null,
+    headline: sum ? sum.headline : headline || fallback,
+    summary: sum ? sum.lines : null,
+    from: !sum && headline && from ? { n: from.n, title: from.title } : null,
+    picked: !!(headline && picked),
     tiles,
     blocks: arrange([...trends, ...blocks], layout),
     strip,
@@ -382,6 +399,10 @@ export function recapOf(p: RecapInput): Recap {
 /** A run's recap in a row: its headline and one thumbnail (its first picture, else its first number). */
 export interface RecapCard {
   line: string;
+  /** The line is from the step the owner picked for the headline (a card may show it as the run's headline). */
+  picked?: boolean;
+  /** The line is the run's short summary's headline and these are its lines (slice 2): the Run summary agent's words. */
+  summary?: SummaryLine[] | null;
   thumb: { kind: "picture"; id: string; url: string | null; name: string } | { kind: "number"; label: string; value: string } | null;
   /** The recap's number tiles, for the Overview's Feed (Overview feed slice 2): code's numbers only. */
   tiles?: Tile[];
@@ -393,9 +414,9 @@ export function recapCard(r: Recap): RecapCard {
   const gallery = r.blocks.find((b): b is Extract<RecapBlock, { kind: "gallery" }> => b.kind === "gallery" && b.files.some((f) => f.kind === "picture"));
   const pics = gallery ? gallery.files.filter((f) => f.kind === "picture") : [];
   const pic = pics.find((f) => f.picked) ?? pics[0];
-  if (pic) return { line: r.headline, thumb: { kind: "picture", id: pic.id, url: pic.url, name: pic.name }, tiles: r.tiles };
+  if (pic) return { line: r.headline, picked: r.picked, summary: r.summary, thumb: { kind: "picture", id: pic.id, url: pic.url, name: pic.name }, tiles: r.tiles };
   const tile = r.tiles.find((t) => t.label !== "Spent");
-  return { line: r.headline, thumb: tile ? { kind: "number", label: tile.label, value: tile.value } : null, tiles: r.tiles };
+  return { line: r.headline, picked: r.picked, summary: r.summary, thumb: tile ? { kind: "number", label: tile.label, value: tile.value } : null, tiles: r.tiles };
 }
 
 /** A recap as data for OPERATOR's MCP (get_job_run): each block with what it shows, agent words marked as such. */
@@ -414,7 +435,8 @@ export function recapForMcp(r: Recap): Record<string, unknown> {
     }
   };
   return {
-    headline: r.from ? { from_step: r.from.n, step_title: r.from.title, ...words(r.headline) } : { written_by_code: r.headline },
+    headline: r.summary ? { run_summary: true, ...words(r.headline) } : r.from ? { from_step: r.from.n, step_title: r.from.title, ...words(r.headline) } : { written_by_code: r.headline },
+    ...(r.summary ? { summary: r.summary.map((l) => ({ mark: l.mark === "not" ? "didnt" : l.mark, ...words(l.text) })) } : {}),
     numbers: r.tiles.map((t) => ({ label: t.label, value: t.value, ...(t.sub ? { note: t.sub } : {}) })),
     blocks: r.blocks.map(block),
     steps: r.strip.map((s) => ({ step: s.n, title: s.title, kind: s.kind, state: s.state, line: s.line })),

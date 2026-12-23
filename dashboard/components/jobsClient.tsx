@@ -7,6 +7,7 @@ import Link from "next/link";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { Toast } from "@/dashboard/components/client";
+import { RULE_CAPS, WHERES, ruleFromAnswer, whereLabel, whereSub, type RememberWhere } from "@/core/rule-page-rules";
 import type { ActionResult } from "@/dashboard/actions";
 import { answerJobStep, answerStepOffer, keepCompareWinner, archiveJobMap, chooseJobPicture, finishJobUpload, startJobUpload, setJobStepLevel, pulseOf, retryJobStep, answerJobAsk, skipJobAsk, saveJobMap, startJobRun, stopJobRun, noteJobStep, pauseJobRun, carryOnJobRun, askJobRun, clearJobLine, makeStartToken, sendStartTest } from "@/dashboard/jobmapActions";
 import { LINK_CAPS, exampleCurl, startPath } from "@/core/start-link-rules";
@@ -40,7 +41,7 @@ const run = async (f: () => Promise<Res>): Promise<Res> => { try { return await 
  * and preflight, but the person stays where they are and a note offers the new run, since the map redraws from the
  * action's revalidation and its poll picks up the moving squares.
  */
-export function StartRun({ jobId, practice, stay }: { jobId: string; practice: boolean; stay?: { title: string } }) {
+export function StartRun({ jobId, practice, stay }: { jobId: string; practice: boolean; stay?: { title: string; label?: string; className?: string } }) {
   const router = useRouter();
   const [busy, start] = useTransition();
   const [toast, setToast] = useState<ActionResult | null>(null);
@@ -55,7 +56,10 @@ export function StartRun({ jobId, practice, stay }: { jobId: string; practice: b
   });
   return (
     <>
-      {stay
+      {stay?.label
+        // a Feed card's one next step (clearer run cards, decided 2026-12-22): Run again, or Run it for real
+        ? <button type="button" className={stay.className ?? "of-pill dark"} onClick={go} disabled={busy}>{busy ? "Starting…" : stay.label}</button>
+        : stay
         ? <button type="button" className="ov-run" onClick={go} disabled={busy} aria-label={`Run ${stay.title} now`}><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z" /></svg>{busy ? "Starting…" : "Run"}</button>
         : <button type="button" className={`jb-btn tall ${practice ? "" : "dark"}`} onClick={go} disabled={busy}>{busy ? "Starting…" : practice ? "Practice run" : "Run it"}</button>}
       {problems && <PreflightBox jobId={jobId} problems={problems} onClose={() => setProblems(null)} />}
@@ -282,17 +286,28 @@ export function RetryStep({ jobId, stepId, dark = false }: { jobId: string; step
 
 /**
  * A step's question to the owner (jobs unblock slice 2, the approved mockup's "Needs you · a question"): its words, why,
- * the answer (one of its options, or typed), Remember this for next time (owner only, kept on Edit map), Answer and carry
- * on, Skip this step. A question made from gaps offers Carry on / Stop the job.
+ * the answer (one of its options, or typed), Remember this for next time (owner only; saved rules slice 2, the mockup's
+ * "Saving a rule from a run": just this once, this step's directions on Edit map, this job's rules or every job in its
+ * department, with the rule shown to edit before it's saved), Answer and carry on, Skip this step. A question made from
+ * gaps offers Carry on / Stop the job.
  */
-export function AskBox({ jobId, stepId, n, question, options, why, from, owner }: { jobId: string; stepId: string; n: number; question: string; options: readonly string[]; why: string | null; from: "step" | "gap"; owner: boolean }) {
+export function AskBox({ jobId, stepId, n, question, options, why, from, owner, where: at }: { jobId: string; stepId: string; n: number; question: string; options: readonly string[]; why: string | null; from: "step" | "gap"; owner: boolean;
+  /** what Remember this names (saved rules slice 2): the step, the job and its department with how many jobs carry it */
+  where?: { step: string; job: string; dept: string | null; jobs: number | null } }) {
   const [busy, start] = useTransition();
   const [toast, setToast] = useState<ActionResult | null>(null);
   const [picked, setPicked] = useState<number | null>(null);
   const [text, setText] = useState("");
-  const [remember, setRemember] = useState(true);
-  const answer = (v: string) => start(async () => setToast(await run(() => answerJobAsk(jobId, stepId, v, from === "step" && owner && remember))));
+  const names = at ?? { step: `step ${n}`, job: "this job", dept: null, jobs: null };
+  const wheres = WHERES.filter((w) => w !== "dept" || !!names.dept);
+  // the mockup opens on the widest choice there is: every job in the department, else this whole job
+  const [where, setWhere] = useState<RememberWhere>(names.dept ? "dept" : "job");
+  const [edited, setEdited] = useState<string | null>(null);
   const value = options.length ? (picked === null ? "" : options[picked]) : text.trim();
+  const offered = value ? ruleFromAnswer(question, value).text : "";
+  const rule = edited ?? offered;
+  const keeps = where === "job" || where === "dept";
+  const answer = (v: string) => start(async () => setToast(await run(() => answerJobAsk(jobId, stepId, v, from === "step" && owner ? where : "none", keeps ? rule : ""))));
   return (
     <div className="jb-inner you jb-ask">
       <span className="jb-chip you">Needs you · a question</span>
@@ -317,11 +332,26 @@ export function AskBox({ jobId, stepId, n, question, options, why, from, owner }
             </div>
           ) : <input className="jb-in" value={text} maxLength={300} onChange={(e) => setText(e.target.value)} placeholder="Type your answer" aria-label="Your answer" />}
           {owner && (
-            <label className="jb-check"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
-              <span><b>Remember this for next time</b><span className="jb-sub">Ready to add to step {n}’s directions on Edit map; it goes in when you save.</span></span></label>
+            <fieldset className="jb-remember">
+              <legend>Remember this for next time?</legend>
+              <div role="radiogroup" aria-label="Remember this for next time?" className="jb-choice-list">
+                {wheres.map((w) => (
+                  <button key={w} type="button" role="radio" aria-checked={where === w} className={`jb-choice rm${where === w ? " on" : ""}`} disabled={busy} onClick={() => setWhere(w)}>
+                    <span className="jb-radio" aria-hidden="true" />
+                    <span className="jb-rmt"><b>{whereLabel(w, names.dept)}</b><span>{whereSub(w, names)}</span></span>
+                  </button>
+                ))}
+              </div>
+              {keeps && value && (
+                <>
+                  <label className="jb-lab" htmlFor={`rl-${stepId}`}>Saved as this rule (edit it if you like)</label>
+                  <input id={`rl-${stepId}`} className="jb-in jb-rmin" value={rule} maxLength={RULE_CAPS.ruleChars} onChange={(e) => setEdited(e.target.value)} />
+                </>
+              )}
+            </fieldset>
           )}
           <div className="jb-row wrap">
-            <button type="button" className="jb-btn tall dark" disabled={busy || !value} onClick={() => answer(value)}>{busy ? "Saving…" : "Answer and carry on"}</button>
+            <button type="button" className="jb-btn tall dark" disabled={busy || !value || (keeps && owner && !rule.trim())} onClick={() => answer(value)}>{busy ? "Saving…" : "Answer and carry on"}</button>
             <button type="button" className="jb-btn tall" disabled={busy} onClick={() => start(async () => setToast(await run(() => skipJobAsk(jobId, stepId))))}>Skip this step</button>
           </div>
         </>
@@ -413,12 +443,13 @@ export function UploadFile({ jobId, stepId, label }: { jobId: string; stepId: st
 }
 
 /** A checked writing step: its words, then Looks good or Send back with a note (the note goes to the model as data). */
-export function CheckStep({ jobId, stepId, output, note }: { jobId: string; stepId: string; output: string; note: string | null }) {
+export function CheckStep({ jobId, stepId, output, note, owner = false }: { jobId: string; stepId: string; output: string; note: string | null; owner?: boolean }) {
   const [busy, start] = useTransition();
   const [toast, setToast] = useState<ActionResult | null>(null);
   const [back, setBack] = useState(false);
-  const send = (v: string) => start(async () => setToast(await run(() => answerJobStep(jobId, stepId, v))));
-  const submit = (e: React.FormEvent<HTMLFormElement>) => { e.preventDefault(); send(String(new FormData(e.currentTarget).get("v") ?? "")); };
+  const send = (v: string, rule = false) => start(async () => setToast(await run(() => answerJobStep(jobId, stepId, v, rule))));
+  // Make this a rule? (saved rules slice 3, owner only): the note also waits as a suggested rule for the owner's Keep
+  const submit = (e: React.FormEvent<HTMLFormElement>) => { e.preventDefault(); const f = new FormData(e.currentTarget); send(String(f.get("v") ?? ""), owner && f.get("rule") === "on"); };
   return (
     <div className="jb-inner you">
       <span className="jb-lab">Check it first · the model’s words</span>
@@ -427,6 +458,7 @@ export function CheckStep({ jobId, stepId, output, note }: { jobId: string; step
       {back
         ? <form className="jb-row wrap" onSubmit={submit}>
             <textarea name="v" required maxLength={600} rows={3} className="jb-in" placeholder="What should it change?" aria-label="What to change" />
+            {owner && <label className="jb-mkrule"><input type="checkbox" name="rule" /> Make this a rule? <span className="jb-sub">It waits on the rules page for your Keep.</span></label>}
             <button type="submit" className="jb-btn dark" disabled={busy}>{busy ? "Sending…" : "Send back"}</button>
             <button type="button" className="jb-btn ghost" onClick={() => setBack(false)}>Cancel</button>
           </form>
@@ -953,7 +985,8 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
   /** The job's recap layout and the numbers its last run had (run recaps slice 2): the Recap panel, saved with the map. */
   recap?: RecapLayout | null; recapNums?: readonly RecapNum[]; lastRun?: string | null }) {
   const router = useRouter();
-  const firstModel = menu.models.find((m) => m.ready)?.id ?? menu.models[0]?.id ?? "";
+  // a new model step starts on the business's thinking model (docs/thinking-model.md)
+  const firstModel = menu.thinking ?? menu.models.find((m) => m.ready)?.id ?? menu.models[0]?.id ?? "";
   const firstPic = menu.pictures.find((m) => m.ready)?.id ?? menu.pictures[0]?.id ?? "";
   const firstVid = menu.videos.find((m) => m.ready)?.id ?? menu.videos[0]?.id ?? "";
   const [title, setTitle] = useState(t0);
@@ -1019,7 +1052,7 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
   return (
     <div className={embed ? "jb jc-ed" : "dp jb"}>
       {!embed && <>
-        <nav aria-label="Breadcrumb" className="jb-crumb"><Link href="/?view=feed">Jobs</Link> / {id ? "Edit map" : <Link href="/jobs/new">New job</Link>}</nav>
+        <nav aria-label="Breadcrumb" className="jb-crumb"><Link href="/jobs">Jobs</Link> / {id ? "Edit map" : <Link href="/jobs/new">New job</Link>}</nav>
         <div className="jb-head"><div className="jb-title"><h1>{id ? `Edit ${t0}` : "Map a job"}</h1><p>Each step: what goes in, who does it with which tool, what comes out, and when it’s done. A step only uses steps above it.</p></div></div>
       </>}
       {banner && <section className="jb-glass jb-hand tm-box" aria-label={banner.label}><span className="jb-lab tm-blue">{banner.label}</span><span>{banner.text}</span>{banner.words && <details className="lb-words"><summary>What you wrote</summary><p>{banner.words}</p></details>}</section>}
@@ -1084,7 +1117,7 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
                     <div className="tm-picks" role="radiogroup" aria-label="Pick a teammate">
                       {mates.map((x) => <button key={x.id} type="button" role="radio" aria-checked={x.id === d.teammate} className={`tm-pick${x.id === d.teammate ? " on" : ""}`} onClick={() => put(i, takeMate(x))}><span className="tm-badge" aria-hidden="true">{initialsOf(x.name)}</span><span className="tm-who"><b>{x.name}</b><span>{x.kind === "action" ? `${labels[x.action ?? ""] ?? "Sends or saves"} · ` : ""}{x.words}</span></span></button>)}
                     </div>
-                    <div className="jb-outbox"><b>{t?.name ?? "This teammate"} brings</b> its own instructions, model{t ? ` (${menu.models.find((m) => m.id === t.model)?.label ?? t.model})` : ""}, reads, lessons and record. <Link href={`/team/${d.teammate}`}>Change how it works on its page</Link></div>
+                    <div className="jb-outbox"><b>{t?.name ?? "This teammate"} brings</b> its own instructions, model{t ? ` (${menu.models.find((m) => m.id === t.model)?.label ?? t.model})` : ""}, reads, lessons and record. <Link href={`/jobs/teammates/${d.teammate}`}>Change how it works on its page</Link></div>
                     <label>Tell it about this job (optional)<textarea value={d.brief} rows={2} maxLength={TEAMMATE.briefMax} onChange={(e) => put(i, { brief: e.target.value })} placeholder="Write one 40-word blurb for the product picked in step 1." /></label>
                   </>;
                 })()}

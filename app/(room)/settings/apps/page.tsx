@@ -19,7 +19,7 @@ export default async function AppsPage() {
   ]);
   return (
     <>
-      <SectionHead title="Connected apps" sub="Apps that reach OPERATOR for you, such as Claude. They see what you can see, and draft jobs, skills and your brand book. Saving, approving and caps stay here." />
+      <SectionHead title="Connected apps" sub="Apps that reach OPERATOR for you, such as Claude. They see what you can see, and draft jobs and your brand book. Saving, approving and caps stay here." />
       <div className="card set-card pad">
         {/* the same click-by-click steps as setup's Your AI step (decided 2026-12-06); the list below is the status */}
         <AiConnect address={ai.address} apps={ai.apps} business={biz?.name ?? ""} />

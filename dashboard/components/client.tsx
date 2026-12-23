@@ -29,15 +29,14 @@ export function ThemeToggle({ initial, wide }: { initial: "light" | "dark"; wide
 }
 
 /** Sidebar link, active when the path matches (a trailing * matches a prefix) and, if given, the tab matches. */
-export function SideLink({ href, match, icon, label, note, noteColor, count, red, dot }: { href: string; match: string | string[]; icon: string; label: string; note?: string; noteColor?: string; count?: string; red?: boolean; dot?: string }) {
+export function SideLink({ href, match, icon, label, count, hint, red, dot }: { href: string; match: string | string[]; icon: string; label: string; count?: string; hint?: string; red?: boolean; dot?: string }) {
   const path = usePathname();
   const active = (Array.isArray(match) ? match : [match]).some((m) => (m.endsWith("*") ? path.startsWith(m.slice(0, -1)) : path === m));
   return (
     <IntentLink href={href} className={"side-item" + (active ? " active" : "")} aria-current={active ? "page" : undefined} title={label}>
       <Icon name={icon} size={17} />
-      <span className="side-t" style={{ flex: 1, minWidth: 0, whiteSpace: "nowrap" }}>{label}</span>
-      {note && <span className="side-note" style={{ color: noteColor }}>{note}</span>}
-      {count && <span className={"count" + (red ? " red" : "")}>{count}</span>}
+      <span className="side-t" style={{ flex: 1, minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{label}</span>
+      {count && <span className={"count" + (red ? " red" : hint ? " todo" : "")} title={hint} aria-label={hint}>{count}</span>}
       {/* a red dot with no number: something is broken (Activity, slice 12); the title says what */}
       {dot && <span className="side-dot" title={dot} aria-label={dot} />}
     </IntentLink>
@@ -166,7 +165,7 @@ export function SideMenu({ children, mode: start = "auto" }: { children: React.R
   );
 }
 
-export interface Confirm { title: string; body: string; lines?: { k: string; v: string }[]; confirmLabel: string; kind?: "primary" | "dark" | "danger" }
+export interface Confirm { title: string; body: string; /** a second, smaller line under the body */ note?: string; lines?: { k: string; v: string }[]; confirmLabel: string; kind?: "primary" | "dark" | "danger" }
 
 type Act = () => Promise<ActionResult>;
 
@@ -182,6 +181,7 @@ export function Modal({ c, busy, onCancel, onGo }: { c: Confirm; busy: boolean; 
       <div className="modal" role="dialog" aria-modal="true" aria-label={c.title} onClick={(e) => e.stopPropagation()}>
         <h3 style={{ fontSize: 20, fontWeight: 600, letterSpacing: "-.02em" }}>{c.title}</h3>
         <p style={{ fontSize: 14, lineHeight: 1.55, color: "var(--ink2)" }}>{c.body}</p>
+        {c.note && <p style={{ fontSize: 13, lineHeight: 1.5, color: "var(--ink2)" }}>{c.note}</p>}
         {!!c.lines?.length && <div>{c.lines.map((l) => <div key={l.k} className="modal-line"><span className="muted">{l.k}</span><span style={{ fontWeight: 500, textAlign: "right" }}>{l.v}</span></div>)}</div>}
         <div className="row wrap" style={{ justifyContent: "flex-end", gap: 8, paddingTop: 4 }}>
           <button className="btn ghost" style={{ height: 42 }} onClick={onCancel} disabled={busy}>Cancel</button>

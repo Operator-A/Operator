@@ -1,29 +1,34 @@
 "use client";
-// The Overview's Feed (docs/overview.md, Overview feed slice 2, the approved mockup's Feed boards, decided 2026-12-21): one
-// card per job run, newest first under day headings, the filter chips, and How the jobs did this week (its share bar is visx,
-// the shared SplitBar) (on All; a right rail
-// on a wide screen). Code worked out every card (core/overview-feed-rules.ts); this file only filters and asks. A headline
-// from a step and an answer are a model's words, and they say so. Ask is Ask about this run (run feed slice 3): the same
-// action, caps and checks as on the run's own feed.
+// The Overview's Feed (docs/overview.md, Overview feed slice 2, the approved mockup's Feed boards, decided 2026-12-21; its
+// cards as the clearer run cards mockup, decided 2026-12-22): one card per job run, newest first under day headings, the
+// filter chips, and How the jobs did this week (its share bar is visx, the shared SplitBar) (on All; a right rail on a wide
+// screen). Each card: what happened, what the run did (✓), didn't (–) and what got in its way (!), one next step, See each
+// step, Ask. Code worked out every card (core/overview-feed-rules.ts); this file only filters, folds and asks. An answer is
+// a model's words, and says so. Ask is Ask about this run (run feed slice 3): the same action, caps and checks as on the
+// run's own feed. Run again and Run it for real are the job's Run (StartRun), the same action and preflight.
 import Link from "next/link";
-import { useState, useTransition, type ReactNode } from "react";
+import { useState, useTransition } from "react";
 import { askJobRun } from "@/dashboard/jobmapActions";
 import { SplitBar } from "@/dashboard/components/charts";
-import { FEED_CHIP, feedKeeps, type FeedCard, type FeedDay, type FeedWeek } from "@/core/overview-feed-rules";
+import { StartRun } from "@/dashboard/components/jobsClient";
+import { feedKeeps, type FeedCard, type FeedDay, type FeedWeek } from "@/core/overview-feed-rules";
+import { RunLines } from "@/dashboard/components/recapThumb";
+import { DeptReportCard } from "@/dashboard/components/deptReport";
+import type { FeedCardReport } from "@/core/dept-report-rules";
 
 const TONE: Readonly<Record<string, string>> = { good: "good", bad: "bad", muted: "" };
 
-export function OverviewFeed({ days, filters, week, canAsk, bar }: {
+export function OverviewFeed({ days, filters, week, canAsk, reports = {} }: {
   days: readonly FeedDay[]; filters: readonly { key: string; label: string; n: number }[]; week: FeedWeek | null;
-  /** an approver: may ask about a run */ canAsk: boolean;
-  /** the phone's Map / Feed row and its round + */ bar: ReactNode;
+  /** an approver: may ask about a run, and write a department's report */ canAsk: boolean;
+  /** each department's newest report (department reports slice 1): a department chip shows its report card above the runs */
+  reports?: Readonly<Record<string, FeedCardReport>>;
 }) {
   const [f, setF] = useState("all");
   const shown = days.map((d) => ({ ...d, cards: d.cards.filter((c) => feedKeeps(c, f)) })).filter((d) => d.cards.length);
   const weekBox = week && f === "all" ? <Week w={week} /> : null;
   return (
     <div className="of">
-      <div className="ov-bar of-bar"><div className="ov-tools">{bar}</div></div>
       <div className="of-split">
         <div className="of-main">
           <div role="group" aria-label="Show" className="of-chips">
@@ -33,7 +38,9 @@ export function OverviewFeed({ days, filters, week, canAsk, bar }: {
               </button>
             ))}
           </div>
-          {!shown.length && <p className="of-empty">{f === "you" ? "Nothing waits on you. Every run that needs you shows here." : "No runs in the last 7 days. Start a job from the Map and its run shows here."}</p>}
+          {f.startsWith("d:") && <DeptReportCard key={f} dept={f.slice(2)} last={reports[f.slice(2)] ?? null} canWrite={canAsk} />}
+          {f === "all" && filters.some((x) => x.key.startsWith("d:")) && <p className="of-hint">Tap a department above for its report.</p>}
+          {!shown.length && <p className="of-empty">{f === "you" ? "Nothing waits on you. Every run that needs you shows here." : "No runs in the last 7 days. Start a job from Jobs and its run shows here."}</p>}
           {shown.map((d, i) => (
             <section key={d.day} aria-label={d.label}>
               <h2 className="of-day">{d.label}</h2>
@@ -51,32 +58,43 @@ export function OverviewFeed({ days, filters, week, canAsk, bar }: {
 
 function Card({ c, canAsk }: { c: FeedCard; canAsk: boolean }) {
   const [asking, setAsking] = useState(false);
+  const [open, setOpen] = useState(false);
+  const tone = c.gaps ? " gap" : "";
   return (
-    <article className={`of-card s-${c.state}${c.practice ? " practice" : ""}`} aria-label={c.job}>
+    <article className={`of-card s-${c.state}${tone}${c.practice ? " practice" : ""}${c.needs ? " needs" : ""}`} aria-label={c.job}>
       <div className="of-top">
         <span className="of-dot" aria-hidden="true" />
         <span className="of-who"><b>{c.job}</b> · {c.time}</span>
         {c.practice && <span className="of-chip practice">Practice</span>}
-        <span className="of-chip">{FEED_CHIP[c.state]}</span>
+        <span className="of-chip">{c.chip}</span>
       </div>
-      <h3 className="of-head"><Link href={c.href}>{c.head}</Link></h3>
-      <p className="of-line">{c.line}</p>
+      <h3 className="of-head"><Link href={c.href} title={c.summary ? "Written by AI from this run's steps; numbers checked in code" : undefined}>{c.head}</Link></h3>
+      <RunLines lines={c.lines} />
+      {c.pic && (
+        // eslint-disable-next-line @next/next/no-img-element -- a short signed link from the private bucket, not a static asset
+        <img className="of-pic" src={c.pic.url} alt={c.pic.name} loading="lazy" decoding="async" />
+      )}
       {c.tiles.length > 0 && (
         <div className="of-tiles">
           {c.tiles.map((t) => <div key={t.label} className="of-tile"><span>{t.label}</span><b>{t.value}</b>{t.sub && <span className={TONE[t.tone ?? "muted"]}>{t.sub}</span>}</div>)}
         </div>
       )}
-      {c.pic && (
-        // eslint-disable-next-line @next/next/no-img-element -- a short signed link from the private bucket, not a static asset
-        <img className="of-pic" src={c.pic.url} alt={c.pic.name} loading="lazy" decoding="async" />
+      {open && (
+        <ol className="of-steps" aria-label="Each step">
+          {c.steps.map((s) => <li key={s.n}><span className="of-sn">{s.n}</span><span className="of-st">{s.title}</span><span className={`of-ss ${s.tone}`}>{s.state}</span></li>)}
+        </ol>
       )}
       <div className="of-acts">
-        {c.act && <Link href={c.href} className={`of-pill${c.act.dark ? " dark" : ""}`}>{c.act.label}</Link>}
+        <button type="button" className="of-lk" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide steps" : "See each step"}</button>
+        <span className="of-gap" />
         {canAsk && (
-          <button type="button" className="of-pill" aria-expanded={asking} onClick={() => setAsking(!asking)}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 5h11M4 5v12l3-3h8a2 2 0 0 0 2-2v-2" /><path d="M19 2l.8 2.2L22 5l-2.2.8L19 8l-.8-2.2L16 5l2.2-.8z" /></svg>Ask
+          <button type="button" className="of-pill of-askb" aria-label="Ask about this run" aria-expanded={asking} onClick={() => setAsking(!asking)}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 5h11M4 5v12l3-3h8a2 2 0 0 0 2-2v-2" /><path d="M19 2l.8 2.2L22 5l-2.2.8L19 8l-.8-2.2L16 5l2.2-.8z" /></svg>
           </button>
         )}
+        {c.act.start && canAsk
+          ? <StartRun jobId={c.jobId} practice={c.act.start.practice} stay={{ title: c.job, label: c.act.label, className: "of-pill dark" }} />
+          : <Link href={c.href} className={`of-pill${c.act.dark ? " dark" : ""}`}>{c.act.start ? "Open run" : c.act.label}</Link>}
       </div>
       {asking && <AskBox c={c} />}
     </article>

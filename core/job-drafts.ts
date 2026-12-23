@@ -14,13 +14,13 @@ import { audit } from "@/core/audit";
 import { jobCatalog } from "@/core/jobmaps";
 import type { JobMap } from "@/core/jobmap-rules";
 import { JOB_CHAT_CAPS } from "@/core/job-chat-rules";
-import { DRAFTER_NAME, DRAFTER_PREFIX, JOB_DRAFT_CAPS, cleanDraft, mergeWanted, type DraftSource, type Wanted } from "@/core/job-draft-rules";
+import { DRAFTER_NAME, DRAFTER_PREFIX, JOB_DRAFT_CAPS, cleanDraft, wantedAfter, type DraftSource, type Wanted } from "@/core/job-draft-rules";
 
 const MISSING = "Drafting jobs needs the migration 20270305090000_job_drafts.sql applied first.";
 export const missing = (m: string) => (/job_drafts|relation .* does not exist/i.test(m) ? MISSING : m);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export interface DraftRow { id: string; source: DraftSource; words: string; map: JobMap; left: string[]; created_at: string; jobId?: string | null; savedAt?: string | null }
+export interface DraftRow { id: string; source: DraftSource; words: string; map: JobMap; left: string[]; created_at: string; jobId?: string | null; savedAt?: string | null; updatedAt?: string | null }
 
 /** The business's Job drafter, made the first time it is needed. It holds no tools and no actions. */
 export async function drafter(model: string): Promise<string> {
@@ -34,14 +34,15 @@ export async function drafter(model: string): Promise<string> {
 }
 
 /**
- * Adds what a draft wanted that OPERATOR has no tool for (docs/problems.md) to the draft's own list, each name once. Best
+ * Keeps what a draft wants that OPERATOR has no tool for (docs/problems.md) in step with the map a reply handed back. Best
  * effort: before the job_drafts.wanted migration, or on any error, nothing is kept and the draft is unchanged.
  */
-export async function addWanted(id: string, add: readonly Wanted[]): Promise<void> {
-  if (!add.length) return;
+export async function keepWanted(id: string, add: readonly Wanted[], steps: readonly { key: string; title: string }[]): Promise<void> {
   const had = await db().from("job_drafts").select("wanted").eq("id", id).maybeSingle();
   if (had.error) return;
-  await db().from("job_drafts").update({ wanted: mergeWanted((had.data as { wanted?: unknown } | null)?.wanted, add) }).eq("id", id).then(() => undefined, () => undefined);
+  const was = (had.data as { wanted?: unknown } | null)?.wanted;
+  if (!add.length && !(Array.isArray(was) && was.length)) return;
+  await db().from("job_drafts").update({ wanted: wantedAfter(was, add, steps) }).eq("id", id).then(() => undefined, () => undefined);
 }
 
 async function keep(source: DraftSource, words: string, map: JobMap, left: string[], by: string, wanted: readonly Wanted[] = []): Promise<{ ok: true; id: string } | { ok: false; text: string }> {
@@ -74,5 +75,5 @@ export async function loadDraft(id: string): Promise<DraftRow | null> {
   const data = res.data as Record<string, unknown> | null;
   if (res.error || !data) return null;
   return { id: data.id as string, source: data.source === "claude" ? "claude" : "words", words: String(data.words ?? ""), map: data.map as JobMap, left: (data.left_out as string[]) ?? [], created_at: String(data.created_at),
-    jobId: (data.job_id as string | null) ?? null, savedAt: (data.saved_at as string | null) ?? null };
+    jobId: (data.job_id as string | null) ?? null, savedAt: (data.saved_at as string | null) ?? null, updatedAt: (data.updated_at as string | null) ?? null };
 }

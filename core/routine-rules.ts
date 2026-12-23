@@ -9,7 +9,7 @@
 // own connectors is outside OPERATOR's gateway; the agent sheet says so.
 import { readPrArg } from "@/core/code-work-rules";
 import { FIRE_LINE } from "@/core/handbook-rules";
-import { briefText, sessionBrief, type Brief } from "@/core/run-brief-rules";
+import { briefRest, briefText, sessionBrief, type Brief } from "@/core/run-brief-rules";
 
 /** Where agents run. */
 export const RUNS_ON = ["operator", "claude"] as const;
@@ -252,8 +252,6 @@ export interface FireNote {
   handbook?: boolean;
   /** The agent's desk (agent desk slice 4): where it left off and its files' names, written in core/desk-rules.ts deskFireLines. */
   desk?: string[] | null;
-  /** The agent's switched-on skills, whole (docs/skills.md, slice 2), written in core/skill-rules.ts fireSkillsBlock. */
-  skills?: string | null;
   /** What happened since its last work run (docs/learning.md, slice 3), fenced as data by core/learning-rules.ts evidenceBlock. */
   evidence?: string | null;
 }
@@ -282,7 +280,6 @@ export function fireNote(n: FireNote): string {
   if (n.work?.length) lines.push(...n.work);
   if (n.handbook) lines.push("", FIRE_LINE);
   if (n.desk?.length) lines.push(...n.desk);
-  if (n.skills) lines.push("", n.skills);
   if (n.evidence) lines.push("", cut(n.evidence, 2000), FIRE_LESSON);
   lines.push(
     "",
@@ -298,7 +295,7 @@ export function fireNote(n: FireNote): string {
 export const FIRE_BRIEF = "In finish_run, lead with line (one sentence on what happened), then found, missing and next as short lines (each next step for you, the owner, or agent, your next run); put a draft, outline or notes for another agent in write_up. Your result can be left out then.";
 
 /** finish_run's input, checked: the run id, how it went and the result, cut to FINISH.maxResult. */
-export function readFinish(args: Record<string, unknown>): { runId: string; status: "ok" | "failed"; result: string; numbers: Record<string, number>; pr: number | null; leftOff: string | null; brief?: Brief; lesson?: unknown; skill?: unknown } | { problem: string } {
+export function readFinish(args: Record<string, unknown>): { runId: string; status: "ok" | "failed"; result: string; numbers: Record<string, number>; pr: number | null; leftOff: string | null; brief?: Brief; lesson?: unknown } | { problem: string } {
   const runId = typeof args.run === "string" ? args.run.trim() : "";
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(runId)) return { problem: "That isn’t a run id: use the one in OPERATOR’s note." };
   const status = args.status === "failed" ? "failed" : args.status === "ok" ? "ok" : null;
@@ -306,7 +303,11 @@ export function readFinish(args: Record<string, unknown>): { runId: string; stat
   // the brief (docs/run-briefs.md, slice 3): line, found, missing, next, write_up in the runner's caps; its plain text,
   // written by code, is the result when the session sent no result of its own
   const brief = sessionBrief(args);
-  const result = typeof args.result === "string" && args.result.trim() ? args.result.trim() : brief ? briefText(brief) : "";
+  // when it sent both, the brief's other parts follow its result, so a job's next step gets the found lines, next steps and
+  // write-up (where a session puts drafts) and not only the paragraph (2026-12-21)
+  const own = typeof args.result === "string" ? args.result.trim() : "";
+  const rest = own && brief ? briefRest(brief) : "";
+  const result = own ? (rest ? `${own}\n\n${rest}` : own) : brief ? briefText(brief) : "";
   if (!result) return { problem: "Say what happened in line (or result)." };
   const n = readNumbers(args.numbers);
   if ("problem" in n) return n;
@@ -315,9 +316,7 @@ export function readFinish(args: Record<string, unknown>): { runId: string; stat
   // where it left off (agent desk slice 4): optional, cleaned and capped where it is saved (core/desk-rules.ts cleanLeftOff)
   const leftOff = typeof args.left_off === "string" && args.left_off.trim() ? args.left_off.trim().slice(0, 4000) : null;
   // a lesson (docs/learning.md, slice 3): passed on as given; core/learning-rules.ts cleanLesson checks it against the evidence the fire carried
-  return { runId, status, result: cut(result, FINISH.maxResult), numbers: n.numbers, pr: p.pr, leftOff, ...(brief ? { brief } : {}), ...(args.lesson !== undefined && args.lesson !== null ? { lesson: args.lesson } : {}),
-    // a skill (docs/skills.md, slice 2): passed on as given; core/skill-rules.ts cleanSuggestion checks it where it is saved
-    ...(args.skill !== undefined && args.skill !== null ? { skill: args.skill } : {}) };
+  return { runId, status, result: cut(result, FINISH.maxResult), numbers: n.numbers, pr: p.pr, leftOff, ...(brief ? { brief } : {}), ...(args.lesson !== undefined && args.lesson !== null ? { lesson: args.lesson } : {}) };
 }
 
 /** Whether a run can still take a result: a linked agent's fire that started a session, not finished, within FINISH.withinHours. */
@@ -335,6 +334,8 @@ export const STEP_INPUT_CHARS = 8000;
 export interface StepNote {
   task: string; job: string; jobId: string; step: string; n: number; of: number; instructions: string;
   inputs: readonly { title: string; output: string }[]; runId: string; origin: string;
+  /** The owner's saved rules for the job's department and the job (saved rules slice 1, docs/rules.md): rulesBlock's words. */
+  rules?: string | null;
 }
 /** Earlier steps' words go in a data block; a closing tag inside them can't end it early. */
 const dataBlock = (s: string) => `<data>\n${s.replace(/<\/?data>/gi, "")}\n</data>`;
@@ -348,6 +349,7 @@ export function stepFireNote(n: StepNote): string {
   const lines = [
     `OPERATOR started ${cut(n.task, 60)} for step ${n.n} of ${n.of} of the job “${cut(n.job, 80)}”: “${cut(n.step, 80)}”. Run ${n.runId}.`,
     `The job in OPERATOR: ${n.origin}/jobs/${n.jobId}`,
+    ...(n.rules ? ["", n.rules] : []),
     "",
     "What to do (the owner's words, from the job's map):",
     cut(n.instructions.trim(), 4000),

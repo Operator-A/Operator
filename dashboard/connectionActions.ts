@@ -6,7 +6,7 @@ import { audit } from "@/core/audit";
 import { revalidatePath } from "next/cache";
 import { isMcpId } from "@/core/mcp-rules";
 import { isExtraServer } from "@/core/hosted-tool-rules";
-import { addCustomServer, checkCustomServer, disconnectMcp, removeClaudeKey, saveClaudeKey, removeModelKey, saveModelKey, saveHookSecret, makeHookAddress, removeHookSecret, pauseCustom, removeCustomServer, resealAll, saveCustomKey, sampleCustomNumbers, saveCustomScopes, saveMcpKey, saveMcpSetting, setCustomTool, setHostedTool, setGitHubRepo, setMetaAccount } from "@/integrations/mcp";
+import { addCustomServer, checkCustomServer, disconnectMcp, removeClaudeKey, saveClaudeKey, removeModelKey, saveModelKey, saveHookSecret, makeHookAddress, removeHookSecret, pauseCustom, removeCustomServer, resealAll, changeOrgKey, saveCustomKey, sampleCustomNumbers, saveCustomScopes, saveMcpKey, saveMcpSetting, setCustomTool, setHostedTool, setGitHubRepo, setMetaAccount } from "@/integrations/mcp";
 import { repoOk } from "@/core/github-rules";
 import { isCustomId } from "@/core/custom-mcp-rules";
 import { PROVIDER_BY_ID, isClaudeVia, isModelProvider } from "@/core/model-key-rules";
@@ -144,6 +144,21 @@ export async function vaultReseal(): Promise<ActionResult> {
     const bad = r.unreadable.length ? ` ${r.unreadable.join(", ")} couldn’t be unlocked with either key: sign in to ${r.unreadable.length === 1 ? "it" : "them"} again.` : "";
     await audit(me, "vault_reseal", null, { moved: r.moved, unreadable: r.unreadable.length });
     return done(`${r.moved} sign-in${r.moved === 1 ? "" : "s"} moved onto the current key.${bad}${r.unreadable.length ? "" : " You can remove MCP_SECRET_KEY_OLD now."}`);
+  } catch (e) { return fail(e); }
+}
+
+/**
+ * Change this business's key (vault hardening slice 3, decided 2026-12-21; docs/tenancy.md, "Changing a business's key"):
+ * owners only. A new key locks every saved key and sign-in again; the old one is destroyed once none is left on it.
+ */
+export async function vaultChangeKey(): Promise<ActionResult> {
+  const { me, no } = await asRole("owner"); if (no) return no;
+  try {
+    const r = await changeOrgKey();
+    await audit(me, "vault_change_key", null, { relocked: r.relocked, left: r.left, unreadable: r.unreadable.length, destroyed: r.destroyed });
+    const bad = r.unreadable.length ? ` ${r.unreadable.length} couldn’t be opened and stay as they were: sign in to ${r.unreadable.length === 1 ? "it" : "them"} again.` : "";
+    const rest = r.destroyed ? " Old key destroyed." : r.left ? ` ${r.left} still to go: it finishes on its own within the hour.` : " The old key is destroyed within the hour, once nothing still uses it.";
+    return done(`Key changed. ${r.relocked} locked with the new key.${rest}${bad}`);
   } catch (e) { return fail(e); }
 }
 

@@ -152,7 +152,7 @@ only customer emails any action causes are Shopify's own shipping and refund con
   and are never promoted. A custom tool's reply is untrusted data and never chooses a recipient,
   URL, product or category. Hosted servers (Klaviyo, Mercury) are used where they fit;
   where one reaches more than the profile needs or doesn't fit, we run our own in the app
-  (Notion, Gmail with one send tool the gateway alone calls, Google Analytics read only, Google Calendar with one private hold tool, Shopify with one fixed query or mutation per tool,
+  (Notion, Gmail with one send tool the gateway alone calls and two reads any job step may be given (Search mail, Read an email: the step writes the search, mail is untrusted, and code takes out links, email addresses and phone numbers and reads PDFs; decided 2026-12-23), Google Analytics read only, Google Calendar with one private hold tool, Shopify with one fixed query or mutation per tool,
   Mercury receipt files, Klaviyo campaign drafts, Stripe with one fixed request per read tool and a
   drafts-only invoice key, Mailchimp reads and campaign drafts, WooCommerce reads and private order notes,
   HubSpot deal reads and deal moves, Apollo with two free searches (people at companies and saved contacts, never an
@@ -187,7 +187,7 @@ only customer emails any action causes are Shopify's own shipping and refund con
   make drafts that wait for a person (no tool makes, changes, tries or reads an agent, and none files a proposal, since
   jobs slice 2, decided 2026-12-13), except `finish_run`, which only saves a Claude session's result onto the run of an
   agent that runs in Claude that started it, once, labelled as the session's words, with the pull request it names only when
-  GitHub shows it comes from that run's own branch, and the left-off note it names only onto that agent's own desk, as data, and the one lesson it names only as a lesson waiting for a person's Keep, checked against the evidence that run's note carried, and the one skill it names only as a suggestion waiting for the owner's Keep. `draft_skill` only saves a skill suggestion, which changes nothing until the owner keeps it in OPERATOR. `draft_job` only saves a job draft, which grants nothing and opens in the job editor until the owner's Save map. `draft_brand` only saves a brand book section as a draft,
+  GitHub shows it comes from that run's own branch, and the left-off note it names only onto that agent's own desk, as data, and the one lesson it names only as a lesson waiting for a person's Keep, checked against the evidence that run's note carried. `draft_job` only saves a job draft, which grants nothing and opens in the job editor until the owner's Save map. `draft_brand` only saves a brand book section as a draft,
   which changes nothing until the owner keeps it in OPERATOR. No tool approves or rejects a card,
   makes a draft live, puts an agent on duty, turns the org on, grants a custom tool, raises a budget or cap, or changes
   a vendor, connection or member.
@@ -208,7 +208,7 @@ only customer emails any action causes are Shopify's own shipping and refund con
 - Handbook (`docs/handbook.md`; the brand book is its Voice chapter): only kept sections reach agents (the handbook card
   in every run, the `handbook` tool, `get_handbook`); every draft waits for the owner's Keep. Its interview is runs of the
   company seat agent through `withRun`, at most $0.25 a message, whose only tools save a draft; an agent an owner gives
-  `handbook_draft` stages a draft (never of Products, and a department page only for its own seat) and never keeps one. It guides voice, audience and how the business works, is never a
+  `handbook_draft` stages a draft (never of Products) and never keeps one. It guides voice, audience and how the business works, is never a
   source of product facts (the card says so), and a policy in it never changes a cap or what an agent may do; the gateway
   and integrations never read it (lint).
 - Desk (`docs/desk.md`): each agent's notes and files stay between runs, in its org, read and written only through
@@ -227,7 +227,8 @@ only customer emails any action causes are Shopify's own shipping and refund con
   answer): the question and its gaps are a model's words, code refuses one asking for a password, card, key or code and a
   typed answer that looks like one, and the answer (an approver's pick or words) is fenced as the owner's words in the
   step's next try; it is never an approval and never picks a recipient, product or category for a gateway action.
-  Remember is owner only and changes the map only through the owner's Save. A stuck step may get the job's coordinator (jobs unblock slice 3, decided 2026-12-17; `COORD_CAPS` in
+  Remember is owner only and changes the map only through the owner's Save, or adds the owner's (edited) line to the job's or its
+  department's saved rules (saved rules slice 2). A stuck step may get the job's coordinator (jobs unblock slice 3, decided 2026-12-17; `COORD_CAPS` in
   `core/coordinator-rules.ts`: $0.05 a look, 2 per step per run, 4 per run, 30 a day per business): one run of the step's own
   doer through `withRun`, one model turn with no tools, only when code named no fix; it picks one fixed move (try again with
   a note fenced as data, carry on with gaps, ask through `ask_you`'s caps and rules, suggest new directions, or stop), read in
@@ -237,7 +238,23 @@ only customer emails any action causes are Shopify's own shipping and refund con
   `core/run-ask-rules.ts`: $0.02 an answer, 20 a run, 60 a day per business): one run of the business's hidden Run questions
   agent through `withRun`, one model turn with no tools, reading only that run's own feed fenced as data; the question refuses a
   password, card or key, and code reads the answer, its step numbers and its one next move from a fixed list. The answer is a
-  model's words and data, never an approval; it changes nothing, starts nothing and never picks a recipient, URL, product or category.
+  model's words and data, never an approval; it changes nothing, starts nothing and never picks a recipient, URL, product or category. When a real job run ends (done, or stopped after a step was done; clearer run cards slice 2, decided 2026-12-22;
+  `SUMMARY_CAPS` in `core/run-summary-rules.ts`: $0.01 a run, 200 a day per business, one try) one `run_summary` job writes its
+  short summary: one run of the business's hidden Run summary agent through `withRun`, one model turn with no tools, reading
+  only that run's own steps fenced as data; code keeps a line only when every number in it is in the run and it holds no
+  link, email address or phone number, keeps it once on the run, and the card keeps code's words when it fails. It is the
+  model's words and data, labelled so, never an approval; it changes nothing, starts nothing and never picks a recipient, URL,
+  product or category, and the gateway and integrations never read it (lint). An approver may ask for one department's report
+  (`docs/dept-reports.md`, department reports slice 1, decided 2026-12-22; `REPORT_CAPS` in `core/dept-report-rules.ts`: $0.10 a
+  report, 20 a day per business, one writing per department, 60 runs): one `report` job, one run of the business's hidden
+  Department reports agent through `withRun`, one model turn with no tools, reading only that department's runs and its jobs'
+  titles and aims fenced as data. Every number is worked out in code; the model picks tiles only by reference, a line holding a
+  number the runs don't hold, a link, an email address or a phone number is dropped (the headline drops the report), and every
+  link is built in code from the department's own job ids. It is the model's words and data; it changes nothing, starts nothing
+  and never picks a recipient, URL, product or category, and the gateway and integrations never read it (lint). A department's
+  goals (slice 3, `GOAL_CAPS` in `core/dept-goal-rules.ts`: 6 per department) are set and dropped only by the owner on its report,
+  each measured by one number its jobs save, picked from the report's numbers, never typed; progress, pace and what is left are
+  worked out in code, the report reads them fenced as data, and a goal never changes a job, cap or what a step may do.
 - Jobs (`docs/job-maps.md`, decided 2026-12-12): a job is a map of steps (a model, a tool action, code or the owner) that
   OPERATOR runs in order; in code, job maps (`core/jobmaps.ts`, `JOBMAP_CAPS` in `core/jobmap-rules.ts`: 40 steps, a run's
   budget start $5 and at most $50, $2 a step, 3 steps at once, one retry, 10 runs at once per business). Only the owner saves
@@ -249,7 +266,7 @@ only customer emails any action causes are Shopify's own shipping and refund con
   saved map, never the request. A model step with Check it first (off by default) holds its words for an approver's Looks good
   or Send back. A teammate (`core/teammates.ts`) is a step's own doer the owner named after 10 clean runs in a row, only by the
   owner's tap; it is granted nothing, its how is copied over another job's step from the teammate in code, never the request,
-  and only the owner edits it. A job from the job library (`core/job-library.ts`, and community jobs (Operator-A/packs `jobs/`, matched to their sha256 and checked again in code, `core/job-catalog-rules.ts`) with no doer, teammate or schedule) is words: using one opens the editor and grants nothing until the owner's save. So is a draft (`core/job-drafts.ts`): from the owner's talk with OPERATOR on New job (`core/job-chat.ts`, decided 2026-12-14), each reply one run of the business's hidden Job drafter through `withRun`, one model turn with no tools inside `JOB_CHAT_CAPS` (`core/job-chat-rules.ts`: $0.10 a reply, 40 a day, 20 messages a draft), its words and the map it hands back data and which steps changed worked out in code, or from `draft_job`; code cleans it to catalog tools the business has and actions any agent may be given, with no doers, starting by hand, and it is data until the owner's save. A chat about a saved job (Talk to OPERATOR) starts from that job as saved, read on the server, and changes it only through the owner's Save changes, the same save as the editor; a reply never rewrites a step kind a draft can't hold. A picture step (`kind: "picture"`, jobs slice 5a) is a run of its own doer, granted nothing, that only makes pictures on the business's own key, priced in code before and after inside the step's cap; pictures and the owner's uploads are kept in OPERATOR as data in the private `job-files` bucket (`core/job-files.ts`, only through short signed links, an upload's kind told from its bytes, deleted after 90 days), and they are posted or sent nowhere. A job's desk (`core/job-desk.ts`, `DESK_CAPS` in `core/job-desk-rules.ts`: 30 files a job, 300 a business, decided 2026-12-15) keeps reference files for one job in the same bucket until the owner takes them off; only the owner uploads to it, puts a run's file or a step's words on it, or takes one off, and only the owner's save picks which desk pictures a step looks at (at most 4 with earlier steps' pictures); preflight stops a step whose desk file is gone. A model step reads at most 3 files the owner's save picked (`READ_CAPS`, decided 2026-12-15): a text file's words fenced as data, and a PDF (at most 100 pages) or picture as the real file only to a model in `FILE_READERS`, its tokens priced in code before the run inside the step's cap; any other model gets the name only; the chat never picks a desk file, and an earlier step's upload it ticks for a step to read counts only through the owner's save (decided 2026-12-20). A compare step (`kind: "compare"`, jobs slice 5b) is two runs of its own two doers, granted nothing, one model turn each with no tools inside the step's cap; the owner picks one draft (read from the row, never the request) or sends both back, the score is worked out in code from the picks, and "Use X only" changes the map only through the owner's save. A video step (`kind: "video"`, jobs slice 5c) is one run of its own doer, granted nothing, that makes one clip from a picture an earlier step handed on, only on the business's own Runway key (in the vault, opened only by `integrations/llm.ts`), priced in code before it runs inside the step's cap and `VIDEO_CAPS` (`core/video-rules.ts`: $0.50 a clip); the clip is kept like any job file and posted or sent nowhere. A Claude task step (`kind: "claude"`, decided 2026-12-14) is one run of one of the owner's Claude tasks (Connections, Claude tasks) through `withRun`, only a task this business has, switched on only by the owner's save; code writes its note with earlier outputs fenced as data, a practice run never starts it, it costs the job nothing, and the step holds until the session's `finish_run`, whose result is the session's words and data, or blocks after 24 hours. Preflight checks every step before a run starts. A practice run delivers nothing (staged actions are only
+  and only the owner edits it. A job from the job library (`core/job-library.ts`, and community jobs (Operator-A/packs `jobs/`, matched to their sha256 and checked again in code, `core/job-catalog-rules.ts`) with no doer, teammate or schedule) is words: using one opens the editor and grants nothing until the owner's save. So is a draft (`core/job-drafts.ts`): from the owner's talk with OPERATOR on New job (`core/job-chat.ts`, decided 2026-12-14), each reply one run of the business's hidden Job drafter through `withRun`, one model turn with no tools inside `JOB_CHAT_CAPS` (`core/job-chat-rules.ts`: $0.10 a reply, 40 a day, 20 messages a draft), its words and the map it hands back data and which steps changed worked out in code, or from `draft_job`; code cleans it to catalog tools the business has and actions any agent may be given, with no doers, starting by hand, and it is data until the owner's save. A chat about a saved job (Talk to OPERATOR) starts from that job as saved, read on the server (or from its own map, read on the server, while it holds changes not saved that are newer than the job's last save; `talkMapFrom`), and changes it only through the owner's Save changes, the same save as the editor; a reply never rewrites a step kind a draft can't hold. A picture step (`kind: "picture"`, jobs slice 5a) is a run of its own doer, granted nothing, that only makes pictures on the business's own key, priced in code before and after inside the step's cap; pictures and the owner's uploads are kept in OPERATOR as data in the private `job-files` bucket (`core/job-files.ts`, only through short signed links, an upload's kind told from its bytes, deleted after 90 days), and they are posted or sent nowhere. A job's desk (`core/job-desk.ts`, `DESK_CAPS` in `core/job-desk-rules.ts`: 30 files a job, 300 a business, decided 2026-12-15) keeps reference files for one job in the same bucket until the owner takes them off; only the owner uploads to it, puts a run's file or a step's words on it, or takes one off, and only the owner's save picks which desk pictures a step looks at (at most 4 with earlier steps' pictures); preflight stops a step whose desk file is gone. A model step reads at most 3 files the owner's save picked (`READ_CAPS`, decided 2026-12-15): a text file's words fenced as data, and a PDF (at most 100 pages) or picture as the real file only to a model in `FILE_READERS`, its tokens priced in code before the run inside the step's cap; any other model gets the name only; the chat never picks a desk file, and an earlier step's upload it ticks for a step to read counts only through the owner's save (decided 2026-12-20). A compare step (`kind: "compare"`, jobs slice 5b) is two runs of its own two doers, granted nothing, one model turn each with no tools inside the step's cap; the owner picks one draft (read from the row, never the request) or sends both back, the score is worked out in code from the picks, and "Use X only" changes the map only through the owner's save. A video step (`kind: "video"`, jobs slice 5c) is one run of its own doer, granted nothing, that makes one clip from a picture an earlier step handed on, only on the business's own Runway key (in the vault, opened only by `integrations/llm.ts`), priced in code before it runs inside the step's cap and `VIDEO_CAPS` (`core/video-rules.ts`: $0.50 a clip); the clip is kept like any job file and posted or sent nowhere. A Claude task step (`kind: "claude"`, decided 2026-12-14) is one run of one of the owner's Claude tasks (Connections, Claude tasks) through `withRun`, only a task this business has, switched on only by the owner's save; code writes its note with earlier outputs fenced as data, a practice run never starts it, it costs the job nothing, and the step holds until the session's `finish_run`, whose result is the session's words and data, or blocks after 24 hours. Preflight checks every step before a run starts. A practice run delivers nothing (staged actions are only
   previews) and never reaches `callWriteTool`. A job starts by hand, on the owner's saved schedule (days and a time in the
   business's zone) on an event the owner saved as its start, or from another app with its start link (see Live events); a scheduled start is claimed once, and a
   scheduled or event start runs only while the business is on and goes through the same preflight as Start. Done is checked in code, numbers come only from code steps or the owner, and
@@ -259,7 +276,7 @@ only customer emails any action causes are Shopify's own shipping and refund con
   citing evidence code handed it (its drafts' outcomes, the owner's ratings, its number, failed runs); code refuses one with
   no evidence or holding an address, phone number or link, and stores it as data. Caps in code (`LESSON_CAPS` in
   `core/learning-rules.ts`: 3 waiting per agent, 20 per business, 14 days). A lesson loads only after a person keeps it (the
-  agent's own: an approver; a department, everyone or the Handbook: the owner), and then it is a note that never changes a
+  agent's own: an approver; a department or everyone: the owner), and then it is a note that never changes a
   cap or what an agent may do. Before → after numbers are worked out in code; OPERATOR never keeps or forgets a lesson by
   itself. The gateway and integrations never read lessons or evidence (lint).
 - Revisions (`docs/trust.md`, approval cards slices 1 to 3): an approver may edit a draft's words on its card, send it
@@ -272,19 +289,20 @@ only customer emails any action causes are Shopify's own shipping and refund con
   the agent's words and data, and nothing in a talk approves, sends or changes the draft; Revise with this sends it back with
   the approver's own lines as the note. An edited or sent-back draft is not clean for Allow. A lesson from an edit or a note
   waits for a person's Keep like any other.
-- Skills (`docs/skills.md`): a skill is words (a title, when to use it and steps) the business keeps in its library,
-  versioned; it never grants a tool or an action, never changes a cap or a level, and never picks a recipient, URL, product
-  or category. Only the owner adds, edits, goes back on or switches on a skill for an agent (decided 2026-12-10), within caps
-  in code (`SKILL_CAPS` in `core/skill-rules.ts`: 100 per business, 12 on per agent, steps 4,000 characters); code refuses a
-  skill holding an address, phone number or link. A run is told its switched-on skills by title and when to use them and opens
-  one's steps with `skill_read`, which comes with the desk and never through Can do or a playbook. Its Uses are hints, never
-  grants. An agent may suggest one new skill or better steps for one it opened, only at the end of a work run that finished
-  (an agent in Claude through `finish_run`, a member's Claude through `draft_skill`); it is stored as data in
-  `skill_suggestions` (2 waiting per agent, 10 per business, 14 days), changes nothing, and becomes a skill or a version only
-  through the owner's Keep. Built-in skills (`skills/`) and community skills (Operator-A/packs `skills/`, matched to their
-  sha256 and checked again in code) land in the library on for no one, as does an imported SKILL.md (words only); a newer
-  built-in or community version is offered, never applied by itself. The gateway
-  and integrations never read skills (lint).
+- Skills were removed (simpler menu slice 2, decided 2026-12-22): no page, no run list or `skill_read`, no suggestions from
+  `finish_run` or a member's Claude. Their tables were dropped in slice 3.
+- Saved rules (`docs/rules.md`, decided 2026-12-22): the owner's own rules, like a CLAUDE.md, on one page per department (the
+  label on jobs, case aside) and one per job (`rule_pages`, versioned). Only the owner writes or goes back on a page, audited,
+  within `RULE_CAPS` in code (`core/rule-page-rules.ts`: 2,000 characters a page, 30 rules); code refuses a link, address or
+  phone number. Every model, tool, compare and Claude task step reads its department's and job's rules fenced as the owner's
+  words before its own directions, which win; a rule never grants a tool, changes a cap or what a step may do, or picks a
+  recipient, URL, product or category, and the gateway and integrations never read rules (lint). Each step keeps which page
+  versions it read (`job_map_steps.rules_read`, slice 2), written by code, for the run feed and the pages' counts. A suggested
+  rule (slice 3, `rule_suggestions`) is data that no step reads until the owner's Keep (Keep for the department, Only for the
+  job it came from, or Not this): a finished model step of a real run may suggest one (`suggest_rule`, saved by code after the
+  step is done), the owner may turn a send-back note into one, or import a CLAUDE.md or SKILL.md as words only (each line
+  checked like a rule); within `SUGGEST_CAPS` (3 waiting a page and 20 a business from runs and notes, 30 an import a page,
+  14 days, then the scheduler drops it).
 - Ops check (`docs/ops.md`): OPERATOR checking on itself for the owner is code only (no model, no agent, no run): fixed
   rules over the business's own rows, read through `db()`, every number worked out in code. It changes nothing by itself:
   each fix is a link, and it never grants a tool, raises a budget or cap, moves a Can do level or turns the org on. Error text it quotes is the run's words and never picks a

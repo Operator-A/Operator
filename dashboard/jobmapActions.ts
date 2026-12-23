@@ -9,7 +9,7 @@ import { atLeast } from "@/core/roles";
 import { getJob, answerStep, answerStepOffer as takeOffer, archiveJob, keepWinner, choosePicture, finishUpload, startUpload, jobPulse, overviewPulse, retryStep, answerStepAsk, skipStepAsk, saveJob, setStepLevel, startRun, stopRun, setStepNote, pauseRun, carryOnRun } from "@/core/jobmaps";
 import { controlsOn } from "./session";
 import type { Problem } from "@/core/jobmap-rules";
-import { asRole } from "./data";
+import { asRole, getTz } from "./data";
 import { preflightFacts } from "./jobmaps";
 import { selfOrigin } from "./aiConnect";
 import { clearLine, startFromRequest } from "./job-starts";
@@ -25,6 +25,8 @@ import { draftInputs } from "./jobmaps";
 import { deskUploadSlot, putRunFileOnDesk, putWordsOnDesk, takeDeskUpload, takeOffDesk } from "@/core/job-desk";
 import { audit } from "@/core/audit";
 import { askAboutRun } from "@/core/run-ask";
+import { rememberAsRule, suggestRule } from "@/core/rule-pages";
+import { deptRulesHref, isWhere, jobRulesHref } from "@/core/rule-page-rules";
 
 interface Result { ok: boolean; text: string; href?: string; problems?: Problem[] }
 const fail = (e: unknown): Result => ({ ok: false, text: e instanceof Error ? e.message.slice(0, 300) : String(e) });
@@ -117,7 +119,7 @@ export async function keepCompareWinner(jobId: string, key: string): Promise<Res
 /** Takes a job off the list. Owner only. */
 export async function archiveJobMap(id: string): Promise<Result> {
   const { me, no } = await asRole("owner"); if (no) return no;
-  try { const res = await archiveJob(id, me); if (res.ok) redraw(); return res.ok ? { ...res, href: "/?view=feed" } : res; } catch (e) { return fail(e); }
+  try { const res = await archiveJob(id, me); if (res.ok) redraw(); return res.ok ? { ...res, href: "/jobs" } : res; } catch (e) { return fail(e); }
 }
 
 /** Starts a run after preflight: practice (nothing is sent or written) or real. Approver. */
@@ -133,18 +135,47 @@ export async function startJobRun(id: string, practice: boolean): Promise<Result
 }
 
 /** The member's answer to one of their own steps. Approver. */
-export async function answerJobStep(jobId: string, stepId: string, answer: string): Promise<Result> {
+export async function answerJobStep(jobId: string, stepId: string, answer: string, makeRule = false): Promise<Result> {
   const { me, no } = await asRole("approver"); if (no) return no;
-  try { const res = await answerStep(stepId, answer, me, await selfOrigin()); if (res.ok) redraw(jobId); return res; } catch (e) { return fail(e); }
+  try {
+    const res = await answerStep(stepId, answer, me, await selfOrigin());
+    if (res.ok) redraw(jobId);
+    // Make this a rule? on a send-back note (saved rules slice 3): the owner's only; the note waits as a suggestion for their Keep
+    if (res.ok && makeRule === true && answer !== "ok" && atLeast(me.role, "owner")) {
+      const said = await suggestRule({ jobId, from: "send_back", text: answer, by: me.email, tz: await getTz() });
+      await audit(me, "rule_suggest", jobId, { from: "send_back" });
+      revalidatePath("/handbook", "layout"); revalidatePath(jobRulesHref(jobId));
+      return { ok: true, text: `${res.text} ${said}` };
+    }
+    return res;
+  } catch (e) { return fail(e); }
 }
 
 /**
- * The answer to a step's question (jobs unblock slice 2): the owner or an approver answers; Remember this for next time is
- * kept only for the owner, since it becomes a line on Edit map that only the owner's Save puts in the map.
+ * The answer to a step's question (jobs unblock slice 2): the owner or an approver answers. Remember this for next time
+ * (saved rules slice 2) is the owner's only: "step" is a line ready on Edit map that only the owner's Save puts in the map;
+ * "job" and "dept" add the owner's (edited) line to that job's or its department's rules, with the answer as its source.
+ * The answer goes first; a rule that can't be saved is said, and the answer still stands.
  */
-export async function answerJobAsk(jobId: string, stepId: string, answer: string, remember: boolean): Promise<Result> {
+export async function answerJobAsk(jobId: string, stepId: string, answer: string, where: string, rule = ""): Promise<Result> {
   const { me, no } = await asRole("approver"); if (no) return no;
-  try { const res = await answerStepAsk(stepId, answer, { remember: remember && atLeast(me.role, "owner") }, me, await selfOrigin()); if (res.ok) redraw(jobId); return res; } catch (e) { return fail(e); }
+  const owner = atLeast(me.role, "owner");
+  const w = owner && isWhere(where) ? where : "none";
+  try {
+    const res = await answerStepAsk(stepId, answer, { remember: w === "step" }, me, await selfOrigin());
+    if (!res.ok) return res;
+    redraw(jobId);
+    if (w !== "job" && w !== "dept") return { ok: true, text: w === "step" ? "Answered. The line waits on Edit map for your Save." : "Answered. Nothing was saved." };
+    const kept = await rememberAsRule(jobId, w, rule, me.email, res.runId ?? null);
+    if (!kept.ok) return { ok: true, text: `Answered. The rule wasn’t saved: ${kept.text}` };
+    if (kept.version !== null) {
+      const t = kept.target;
+      await audit(me, "rules_add", t.scope === "dept" ? `dept:${t.key}` : `job:${t.jobId}`, { page: t.scope === "dept" ? t.name : "this job", version: kept.version, from: "answer" });
+      revalidatePath(t.scope === "dept" ? deptRulesHref(t.name) : jobRulesHref(t.jobId));
+      revalidatePath("/handbook");
+    }
+    return { ok: true, text: `Answered. ${kept.text}`, href: kept.target.scope === "dept" ? deptRulesHref(kept.target.name) : jobRulesHref(kept.target.jobId) };
+  } catch (e) { return fail(e); }
 }
 
 /** Skip a step that asked (jobs unblock slice 2): it finishes with nothing. Approver. */
@@ -286,7 +317,7 @@ export async function clearJobLine(jobId: string): Promise<Result> {
 
 export async function stopJobRun(jobId: string, runId: string): Promise<Result> {
   const { me, no } = await asRole("approver"); if (no) return no;
-  try { const res = await stopRun(runId, me); if (res.ok) redraw(jobId); return res; } catch (e) { return fail(e); }
+  try { const res = await stopRun(runId, me, await selfOrigin()); if (res.ok) redraw(jobId); return res; } catch (e) { return fail(e); }
 }
 
 /** What a running job's working steps are doing now, polled by its page for movement (step editor slice). Reads only:

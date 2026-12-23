@@ -1,5 +1,8 @@
 // Jobs (docs/job-maps.md, slice 1): the Jobs home and a job's live map, ported from the approved mockup
 // (Jobs mockup, boards "Jobs home", "A job's live map" and "Practice run"). Server components; the taps are in jobsClient.tsx.
+import { deptRulesHref, jobRulesHref } from "@/core/rule-page-rules";
+import type { RunRead } from "@/core/rule-pages";
+import { ThinkingChip } from "@/dashboard/components/thinking";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { JobRow, RunRow, StepHandoff, StepRow } from "@/core/jobmaps";
@@ -16,7 +19,10 @@ import { BUSY, UNSTICK_CAPS, busyWaits } from "@/core/unstick-why";
 import { overviewOf, type ReadyStep, type ThenNow } from "@/core/overview-rules";
 import { OverviewMap } from "./overview";
 import { OverviewFeed } from "./overviewFeed";
-import { needsYou, type FeedDay, type FeedWeek } from "@/core/overview-feed-rules";
+import type { FeedCardReport } from "@/core/dept-report-rules";
+import { TeammateList } from "./team";
+import type { TeamCard } from "@/core/teammates";
+import { type FeedDay, type FeedWeek } from "@/core/overview-feed-rules";
 import { InClaude } from "./inClaude";
 import type { FileView } from "@/core/job-files";
 import type { DeskView } from "@/core/job-desk";
@@ -54,23 +60,25 @@ const CHIP: Readonly<Record<RunState | "new", { label: string; cls: string }>> =
 };
 
 /** cards: each job's last run's recap as a row, by run id (run recaps slice 3); only ended runs have one. */
-export function JobsHome({ jobs, runs, steps, tz, owner, approver = false, now: nowMs = 0, me = "", waiting = new Map(), missing, view, more, cards = {}, feed }: { jobs: JobRow[]; runs: Map<string, RunRow>; steps: Map<string, StepRow[]>; tz: string; owner: boolean; /** may start runs and ask about them */ approver?: boolean; /** the page's clock, for when each job last ran */ now?: number; /** the member looking ("by you") */ me?: string; /** starts waiting in line per job */ waiting?: ReadonlyMap<string, number>; missing?: string; view: "map" | "feed"; more?: { allow: ReadonlySet<string>; time: ThenNow; ready: ReadyStep[] }; cards?: Readonly<Record<string, RecapCard>>;
-  /** the Feed (Overview feed slice 2), worked out on the page from the last 7 days' runs */ feed?: { days: FeedDay[]; filters: { key: string; label: string; n: number }[]; week: FeedWeek | null } }) {
+export function JobsHome({ jobs, runs, steps, tz, owner, approver = false, now: nowMs = 0, me = "", waiting = new Map(), missing, view, more, cards = {}, feed, mates, report }: { jobs: JobRow[]; runs: Map<string, RunRow>; steps: Map<string, StepRow[]>; tz: string; owner: boolean; /** may start runs and ask about them */ approver?: boolean; /** the page's clock, for when each job last ran */ now?: number; /** the member looking ("by you") */ me?: string; /** starts waiting in line per job */ waiting?: ReadonlyMap<string, number>; missing?: string; view: "map" | "feed"; more?: { allow: ReadonlySet<string>; time: ThenNow; ready: ReadyStep[] }; cards?: Readonly<Record<string, RecapCard>>;
+  /** the Feed (Overview feed slice 2), worked out on the page from the last 7 days' runs */ feed?: { days: FeedDay[]; filters: { key: string; label: string; n: number }[]; week: FeedWeek | null;
+    /** each department's newest report (department reports slice 1) */ reports?: Readonly<Record<string, FeedCardReport>> };
+  /** the named teammates, under the map (simpler menu, decided 2026-12-22) */ mates?: readonly TeamCard[];
+  /** a department's report in the side panel (department reports slice 2) */ report?: { dept: string; node: ReactNode } }) {
   const recaps = Object.fromEntries(jobs.flatMap((j) => { const r = runs.get(j.id); return r && cards[r.id] ? [[j.id, cards[r.id]]] : []; }));
-  // the Feed tab's count: real runs waiting on a person (one run at a time per job, so each job's latest run says it)
-  const need = jobs.filter((j) => { const r = runs.get(j.id); return !!r && needsYou(r, steps.get(r.id) ?? []); }).length;
-  const bar = (v: "map" | "feed") => <><ViewSwitch view={v} where="bar" need={need} />{owner ? <NewJobPlus /> : null}</>;
   return (
     <div className={`dp jb ov-page ${view}`}>
       <div className="jb-head">
-        <div className="jb-title"><h1>Overview</h1><p>{view === "map" ? "Every job is a bundle of steps. Each square is one step, grouped by department." : "Every job run of the last 7 days, newest first: what it did and what it needs from you."}</p></div>
-        <ViewSwitch view={view} where="head" need={need} />
-        {owner && <Link href="/jobs/new" className="jb-btn dark ov-new">New job</Link>}
+        <div className="jb-title"><h1>{view === "map" ? "Jobs" : "Feed"}</h1><p>{view === "map" ? "Every job is a bundle of steps. Each square is one step, grouped by department." : "Every job run of the last 7 days, newest first: what it did and what it needs from you."}</p></div>
+        {/* the thinking model (decided 2026-12-21): wide screens; phones open it from the pill */}
+        <ThinkingChip where="head" />
+        {owner && view === "map" && <Link href="/jobs/new" className="jb-btn dark ov-new">New job</Link>}
       </div>
       {missing && <p className="jb-note">{missing}</p>}
       {!jobs.length && !missing && <div className="jb-glass jb-empty"><b>No jobs yet.</b><span>Map one job you do by hand: each step, what goes in, who does it, what comes out and when it’s done. Then try a practice run: nothing is sent.</span>{owner && <Link href="/jobs/new" className="jb-btn dark">New job</Link>}</div>}
-      {view === "map" && jobs.length > 0 && <OverviewMap ov={overviewOf(jobs, runs, steps, more?.allow, { now: nowMs, tz, me }, approver, waiting)} time={more?.time ?? null} ready={more?.ready ?? []} owner={owner} viewSwitch={<ViewSwitch view="map" where="bar" need={need} />} newJob={owner ? <NewJobPlus /> : null} marks={overviewMarks(jobs, runs)} recaps={recaps} />}
-      {view === "feed" && jobs.length > 0 && feed && <OverviewFeed days={feed.days} filters={feed.filters} week={feed.week} canAsk={approver} bar={bar("feed")} />}
+      {view === "map" && jobs.length > 0 && <OverviewMap ov={overviewOf(jobs, runs, steps, more?.allow, { now: nowMs, tz, me }, approver, waiting)} time={more?.time ?? null} ready={more?.ready ?? []} owner={owner} newJob={owner ? <NewJobPlus /> : null} marks={overviewMarks(jobs, runs)} recaps={recaps} report={report} />}
+      {view === "map" && mates && <TeammateList mates={mates} />}
+      {view === "feed" && jobs.length > 0 && feed && <OverviewFeed days={feed.days} filters={feed.filters} week={feed.week} canAsk={approver} reports={feed.reports ?? {}} />}
     </div>
   );
 }
@@ -117,7 +125,13 @@ function calcWords(s: Extract<JobStep, { kind: "code" }>, titles: ReadonlyMap<st
   return `${side(s.a)} ${CALC_WORDS[s.op]} ${side(s.b)}`;
 }
 
-export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tools, missing, handoffs = {}, checks = {}, undoMinutes = 10, mates = {}, files = {}, scores = {}, tasks = {}, inClaude = {}, marks = {}, desk, onDesk, recap = null, runCards = {}, changes = {}, coords = {}, feedCalls = {}, feedCards = {}, notesOk = false, asks = [], asksOk = false, line = [], started = null }: {
+export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tools, missing, handoffs = {}, checks = {}, undoMinutes = 10, mates = {}, files = {}, scores = {}, tasks = {}, inClaude = {}, marks = {}, desk, onDesk, recap = null, runCards = {}, changes = {}, coords = {}, feedCalls = {}, feedCards = {}, notesOk = false, asks = [], asksOk = false, line = [], started = null, rules = null, deptJobs = null, read = null }: {
+  /** Saved rules slice 1 (docs/rules.md): how many of its own rules the job has, for the Rules link; null hides it. */
+  rules?: number | null;
+  /** how many jobs carry this job's department, for Remember this (saved rules slice 2) */
+  deptJobs?: number | null;
+  /** which rules this run's steps read (saved rules slice 2), for the feed's first line */
+  read?: RunRead | null;
   /** Run feed slice 2: whether notes and Pause can be saved (its migration is applied). */
   notesOk?: boolean;
   /** questions asked about this run (run feed slice 3); asksOk is false until its migration is applied */
@@ -186,9 +200,9 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
         {st === "holding" && s.kind !== "claude" && (where === "feed" && r ? <FeedCards items={r.action_ids.flatMap((id) => (feedCards[id] ? [feedCards[id]] : []))} canAct={canAct} /> : <div className="jb-inner"><span>Its approval card is in your Inbox. The job moves on once it’s approved and applied.</span><Link href="/inbox" className="jb-btn">Open the Inbox</Link></div>)}
         {st === "blocked" && r && <BlockBox jobId={job.id} stepId={r.id} why={r.why} kind={s.kind} canAct={canAct && going} owner={owner} />}
         {mine && r?.ask && !r.ask.answer && (s.kind === "model" || s.kind === "action") && (canAct
-          ? <AskBox jobId={job.id} stepId={r.id} n={i + 1} question={r.ask.question} options={r.ask.options} why={r.ask.why} from={r.ask.from} owner={owner} />
+          ? <AskBox jobId={job.id} stepId={r.id} n={i + 1} question={r.ask.question} options={r.ask.options} why={r.ask.why} from={r.ask.from} owner={owner} where={{ step: s.title, job: job.title, dept: job.department, jobs: deptJobs }} />
           : <span className="jb-sub">Waiting on an approver to answer: {r.ask.question}</span>)}
-        {mine && r && !r.ask && s.kind === "model" && (canAct ? <CheckStep jobId={job.id} stepId={r.id} output={r.output ?? ""} note={r.why?.startsWith(SENT_BACK) ? r.why.slice(r.why.indexOf("Their note: ") + 12) : null} /> : <span className="jb-sub">Waiting on an approver to check it.</span>)}
+        {mine && r && !r.ask && s.kind === "model" && (canAct ? <CheckStep jobId={job.id} stepId={r.id} output={r.output ?? ""} note={r.why?.startsWith(SENT_BACK) ? r.why.slice(r.why.indexOf("Their note: ") + 12) : null} owner={owner} /> : <span className="jb-sub">Waiting on an approver to check it.</span>)}
         {mine && r && s.kind === "compare" && (canAct
           ? <ComparePick jobId={job.id} stepId={r.id} drafts={draftsOf(r.previews).map((d) => ({ side: d.side, label: models[d.model] ?? d.model, text: d.text }))} score={scores[s.key]?.picks ? scoreWords(scores[s.key], (id) => models[id] ?? id) : null} note={r.why?.startsWith(SENT_BACK) ? r.why.slice(r.why.indexOf("Their note: ") + 12) : null} />
           : <span className="jb-sub">Waiting on an approver to pick one.</span>)}
@@ -223,7 +237,7 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
                     <b className="jb-st">{s.title}</b>
                     {sm.tools.length > 0 && <MarkTiles marks={sm.tools} className="jb-dmarks" />}
                     <span className={`jb-chip ${DOER_CHIP[s.kind]}`}>{doerWords(s, models, tools, tasks)}</span>
-                    {(s.kind === "model" || s.kind === "action") && s.teammate && mates[s.teammate] && <Link href={`/team/${s.teammate}`} className="jb-chip mate">by {mates[s.teammate]}</Link>}
+                    {(s.kind === "model" || s.kind === "action") && s.teammate && mates[s.teammate] && <Link href={`/jobs/teammates/${s.teammate}`} className="jb-chip mate">by {mates[s.teammate]}</Link>}
                     {s.kind === "action" && handoffs[s.key]
                       ? <StepLevel jobId={job.id} stepKey={s.key} allow={handoffs[s.key].level !== "draft"} owner={owner} canAct={canAct} undoMinutes={undoMinutes} />
                       : s.kind === "action" ? <span className="jb-chip grey">Ask me</span>
@@ -349,16 +363,18 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
   </>;
   // the full header: name, what the job is for, Talk to OPERATOR and Edit map (on Steps, Recap, Desk and Runs)
   const head = <>
-      <nav aria-label="Breadcrumb" className="jb-crumb"><Link href="/?view=feed">Jobs</Link> / {job.title}</nav>
+      <nav aria-label="Breadcrumb" className="jb-crumb"><Link href="/jobs">Jobs</Link> / {job.title}</nav>
       <div className="jb-head">
         <div className="jb-title">
           <h1>{job.title}</h1>
           <div className="jb-row"><span className={`jb-chip ${chip.cls}`}>{chip.label}</span>
+            {job.department && <Link href={deptRulesHref(job.department)} className="jb-chip acc">{job.department}</Link>}
             <span className="jb-meta">{run ? `${run.practice ? "Practice run" : "Run"} · started ${when(run.started_at, tz)} · ${money(run.spent_usd)} of ${money(run.budget_usd)} · ${map.length} steps` : `${map.length} steps · budget ${money(job.budget_usd)} a run · ${startWords(job.start)}`}</span></div>
           {job.why && <ClampWhy text={job.why} />}
         </div>
         {owner && <Link href={`/jobs/new?job=${job.id}`} className="jb-btn dark tall jb-talk">{TALK_ICON}Talk to OPERATOR</Link>}
         {owner && <Link href={`/jobs/${job.id}/edit`} className="jb-btn tall">Edit map</Link>}
+        {rules !== null && <Link href={jobRulesHref(job.id)} className="jb-btn tall jb-rules">Rules · {rules}</Link>}
         <span className="jb-runs">{runButtons}</span>
       </div>
       {missing && <p className="jb-note">{missing}</p>}
@@ -381,7 +397,7 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
   const runMeta = run ? `${run.practice ? "Practice run" : "Run"} · ${when(run.started_at, tz)} · ${money(run.spent_usd)} of ${money(run.budget_usd)}` : "";
   const feedHead = run ? (
     <header className="rf-head">
-      <Link href="/?view=feed" className="rf-back desk-only" aria-label="Back to jobs">‹</Link>
+      <Link href="/jobs" className="rf-back desk-only" aria-label="Back to jobs">‹</Link>
       <span className="rf-headt"><b>{job.title}</b><span>{runMeta}</span></span>
       <span className={`jb-chip ${chip.cls}`}>{chip.label}</span>
       {canAct && going && <span className="rf-headbtn desk-only"><StopRun jobId={job.id} runId={run.id} /></span>}
@@ -392,7 +408,7 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
       {/* keyed by run: Start moves to ?run=<new> on the same route, and the new run must open on its own first tab */}
       <JobTabs key={run?.id ?? "none"} head={head} feedHead={feedHead} pill={run ? { title: job.title, sub: `${chip.label} · ${money(run.spent_usd)} of ${money(run.budget_usd)}` } : undefined} desk={desk && "files" in desk ? desk.files.length : null} recap={!!recap} feed={!!feed} first={firstTab(run, !!recap)} topRun={canAct && run ? <TopRunMenu going={going} paused={paused}>{runButtons}</TopRunMenu> : null}>
         <Live runId={going && run ? run.id : null} sig={pulseKey(steps)}>
-        {feed && <RunFeed feed={feed} slots={slots} sig={feed.items.map((x) => (x.kind === "step" ? `${x.id}:${x.look}:${x.acts.length}` : x.id)).join(",")} foot={feedFoot} />}
+        {feed && <RunFeed feed={feed} read={read} slots={slots} sig={feed.items.map((x) => (x.kind === "step" ? `${x.id}:${x.look}:${x.acts.length}` : x.id)).join(",")} foot={feedFoot} />}
         {recap && run && <div className="jb-recapwrap"><RunRecap recap={recap} practice={run.practice} jobId={job.id} /></div>}
         {stepsList}
         <aside className="jb-side">
@@ -558,20 +574,6 @@ export function NewJobPlus() {
 
 /** Map / Feed. Words on desktop; icon and word on a phone, filling the control row (decided 2026-12-21). The Feed shows an
  *  orange count while runs wait on you. */
-function ViewSwitch({ view, where, need = 0 }: { view: "map" | "feed"; where: "head" | "bar"; need?: number }) {
-  const ic = { width: 16, height: 16, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2.2, strokeLinecap: "round" as const, "aria-hidden": true };
-  return (
-    <nav aria-label="View" className={`jb-glass ov-view ov-view-${where}`}>
-      <Link href="/" aria-current={view === "map" ? "page" : undefined} className={view === "map" ? "on" : ""} aria-label="Map">
-        <svg {...ic} className="ov-vic"><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></svg><span className="ov-vtx">Map</span>
-      </Link>
-      <Link href="/?view=feed" aria-current={view === "feed" ? "page" : undefined} className={view === "feed" ? "on" : ""} aria-label={need ? `Feed, ${need} need you` : "Feed"}>
-        <svg {...ic} className="ov-vic"><rect x="4" y="3" width="16" height="7" rx="2" /><path d="M4 15h16M4 20h10" /></svg><span className="ov-vtx">Feed</span>{need > 0 && <b className="ov-vn">{need}</b>}
-      </Link>
-    </nav>
-  );
-}
-
 // What a tool step changed (changes list, decided 2026-12-17): each card as it stands now, read from the card, and what the
 // safety check refused before a card was made. Titles and reasons are data; the words beside them are code's.
 const TONE_CHIP: Readonly<Record<ChangeTone | "notmade", string>> = { live: "green", waiting: "you", no: "grey", bad: "red", notmade: "red" };

@@ -13,12 +13,13 @@ import { jobCatalogNow } from "@/core/jobmaps";
 import { maxOutFor, tokensIn } from "@/core/revise-rules";
 import { costUsd } from "@/integrations/anthropic";
 import { modelClient } from "@/integrations/llm";
-import { modelDef } from "@/integrations/models";
+import { MODEL_LIST, modelDef } from "@/integrations/models";
+import { capPick } from "@/core/thinking-rules";
 import { BY_HAND, JOBMAP_CAPS, readMap, type JobMap } from "@/core/jobmap-rules";
 import { cleanDraft, parseDraftText, type DraftTool } from "@/core/job-draft-rules";
 import { BLANK_LINE, CHAT_TRIGGER, JOB_CHAT_CAPS, JOB_LINE, OPEN_CHATS, SAVED_LINE, chatPrompt, chatStepCap, chatWrites, diffMaps, handNotes, keepOwnKinds, putBack, libraryIntro, openChatOf, readMessage, readReply, undoable, type ChatTurn, type OpenChat, type StoredChange, type TurnRole } from "@/core/job-chat-rules";
 import { JOB_DRAFT_CAPS } from "@/core/job-draft-rules";
-import { addWanted, drafter, loadDraft, missing } from "@/core/job-drafts";
+import { keepWanted, drafter, loadDraft, missing } from "@/core/job-drafts";
 import { getJob, saveJob, type JobRow } from "@/core/jobmaps";
 import { orgTz } from "@/core/tz";
 
@@ -57,12 +58,12 @@ async function turnsOf(draftId: string): Promise<{ turns: ChatTurn[]; error?: st
 }
 
 /** One draft and its talk, while the draft is offered. A draft from before the chat shows its words as the first message. */
-export async function loadTalk(id: string): Promise<(Talk & { source: string; words: string }) | null> {
+export async function loadTalk(id: string): Promise<(Talk & { source: string; words: string; updatedAt: string | null }) | null> {
   const d = await loadDraft(id);
   if (!d) return null;
   const { turns } = await turnsOf(d.id);
   const shown = turns.length || !d.words ? turns : [{ id: `${d.id}-w`, role: "owner" as const, text: d.words, ask: "", chips: [], change: null, at: d.created_at }];
-  return { id: d.id, turns: shown, map: d.map, left: d.left, source: d.source, words: d.words, jobId: d.jobId ?? null };
+  return { id: d.id, turns: shown, map: d.map, left: d.left, source: d.source, words: d.words, jobId: d.jobId ?? null, updatedAt: d.updatedAt ?? null };
 }
 
 /** A saved job's map as the editor reads it. */
@@ -97,7 +98,7 @@ export async function openChats(): Promise<{ chats: OpenChat[]; total: number }>
 }
 
 /** The newest chat that belongs to a saved job, if there is one. Null before the migration. */
-export async function jobTalk(jobId: string): Promise<(Talk & { source: string; words: string }) | null> {
+export async function jobTalk(jobId: string): Promise<(Talk & { source: string; words: string; updatedAt: string | null }) | null> {
   const { data, error } = await db().from("job_drafts").select("id").eq("job_id", jobId).order("updated_at", { ascending: false }).limit(1).maybeSingle();
   if (error || !data) return null;
   return loadTalk(String(data.id));
@@ -138,11 +139,10 @@ async function repliesToday(agentId: string): Promise<number> {
  * changed by hand goes into the talk as notes written in code. A first message from a library job or a blank map (`seed`)
  * starts the draft from that map, with OPERATOR's code-written opening first. The caller checks the owner first.
  */
-export async function talk(p: { draftId: string | null; text: unknown; live?: unknown; seed?: "library" | "blank" | "job"; jobId?: string; tools: readonly DraftTool[]; models: readonly string[]; avail: ReadonlySet<string>; pictures?: readonly string[]; by: string }): Promise<Out> {
+export async function talk(p: { draftId: string | null; text: unknown; live?: unknown; seed?: "library" | "blank" | "job"; jobId?: string; tools: readonly DraftTool[]; models: readonly string[]; avail: ReadonlySet<string>; pictures?: readonly string[]; effort?: "low" | "medium" | "high"; by: string }): Promise<Out> {
   const text = readMessage(p.text);
-  const model = p.models[0];
-  const m = model ? modelDef(model) : null;
-  if (!model || !m) return { ok: false, text: "No model is ready. Add a model key on Connections first." };
+  const pick = p.models[0];
+  if (!pick || !modelDef(pick)) return { ok: false, text: "No model is ready. Add a model key on Connections first." };
   const ready = await db().from("job_draft_turns").select("id", { head: true, count: "exact" }).limit(1);
   if (ready.error) return { ok: false, text: missingTurns(ready.error.message) };
   const cat = await jobCatalogNow();
@@ -205,15 +205,21 @@ export async function talk(p: { draftId: string | null; text: unknown; live?: un
   // picture models (decided 2026-12-20): the chat writes picture steps on those with a key, and a picture step already on the
   // map keeps its model, so a rewrite never turns the owner's picture step into a tick box
   const pictures = [...new Set([...(p.pictures ?? []), ...base.steps.flatMap((s) => (s.kind === "picture" ? [s.model] : []))])];
+  const prompt = chatPrompt({ turns, map: base, tools: p.tools, models: p.models, maxSteps: chatStepCap(base), pictures });
+  const system = "You are OPERATOR, a small business's operations tool, mapping a job with its owner. Answer with only the JSON asked for.";
+  const inTokens = tokensIn(system + prompt);
+  // the thinking model (docs/thinking-model.md), or the cheapest of its maker that fits the reply's cap: a pick never raises it
+  const fitsCap = (id: string) => { const d = modelDef(id); return !!d && maxOutFor(d, inTokens, JOB_CHAT_CAPS.usd, 5000) >= 400; };
+  const chosen = capPick(pick, p.models, MODEL_LIST, fitsCap) ?? { model: pick, fell: null };
+  const model = chosen.model;
+  const m = modelDef(model)!;
   const agent = await drafter(model);
   if ((await repliesToday(agent)) >= JOB_CHAT_CAPS.perDay) return { ok: false, id, turns, text: `That’s ${JOB_CHAT_CAPS.perDay} replies today, the most a day. Open the map and carry on by hand, or come back tomorrow.` };
   let answer: string | null = null;
   const run = await withRun(agent, CHAT_TRIGGER, async () => {
-    const prompt = chatPrompt({ turns, map: base, tools: p.tools, models: p.models, maxSteps: chatStepCap(base), pictures });
-    const system = "You are OPERATOR, a small business's operations tool, mapping a job with its owner. Answer with only the JSON asked for.";
-    const maxOut = maxOutFor(m, tokensIn(system + prompt), JOB_CHAT_CAPS.usd, 5000);
+    const maxOut = maxOutFor(m, inTokens, JOB_CHAT_CAPS.usd, 5000);
     if (maxOut < 400) return { status: "skipped", summary: `The reply would pass the $${JOB_CHAT_CAPS.usd.toFixed(2)} cap on ${m.label}.` };
-    const res = await modelClient(model).turn({ model, maxOut, effort: "low", tools: [], system: [{ type: "text", text: system }], messages: [{ role: "user", content: [{ type: "text", text: prompt }] }] });
+    const res = await modelClient(model).turn({ model, maxOut, effort: p.effort ?? "low", tools: [], system: [{ type: "text", text: system }], messages: [{ role: "user", content: [{ type: "text", text: prompt }] }] });
     answer = res.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("\n").trim() || null;
     const cost = costUsd(model, res.usage.tokensIn, res.usage.tokensOut, 0, { write: res.usage.cacheWrite, read: res.usage.cacheRead });
     return { status: answer ? "ok" : "skipped", summary: answer ? "Replied about a job the owner is mapping." : "The model answered with no text.", tokensIn: res.usage.tokensIn, tokensOut: res.usage.tokensOut, costUsd: cost };
@@ -224,7 +230,7 @@ export async function talk(p: { draftId: string | null; text: unknown; live?: un
   // the map it handed back, cleaned in code; the tools already on the map (the owner may have picked one by hand) stay allowed
   const allowed = new Set([...p.avail, ...base.steps.flatMap((s) => ("tools" in s ? s.tools : []))]);
   const own = new Set(base.steps.filter((s) => !chatWrites(s)).map((s) => s.key));
-  const cleaned = reply.map ? cleanDraft(reply.map, cat, allowed, model, { maxSteps: chatStepCap(base), own, pictures }) : { map: base, left: [] as string[], wanted: [] };
+  const cleaned = reply.map ? cleanDraft(reply.map, cat, allowed, pick, { maxSteps: chatStepCap(base), own, pictures }) : { map: base, left: [] as string[], wanted: [] };
   // what the owner set by hand rides along: when it starts, the budget, and Check it first and a teammate on a step they kept
   const was = new Map(base.steps.map((s) => [s.key, s] as const));
   const map: JobMap = keepOwnKinds(base, {
@@ -243,7 +249,7 @@ export async function talk(p: { draftId: string | null; text: unknown; live?: un
   const saved = await db().from("job_drafts").update({ map, left_out: cleaned.left }).eq("id", id);
   if (saved.error) return { ok: false, id, turns, text: missing(saved.error.message) };
   // what it wanted that OPERATOR has no tool for, counted by the problems feed (docs/problems.md); never stops the reply
-  await addWanted(id, cleaned.wanted).catch(() => undefined);
+  if (reply.map) await keepWanted(id, cleaned.wanted, map.steps).catch(() => undefined);
   const put = await db().from("job_draft_turns").insert({ draft_id: id, role: "operator", text: reply.reply, ask: reply.ask, chips: reply.chips, change, run_id: run.runId }).select(COLS).single();
   if (put.error || !put.data) return { ok: false, id, turns, text: missingTurns(put.error?.message ?? "The reply wasn’t kept.") };
   await touch(id);

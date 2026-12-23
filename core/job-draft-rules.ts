@@ -18,7 +18,8 @@ export const JOB_DRAFT_CAPS = {
  * because nothing listed could do it. A model's words, cleaned to a short name, kept on the draft as data and only counted.
  */
 export const WANTED_CAPS = { perDraft: 12, chars: 60 } as const;
-export interface Wanted { name: string; step: string }
+/** `key` is the step's key when the reply gave one, so a renamed step is still the same step. */
+export interface Wanted { name: string; step: string; key?: string }
 
 const NO_LINKS_W = /https?:\/\/\S+|www\.\S+|\S+@\S+\.\S+|\+?\d[\d\s().-]{7,}\d/g;
 /** A wanted tool's name: lower case letters, digits and spaces, no links, addresses or numbers like phones; null if too short. */
@@ -31,20 +32,31 @@ export function wantedName(v: unknown): string | null {
 /** Two lists of wanted tools as one: each name once (the earlier kept), at most WANTED_CAPS.perDraft. */
 export function mergeWanted(had: unknown, add: readonly Wanted[]): Wanted[] {
   const out: Wanted[] = [];
-  for (const w of [...(Array.isArray(had) ? had : []), ...add] as { name?: unknown; step?: unknown }[]) {
+  for (const w of [...(Array.isArray(had) ? had : []), ...add] as { name?: unknown; step?: unknown; key?: unknown }[]) {
     const name = wantedName(w?.name);
     if (!name || out.some((x) => x.name === name)) continue;
-    out.push({ name, step: typeof w?.step === "string" ? w.step.replace(NO_LINKS_W, "").slice(0, 80) : "" });
+    out.push({ name, step: typeof w?.step === "string" ? w.step.replace(NO_LINKS_W, "").slice(0, 80) : "", ...(typeof w?.key === "string" && w.key ? { key: w.key.slice(0, 60) } : {}) });
     if (out.length >= WANTED_CAPS.perDraft) break;
   }
   return out;
+}
+
+/**
+ * A draft's wanted tools after a reply handed back a map: each reply writes the whole map again and may word the same need
+ * another way, so a step's new words replace its old ones, and a need goes when its step does. A step the reply said
+ * nothing new about keeps what it had.
+ */
+export function wantedAfter(had: unknown, add: readonly Wanted[], steps: readonly { key: string; title: string }[]): Wanted[] {
+  const stepOf = (w: Wanted) => steps.find((s) => s.key === w.key) ?? steps.find((s) => s.title === w.step);
+  const said = new Set(add.map((w) => stepOf(w)?.key));
+  return mergeWanted(mergeWanted(had, []).filter((w) => { const st = stepOf(w); return !!st && !said.has(st.key); }), add);
 }
 
 export const DRAFTER_NAME = "Job drafter";
 /** The Job drafter's id starts with this (a step's doer starts with s_). */
 export const DRAFTER_PREFIX = "jd_";
 /** Models to draft with, best first; else the first ready one. */
-export const DRAFT_MODELS: readonly string[] = ["claude-sonnet-5-5", "claude-haiku-5-5"];
+export const DRAFT_MODELS: readonly string[] = ["claude-sonnet-5-6", "claude-haiku-5-5"];
 export type DraftSource = "words" | "claude";
 export const SOURCE_WORDS: Readonly<Record<DraftSource, string>> = { words: "Drafted from your words", claude: "Drafted by your Claude" };
 
@@ -84,7 +96,7 @@ export function cleanDraft(raw: unknown, cat: Catalog, avail: ReadonlySet<string
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const left: string[] = [];
   const wanted: Wanted[] = [];
-  const want = (name: unknown, step: string) => { const n = wantedName(name); if (n) wanted.push({ name: n, step }); };
+  const want = (name: unknown, step: string, key: unknown) => { const n = wantedName(name); if (n) wanted.push({ name: n, step, ...(typeof key === "string" && key ? { key } : {}) }); };
   const ok = (t: string) => avail === null || avail.has(t);
   const labelOf = (t: string) => cat.tools[t]?.label ?? t;
   const list = (Array.isArray(r.steps) ? r.steps : []).slice(0, most);
@@ -98,14 +110,14 @@ export function cleanDraft(raw: unknown, cat: Catalog, avail: ReadonlySet<string
       const tools = (Array.isArray(st.tools) ? st.tools : []).filter((t): t is string => typeof t === "string");
       const keep = tools.filter((t) => ["read", "calculate"].includes(cat.tools[t]?.kind ?? "") && ok(t));
       const dropped = tools.filter((t) => !keep.includes(t));
-      for (const t of dropped) if (!cat.tools[t]) want(t, title);
+      for (const t of dropped) if (!cat.tools[t]) want(t, title, st.key);
       if (dropped.length) left.push(`“${title}” can’t read ${dropped.map(labelOf).join(", ")} here, so it was taken off that step.`);
       const model = typeof st.model === "string" && cat.models.has(st.model) ? st.model : fallbackModel;
       const how = { model, tools: keep, instructions: clean(typeof st.instructions === "string" ? st.instructions.slice(0, 4000) : "", 4000) || title };
       if (kind === "action") {
         const action = typeof st.action === "string" ? st.action : "";
         if (cat.tools[action]?.kind === "action" && ok(action)) return { ...base, kind, ...how, action };
-        if (!cat.tools[action]) want(action, title);
+        if (!cat.tools[action]) want(action, title, st.key);
         left.push(cat.tools[action] ? `“${title}” needs ${labelOf(action)}, which ${cat.tools[action].kind === "action" ? "isn’t connected" : "an agent can’t be given"}, so it stays with you.` : `“${title}” needs something OPERATOR can’t do, so it stays with you.`);
         return { ...base, kind: "you", ask: "done", options: [], doneWhen: "You ticked done" };
       }
@@ -113,7 +125,7 @@ export function cleanDraft(raw: unknown, cat: Catalog, avail: ReadonlySet<string
     }
     if (kind === "you") {
       // a reply's own words on an owner's step it made because no listed tool could do it
-      want(st.needs, title);
+      want(st.needs, title, st.key);
       const options = (Array.isArray(st.options) ? st.options : []).map((o) => s(o, 60)).filter(Boolean).slice(0, 4);
       // a pick offers an earlier writing step's lines (decided 2026-12-15): named by `from`, or typed choices that only
       // stand in for that step's ideas ("Idea 1", "Option B"), which become `from` the last writing step it waits on
@@ -141,7 +153,7 @@ export function cleanDraft(raw: unknown, cat: Catalog, avail: ReadonlySet<string
       return { ...base, kind, model, instructions, size: st.size, count: st.count, doneWhen: "" };
     }
     // a step the map already had that a draft can't write (a video, code…) is put back as it was by keepOwnKinds
-    if (!(typeof st.key === "string" && opts.own?.has(st.key))) { left.push(`“${title}” had no doer OPERATOR knows, so it stays with you.`); if (typeof kind === "string" && !["picture", "video", "code", "compare", "claude"].includes(kind)) want(kind, title); }
+    if (!(typeof st.key === "string" && opts.own?.has(st.key))) { left.push(`“${title}” had no doer OPERATOR knows, so it stays with you.`); if (typeof kind === "string" && !["picture", "video", "code", "compare", "claude"].includes(kind)) want(kind, title, st.key); }
     return { ...base, kind: "you", ask: "done", options: [], doneWhen: "You ticked done" };
   });
   const budget = Number(r.budgetUsd);

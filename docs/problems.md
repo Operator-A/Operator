@@ -57,6 +57,8 @@ Three places say a tool is missing, and the feed counts them as one `tool_wanted
   digits and spaces, no links, addresses or phone numbers, 60 characters, each name once, at most 12 a draft
   (`WANTED_CAPS`). A tool OPERATOR has that is only not connected isn't counted. The names are a model's words, kept on
   the draft (`job_drafts.wanted`, migration `20270315090000_job_draft_wanted.sql`) as data; `needs` never reaches the map.
+  Each reply in a talk writes the whole map again, so a step's new words replace its old ones and a need goes when its
+  step does (`wantedAfter`): one need worded three ways is one ask.
   Before the migration, drafts are kept without it and nothing is counted.
 - **Find a tool.** Open `connector_requests`, one ask per note in the window (`docs/custom-servers.md`). Those asks still
   make their own Build Board card where that is set up.

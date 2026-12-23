@@ -10,7 +10,7 @@ import { SECTIONS, checkSection, sectionOf, sectionText, type Fields, type Kept,
 /** The most one interview message may cost (decided 2026-12-02), whatever the agent's own cap. */
 export const INTERVIEW_CAP_USD = 0.25;
 /** The model the interview falls back to when the company seat's model is smaller than this class. */
-export const INTERVIEW_FLOOR_MODEL = "claude-sonnet-5-5";
+export const INTERVIEW_FLOOR_MODEL = "claude-sonnet-5-6";
 /** $ per output token of the floor model: a model priced below it is a smaller class. */
 export const FLOOR_OUT_PER_TOKEN = 10e-6;
 export const MAX_PASTE = 8000;

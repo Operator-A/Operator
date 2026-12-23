@@ -20,6 +20,12 @@ import { alertCount } from "@/core/ops";
 import { SIDE_COOKIE, parseSide } from "@/dashboard/compact-rules";
 import { CompactWatch } from "@/dashboard/components/compact";
 import { PhoneTitle } from "@/dashboard/components/phoneTitle";
+import { ThinkingRoot } from "@/dashboard/components/thinking";
+import { thinkingView } from "@/dashboard/thinking";
+import { THINKING_START } from "@/core/thinking-rules";
+import { NAV_TOP } from "@/dashboard/nav-rules";
+import { ReportDock } from "@/dashboard/components/deptReport";
+import { liveReports } from "@/core/dept-reports";
 
 // a message to Avery (the Company page) or to a head (a department page) is a run on that page. Every Control Room page
 // has the same limit (click-speed slice 5): Vercel groups pages with the same settings into one function, so a click
@@ -28,7 +34,11 @@ export const maxDuration = 300;
 
 export default async function RoomLayout({ children }: { children: React.ReactNode }) {
   // one round for everything the frame shows (card 202, docs/speed.md); a bad session still redirects before anything is drawn
-  const [floor, jar, biz, me, broken, mine] = await Promise.all([getFloor(), cookies(), loadBusiness().catch(() => UNKNOWN_BUSINESS), requireSession(), alertCount().catch(() => 0), requireSession().then((m) => myBusinesses(m, ""))]);
+  // the thinking model switcher (docs/thinking-model.md): the pick and every model's cost, in the same round
+  // department reports (slice 1): the ones started in the last 30 minutes, for the pill that follows you across pages
+  const [floor, jar, biz, me, broken, mine, thinking, reports] = await Promise.all([getFloor(), cookies(), loadBusiness().catch(() => UNKNOWN_BUSINESS), requireSession(), alertCount().catch(() => 0), requireSession().then((m) => myBusinesses(m, "")),
+    requireSession().then((m) => thinkingView(atLeast(m.role, "owner"))).catch(() => ({ model: null, picked: null, effort: THINKING_START.effort, canEdit: false, groups: [] })),
+    liveReports().catch(() => [])]);
   // the business menu (business switcher slice 1): every business this sign-in can open, the current one checked
   const bizRows = mine.map((b) => (b.current ? { ...b, name: biz.name, initials: initials(biz.name) } : b));
   const canAddBiz = atLeast(me.role, "owner");
@@ -44,28 +54,21 @@ export default async function RoomLayout({ children }: { children: React.ReactNo
     .map((r) => ({ id: r.id, name: floor.byId[r.agent_id]?.name ?? r.agent_id, status: r.status, live: isLive(r, floor.now) }));
   // the red count: everything to Approve or Answer in the Inbox (decided 2026-12-09), from the floor's counts, no extra read
   const waiting = redOfFloor(floor);
-  // the Overview is home (docs/overview.md, decided 2026-12-13): the jobs map, or the list, then the Inbox; Settings sits apart at the bottom
-  const nav = [
-    { href: "/", match: ["/", "/jobs", "/jobs/*"], icon: "layout-grid", label: "Overview" },
-    // Team (jobs slice 3b): steps that proved themselves, named by the owner
-    { href: "/team", match: ["/team", "/team/*"], icon: "users", label: "Team" },
-    // the Inbox carries the red count: everything to Approve or Answer
-    { href: INBOX_HREF, match: [INBOX_HREF], icon: "inbox", label: "Inbox", count: waiting ? String(waiting) : undefined, red: true },
-    // the Handbook (handbook slice 1): what every step's model reads
-    { href: "/handbook", match: ["/handbook", "/handbook/*"], icon: "book-open", label: "Handbook" },
-    // Skills (docs/skills.md): the business's written ways to do a task
-    { href: "/skills", match: ["/skills", "/skills/*"], icon: "sparkles", label: "Skills" },
-  ];
+  // the menu (dashboard/nav-rules.ts, simpler menu, decided 2026-12-22): Feed is home, then Jobs, the Inbox with the red
+  // count (everything to Approve or Answer) and the Handbook; Settings sits apart at the bottom
+  const nav = NAV_TOP.map((it) => (it.href === INBOX_HREF ? { ...it, count: waiting ? String(waiting) : undefined, red: true } : it));
   // Activity is the Ops check and Runs on one page (docs/ops.md): a red dot only while something cheap to count is broken (failed or late jobs, paused connections)
+  const connect = toConnect(floor.health, floor.grants);
   const more = [
     { href: ACTIVITY_HREF, match: [ACTIVITY_HREF, "/runs*"], icon: "activity", label: "Activity", dot: broken ? `${broken} need${broken === 1 ? "s" : ""} a look` : undefined },
-    { href: "/connections", match: "/connections", icon: "plug", label: "Connections", note: toConnect(floor.health, floor.grants), noteColor: "var(--ink2)" },
+    { href: "/connections", match: "/connections", icon: "plug", label: "Connections", count: connect ? String(connect) : undefined, hint: connect ? `${connect} to connect` : undefined },
   ];
   const moreList = <><span className="side-h6">More</span>{more.map((it) => <SideLink key={it.label} {...it} />)}</>;
   return (
     <div className="page">
       <div className="ws">
         <MenuRoot>
+        <ThinkingRoot view={thinking}>
         <header className="topbar">
           {/* phones: the menu button at the left opens the sidebar below as a drawer from the left */}
           <MenuButton alert={!!waiting} />
@@ -128,7 +131,9 @@ export default async function RoomLayout({ children }: { children: React.ReactNo
           </SideMenu>
           <main className="main"><CompactWatch />{children}</main>
           <LiveRefresher runs={recent} />
+          <ReportDock initial={reports} />
         </div>
+        </ThinkingRoot>
         </MenuRoot>
       </div>
     </div>

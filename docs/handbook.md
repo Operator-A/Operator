@@ -15,8 +15,9 @@ names answer until 2026-12-31, `OLD_BRAND_NAMES_UNTIL`), Company > Brand moved t
 redirects to `/handbook/*` for 30 days (`next.config.ts`, until 2027-01-06).
 
 Handbook slice 4 (decided 2026-12-07) is proposed edits and Still true?: `brand_draft` became **`handbook_draft`**
-(any chapter but Products, and the agent's own department's page), the Today page shows "N handbook edits wait for
-you", and a kept section or department page the owner hasn't kept or confirmed in 90 days asks **Still true?**.
+(any chapter but Products), the Today page shows "N handbook edits wait for you", and a kept section the owner hasn't
+kept or confirmed in 90 days asks **Still true?**. (Department pages were part of slice 4 until saved rules slice 3,
+decided 2026-12-22, removed them; a department's rules are on its rules page, `docs/rules.md`.)
 
 Before that, as the brand book: slice 1 was the store, the brand card, the `brand_book` read tool and `get_brand`.
 Slice 2 was the Brand tab, the section pages with the Edit form and the prompt for your own AI, and `draft_brand`.
@@ -96,9 +97,9 @@ builds on is kept (`opensFor`).
 ## Pages (handbook slice 1)
 
 - **Handbook** (`/handbook`, `app/(room)/handbook/page.tsx`, in the sidebar under Company): "N edits wait for you",
-  the chapter cards (About us, Products and prices, Policies with one bar segment per section, Voice, Departments;
-  Products and prices shows what is chosen and "Live from Shopify" once a collection is; Departments shows a tile per
-  department, "Kept · 3 rules", each opening its page), and Waiting for you: every waiting
+  the chapter cards (About us, Products and prices, Policies with one bar segment per section, Voice; Products and prices
+  shows what is chosen and "Live from Shopify" once a collection is), then Departments (saved rules slice 1,
+  `docs/rules.md`: a tile per job label with its saved rules, each opening its rules page), and Waiting for you: every waiting
   draft (`waitingRows`) with Look and Keep (owner only). On a phone the cards stack and the waiting button lists them.
 - **A chapter** (`/handbook/chapter/policies`, `/handbook/chapter/voice`, `dashboard/components/handbookChapter.tsx`):
   "N of M sections kept", a bar, one button to the next step (`nextUp`), and the chapter's sections as cards
@@ -106,7 +107,10 @@ builds on is kept (`opensFor`).
 - **Products and prices** (`/handbook/chapter/products`, `dashboard/components/handbookProducts.tsx`, slice 2): the
   collections, product fields and offer terms agents may use (moved from Settings), and how an agent sees one product,
   live from Shopify. No sections, no drafts, never in the card (`docs/product-facts.md`).
-- **A department's page** (`/handbook/dept/<id>`, `dashboard/components/handbookDept.tsx`, slice 3): How we work
+- **A department's page** (replaced by saved rules, `docs/rules.md`, decided 2026-12-22: `/handbook/dept/<label>` is now the
+  department's rules page, which every job step with that label reads. The old page below was removed in jobs slice 2, and
+  saved rules slice 3 removed the rest: its checks and drafts, `handbook_draft`'s `dept`, `handbook`'s `dept` and the
+  department lines on an agent's Handbook card. Old rows with a `department_id` stay in the table and nothing reads them.) Was: (`/handbook/dept/<id>`, slice 3): How we work
   (What we're for, What we watch, How work moves, Rules of thumb; `DEPT_FIELDS`), saved in the owner's words and kept
   as saved (`saveHowWeWork`, owner only, audited `handbook_dept_page`, checked by `checkDeptPage`: caps, no links), and
   the rules this team follows (department rules in `agent_memory`, added and forgotten with `orgAddDeptRule` /
@@ -141,7 +145,7 @@ builds on, in the rail. On a phone the rail becomes a row of dots under the titl
 
 - **Who and how.** Each message is one run of the agent in the company seat through `withRun` (trigger
   `interview`), logged in `agent_runs` and inside its daily budget (`core/brand-interview.ts`). It uses that agent's
-  model, or `claude-sonnet-5-5` when its own is priced below it, at medium effort at least, capped at
+  model, or `claude-sonnet-5-6` when its own is priced below it, at medium effort at least, capped at
   `INTERVIEW_CAP_USD` ($0.25) a message. Its job is written in code per section (`interviewDirective`): one question
   at a time in order, a real example for a vague answer, a "Notice:" line when answers connect or contradict, the
   kept sections it builds on as context, never re-asked. Interview runs don't count as work in overviews, reports,
@@ -161,16 +165,14 @@ builds on, in the rail. On a phone the rail becomes a row of dots under the titl
 ## Agents that draft (brand book slice 4; handbook slice 4)
 
 - **`handbook_draft`** (`brand_draft` until handbook slice 4), a report tool (`core/tools/catalog.ts`): an agent
-  stages a new version of one section, the whole section as JSON, or (`dept`) of how its own department works. Never
+  stages a new version of one section, the whole section as JSON. Never
   Products and prices (`DRAFT_IDS`). No agent has it until an owner turns it on for that agent on the Can do toggles.
-  Checked against the shape (`readDraft`, or `readDeptDraft` for a department page) when the agent hands it over and
-  again before it is saved; saved by code (`saveDraft` / `saveDeptDraft`, source `agent`, `made_by` the agent's name,
-  `run_id` its run) only after a run that finishes; one section per run. A department draft goes to the department the
-  agent is seated in, read from the chart (`seatOf`), never one the model names; an agent with no department seat
-  can't draft one. It never keeps, discards or confirms: the draft waits on the section or department page, which names
-  the agent and links the run, for the owner's Keep.
+  Checked against the shape (`readDraft`) when the agent hands it over and again before it is saved; saved by code
+  (`saveDraft`, source `agent`, `made_by` the agent's name, `run_id` its run) only after a run that finishes; one section
+  per run. It never keeps, discards or confirms: the draft waits on the section, which names the agent and links the
+  run, for the owner's Keep. (Its `dept` form went in saved rules slice 3.)
 - An agent that has `handbook_draft` also gets, from `handbook`, the section's keys (`shapeFor`) and the kept fields
-  as JSON to start from. `handbook` with `dept` returns only the agent's own department's page.
+  as JSON to start from.
 - A spec or pack saved before a rename keeps the tool under its new id (`RENAMED_TOOLS` in `core/agent-spec.ts`;
   migration `20270127090000_handbook_still_true.sql` renames it on saved agents).
 - **`decided_drafts`**, a read tool for voice reviews: the words agents wrote for customers (email to a lead,
@@ -185,16 +187,14 @@ builds on, in the rail. On a phone the rail becomes a row of dots under the titl
 
 ## Still true? and Waiting for you (slice 4)
 
-- **Still true?** A kept section or department page asks once the later of its Keep (`kept_at`) and its last "Yes,
+- **Still true?** A kept section asks once the later of its Keep (`kept_at`) and its last "Yes,
   still true" (`checked_at`) is 90 days old (`STILL_TRUE_DAYS`, `staleDays`), worked out in code on each page read,
   never by a model. How you look never asks (agents don't read it). The page shows an amber banner with **Edit** and
   **Yes, still true** (owner only, `confirmStillTrue`, audited `handbook_still_true`), which only stamps `checked_at`
   on the kept row (`confirmKept`): nothing agents read changes. For a day after, it says "Confirmed today. Next check in
-  90 days." A chapter card's chip says Still true? (a draft wins), and a department tile says "Still true? · N days".
-- **Waiting for you** on the Handbook page (`waitingList`): drafts to keep, general sections and department pages,
-  oldest first, then the Still true? rows, longest unlooked first; a section with a draft waiting doesn't also ask.
-- **Department drafts**: a department page's draft shows on its page with Keep this version and Discard (owner only,
-  the same `keepBrand` / `discardBrand`); keeping it is checked as a department page and scoped to its own department.
+  90 days." A chapter card's chip says Still true? (a draft wins).
+- **Waiting for you** on the Handbook page (`waitingList`): drafts to keep (general sections; the old department pages'
+  drafts no longer show, saved rules slice 1), oldest first, then the Still true? rows, longest unlooked first; a section with a draft waiting doesn't also ask.
 - **Today**: the Company page's Needs you has one "N handbook edits wait for you" row (`handbookNeedLine`) linking to
   Waiting for you.
 

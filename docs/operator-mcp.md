@@ -1,5 +1,9 @@
 # OPERATOR's own MCP server: Claude as a front door
 
+> **Skills removed (simpler menu slice 2, decided 2026-12-22).** The Skills page, a run's skills list and `skill_read`,
+> skill suggestions from `finish_run` and `draft_skill`, `list_skills` and `get_skill`, built-in and community skills are
+> gone. Their tables stay until the owner drops them. What follows about skills is history.
+
 > **Agent tools removed (jobs slice 2, part 3e, decided 2026-12-13).** `create_agent`, `update_agent` and `try_agent`, the
 > try code (`core/agent-try.ts`) and the Move an agent from a Claude project guide on Settings > Connected apps are gone:
 > jobs are made in OPERATOR's job editor, and each step's hidden doer comes from saving the job. The draft tools left are
@@ -112,7 +116,7 @@ carries `WWW-Authenticate` with the resource metadata address, so Claude can sig
 | `get_job_run` (run recaps slice 3, `docs/run-recaps.md`) | One job run's recap as data: headline, numbers worked out in code, what each step left (blocks) and how each step went; the latest ended run unless one is named; a model's words marked `agent_words`, no file links | `/jobs/<id>?run=<run>` |
 | `list_chains` (card 435) | Every saved chain: owner, start, on or off, each step in words and the link to the step before, the most its quick steps cost a run, next start, last run, and the chain as saved; optionally one department's or agent's | `/settings/schedule`, `/runs/<id>` |
 | `get_chain_run` (card 435) | One chain run as the run view: each step's name, where it ran, how it went, cost, what it said and passed on, the total and how it ended | `/runs/<id>` |
-| `get_report` (overview slice 3) | The newest written report of the company (the short version, action items) or one department (what happened, worth a look), today's or the last 7 days', each line with the runs it came from | `/`, `/dept/<id>`, `/runs/<id>` |
+| `get_report` (department reports slice 2) | One department's newest written report (by its label on jobs): Results, Job runs and Suggestions; with no department, where each department's newest report stands. A model's words, every number from code; read only (the old `period` is skipped) | `/reports/<department>`, `/jobs/<id>` |
 | `get_handbook` (`get_brand` until handbook slice 1, docs/handbook.md; the old name answers until 2026-12-31) | The handbook: each section the owner kept (About us, Policies, Voice), in full, any waiting draft marked as not kept, and each section's fields for `draft_handbook`; one section or all | `/handbook` |
 | `list_skills`, `get_skill` (docs/skills.md, slice 2) | The skills library: each skill's title, when, version, who has it on and uses in 30 days, waiting suggestions; one skill's steps, versions and rated runs | `/skills` |
 

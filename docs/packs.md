@@ -6,8 +6,8 @@
 > setup's Chief of Staff (`packs/chief-of-staff.json`, read by `core/packs.ts` as `SETUP_PACK`), which `installSetupAgent`
 > (`core/install.ts`) puts into a new business, off duty, for the store snapshot and the brand interview. The packs pages,
 > installing, updates, uploads, export, the market, agent packs and the `list_packs` MCP tool are gone; `npm run check:packs`
-> keeps them gone. The community catalog (Operator-A/packs) is read only for its skills (`docs/skills.md`); its `packs/`
-> folder is no longer read. Ready-made jobs come with the job library (jobs slice 4). What follows is history.
+> keeps them gone. The community catalog (Operator-A/packs) is read only for its jobs (`docs/job-maps.md`); its `packs/`
+> and `skills/` folders are no longer read (skills removed, decided 2026-12-22). Ready-made jobs come with the job library (jobs slice 4). What follows is history.
 
 > **Chains removed (jobs slice 2, part 3c, decided 2026-12-12).** The chains engine is gone: no chain, schedule, event or approval starts an agent any more; agents run only as steps of jobs (`docs/job-maps.md`) or by hand. What follows about chains is history.
 
@@ -342,9 +342,8 @@ Only the owner uploads, removes or exports, and each is in the audit log (`uploa
 
 ## Skills in packs and the packs repo
 
-An agent pack may carry up to 4 skills (`skills`: title, when and steps, words only), added to the library and switched
-on for the agent it installs. The packs repo also holds community skills in `skills/`, listed under `skills` in its
-`index.json`; see `docs/skills.md`.
+Removed with skills (decided 2026-12-22). An agent pack's `skills` list is no longer read, and OPERATOR no longer reads the
+packs repo's `skills/` folder or `index.json`'s `skills` list.
 
 ## Community packs
 

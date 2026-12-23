@@ -65,13 +65,23 @@ export function readBrief(v: unknown): Brief | null {
 }
 
 /** The plain text a brief stands for, written by code: what the summary column, search and reports keep. */
+const part = (head: string, xs: readonly string[]) => (xs.length ? `${head}: ${xs.map((x) => x.replace(/[.\s]+$/, "")).join("; ")}.` : "");
+const nextPart = (next: readonly NextStep[]) => (next.length ? `Next: ${next.map((n) => `${n.for === "agent" ? "(next run) " : ""}${n.text.replace(/[.\s]+$/, "")}`).join("; ")}.` : "");
+
+/**
+ * Everything in a brief but its one line, laid out by code: what a Claude session handed back beside its own result
+ * (finish_run), so a job's next step reads the found lines, next steps and write-up too, not only the paragraph.
+ */
+export function briefRest(b: Brief): string {
+  return [part("Found", b.found), part("Missing", b.missing), nextPart(b.next), b.writeUp].filter(Boolean).join("\n\n").trim();
+}
+
 export function briefText(b: Brief): string {
-  const part = (head: string, xs: string[]) => (xs.length ? `${head}: ${xs.map((x) => x.replace(/[.\s]+$/, "")).join("; ")}.` : "");
   return [
     /[.!?…]$/.test(b.line) ? b.line : `${b.line}.`,
     part("Found", b.found),
     part("Missing", b.missing),
-    b.next.length ? `Next: ${b.next.map((n) => `${n.for === "agent" ? "(next run) " : ""}${n.text.replace(/[.\s]+$/, "")}`).join("; ")}.` : "",
+    nextPart(b.next),
     b.writeUp ? `\n\n${b.writeUp}` : "",
   ].filter(Boolean).join(" ").replace(/ \n\n/g, "\n\n").trim();
 }

@@ -62,7 +62,7 @@ export const GROUP_LABEL: Record<MemoryGroup, string> = {
   working: "Working memory",
 };
 /** Loaded in this order. When over budget, lines are dropped from the end of this list first. */
-// how-tos (agent desk slice 4) became skills (docs/skills.md, skills library slice 1): they load as the run's skills list
+// how-tos (agent desk slice 4) became skills, which were removed (decided 2026-12-22)
 const ORDER: MemoryGroup[] = ["crew", "department", "standing_order", "focus", "left_off", "note", "lesson", "working"];
 // where it left off (agent desk slice 1) is one short note its next run needs first, so the budget never trims it
 const NEVER_TRIMMED = new Set<MemoryGroup>(["crew", "department", "standing_order", "left_off"]);
@@ -543,11 +543,10 @@ export async function lessonRow(id: string) {
 
 /**
  * Keeps a waiting lesson where a person picked (core/lessons.ts checked the role and the department): for the agent (it
- * stays a lesson line it loads), for its department or everyone (the row moves there, keeping its evidence), or into a
- * Handbook draft (the row is closed here; the draft waits for the owner's Keep on the Handbook). A kept line is the
+ * stays a lesson line it loads), or for its department or everyone (the row moves there, keeping its evidence). A kept line is the
  * person's choice of words, so it loads as a note; it never changes a cap or what an agent may do.
  */
-export async function keepLesson(id: string, where: KeepWhere, deptId: string | null, what?: string, row?: MemoryRow): Promise<void> {
+export async function keepLesson(id: string, where: KeepWhere, deptId: string | null, row?: MemoryRow): Promise<void> {
   const r = row ?? await lessonRow(id);
   if (r.state !== "proposed") throw new Error("Only a waiting lesson can be kept.");
   const ev = lessonEvidence(r.evidence) ?? { by: r.agent_id ?? "", items: [] };
@@ -558,19 +557,13 @@ export async function keepLesson(id: string, where: KeepWhere, deptId: string | 
   const trust = fromOutside(r.source_tag) || r.source === "approval" ? "data" : "note";
   const patch = where === "agent" ? { state: "kept", trust, evidence }
     : where === "department" ? { state: "kept", trust, grp: "department", agent_id: null, department_id: deptId, evidence }
-    : where === "everyone" ? { state: "kept", trust, grp: "crew", agent_id: null, evidence }
-    : { state: "discarded", evidence };
+    : { state: "kept", trust, grp: "crew", agent_id: null, evidence };
   if (where === "department" && !deptId) throw new Error("That agent isn't in a department.");
   const { data, error } = await db().from("agent_memory").update({ ...patch, decided_at: now, updated_at: now }).eq("id", id).eq("state", "proposed").select("id");
   if (error) throw new Error(error.message);
   if (!data?.length) throw new Error("Someone decided that lesson already.");
-  const to = where === "agent" ? "" : where === "handbook" ? `, into ${what ?? "a Handbook draft"}` : where === "department" ? ", for its department" : ", for everyone";
+  const to = where === "agent" ? "" : where === "department" ? ", for its department" : ", for everyone";
   await logEvent({ memory_id: id, agent_id: where === "agent" ? r.agent_id : null, ...(where === "department" ? { department_id: deptId } : {}), kind: "kept", before: null, after: r.text, by: `${actor()}${to}` });
-}
-
-/** Puts a lesson claimed for a Handbook draft back to waiting when the draft couldn't be saved. */
-export async function reopenLesson(id: string, evidence: unknown): Promise<void> {
-  await db().from("agent_memory").update({ state: "proposed", decided_at: null, updated_at: new Date().toISOString(), evidence }).eq("id", id).eq("state", "discarded");
 }
 
 export async function discardLesson(id: string) {

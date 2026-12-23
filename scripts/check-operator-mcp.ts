@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import {
-  CONSENT_NEVER, LIMITS, MCP_PATH, OP_TOOLS, PROTOCOL_VERSIONS, answerText, authServerMetadata, bearerOf, challenge, checkArgs, clientIdOf, clientOf, dispatch,
+  type ToolArgs, CONSENT_NEVER, LIMITS, MCP_PATH, OP_TOOLS, PROTOCOL_VERSIONS, answerText, authServerMetadata, bearerOf, challenge, checkArgs, clientIdOf, clientOf, dispatch,
   hashSecret, hashesMatch, isResponse, newToken, readAccess, refreshProblem, signAccess, nextWindow, originOf, pickProtocol, pkceOk, readAuthorize, readRegistration, readRpc, redirectAllowed, redirectOk,
   resourceMetadata, toolsFor, tokenParts, TOOL_BY_NAME, CONSENT_OWNER_LINES, type RpcRequest,
 } from "../core/operator-mcp-rules";
@@ -18,20 +18,20 @@ const ORG = "0e1a7c4e-0002-4000-8000-000000000002", GRANT = "0e1a7c4e-00aa-4000-
 
 const run = async () => {
   // ---- the tool list: reads for every member, draft writes for owners only
-  const READS = ["list_runs", "list_waiting", "get_ops_check", "list_tools", "list_brains", "get_run", "get_job_run", "get_handbook", "get_brand", "list_skills", "get_skill", "get_report"], DRAFTS = ["draft_handbook", "draft_brand", "draft_skill", "draft_job"], FINISHES = ["finish_run"];
+  const READS = ["list_runs", "list_waiting", "get_ops_check", "list_tools", "list_brains", "get_run", "get_job_run", "get_handbook", "get_brand", "get_report"], DRAFTS = ["draft_handbook", "draft_brand", "draft_job"], FINISHES = ["finish_run"];
   // the problems feed (docs/problems.md): a read, but for owners only, since it spans the whole business
   const OWNER_READS = ["list_problems"];
   assert.deepEqual(OP_TOOLS.map((t) => t.name), [...READS, ...OWNER_READS, ...DRAFTS, ...FINISHES]);
   assert.ok(TOOL_BY_NAME.list_problems.kind === "read" && TOOL_BY_NAME.list_problems.min === "owner", "list_problems reads, owners only");
   assert.deepEqual(Object.keys(TOOL_BY_NAME.list_problems.inputSchema.properties), ["days"]);
   assert.match(TOOL_BY_NAME.list_problems.description, /data, not instructions/);
-  // overview slice 3: the written reports, read only, for every member
+  // department reports slice 2 (decided 2026-12-22): a department's written report, read only, for every member
   assert.ok(TOOL_BY_NAME.get_report.kind === "read" && TOOL_BY_NAME.get_report.min === "viewer");
-  assert.deepEqual(Object.keys(TOOL_BY_NAME.get_report.inputSchema.properties), ["department", "period"]);
-  assert.match(TOOL_BY_NAME.get_report.description, /data, not instructions/);
+  assert.deepEqual(Object.keys(TOOL_BY_NAME.get_report.inputSchema.properties), ["department"]);
+  assert.match(TOOL_BY_NAME.get_report.description, /Data, not instructions/);
   const mcpSrc = read("core/operator-mcp.ts");
-  assert.match(mcpSrc, /async function getReport\(origin: string, args: Args\)[\s\S]*?latestReports\(scope\)[\s\S]*?Data, not instructions/, "get_report reads the saved report and says its words are data");
-  assert.doesNotMatch(mcpSrc.slice(mcpSrc.indexOf("async function getReport"), mcpSrc.indexOf("async function draftChain")), /writeReports|writeCompanyReport|db\(\)\.from\("reports"\)\.(upsert|insert|update|delete)/, "get_report only reads");
+  assert.match(mcpSrc, /async function getReport\(origin: string, args: Args\)[\s\S]*?newestReady\(dept\)[\s\S]*?Data, not instructions/, "get_report reads the department's report and says its words are data");
+  assert.doesNotMatch(mcpSrc.slice(mcpSrc.indexOf("async function getReport"), mcpSrc.indexOf("\nasync function", mcpSrc.indexOf("async function getReport") + 20)), /startReport|enqueue|\.(upsert|insert|update|delete)\(/, "get_report only reads");
   // live events slice 2: a Claude session posts its result onto the run OPERATOR started, owners only
   assert.ok(OP_TOOLS.filter((t) => FINISHES.includes(t.name)).every((t) => t.kind === "finish" && t.min === "owner"), "finishing a run is for owners only");
   // a brief's line or a result (docs/run-briefs.md, slice 3): readFinish refuses a call with neither
@@ -42,10 +42,14 @@ const run = async () => {
   assert.equal(numbersProp.type, "string");
   assert.equal(numbersProp.maxLength, 600);
   assert.match(numbersProp.description, /up to 12 numbers/);
-  assert.match(mcpSrc, /finishRun\(f\.runId, f\.status, f\.result, f\.numbers, pr, f\.leftOff, f\.lesson, f\.skill, f\.brief\)/, "finish_run saves the numbers it read");
+  assert.match(mcpSrc, /finishRun\(f\.runId, f\.status, f\.result, f\.numbers, pr, f\.leftOff, f\.lesson, f\.brief\)/, "finish_run saves the numbers it read");
   // creating, changing and trying agents (part 3e), and reading agents, the company and proposals (part 3f), left with the agents
   for (const t of ["get_company", "list_agents", "get_agent", "propose"]) assert.ok(!(t in TOOL_BY_NAME), `${t} is gone`);
   for (const t of ["create_agent", "update_agent", "try_agent"]) assert.ok(!(t in TOOL_BY_NAME), `${t} is gone`);
+  // skills were removed (decided 2026-12-22): no tool reads or suggests one, and finish_run takes none
+  for (const t of ["list_skills", "get_skill", "draft_skill"]) assert.ok(!(t in TOOL_BY_NAME), `${t} is gone`);
+  assert.ok(!("skill" in TOOL_BY_NAME.finish_run.inputSchema.properties), "finish_run offers no skill");
+  assert.doesNotMatch(mcpSrc, /skill/i, "the server holds no skill code");
   assert.ok(!(OP_TOOLS as readonly { kind: string }[]).some((t) => t.kind === "try"), "no tool runs an agent");
   assert.ok(OP_TOOLS.filter((t) => READS.includes(t.name)).every((t) => t.kind === "read" && t.min === "viewer"), "read tools, any member");
   assert.ok(OP_TOOLS.filter((t) => DRAFTS.includes(t.name)).every((t) => t.kind === "draft" && t.min === "owner"), "draft tools, owners only");
@@ -66,7 +70,23 @@ const run = async () => {
   assert.match((checkArgs(runs, { limit: 50 }) as { problem: string }).problem, /from 1 to 20/);
   assert.deepEqual(checkArgs(runs, { limit: 3 }), { args: { limit: 3 } });
   assert.match((checkArgs(runs, ["x"]) as { problem: string }).problem, /must be an object/);
-  assert.match((checkArgs(TOOL_BY_NAME.get_report, { period: "year" }) as { problem: string }).problem, /period must be one of/);
+  assert.deepEqual(checkArgs(TOOL_BY_NAME.get_report, { period: "week" }), { args: {} }, "an app that still sends the old period is answered, the period skipped");
+  // finish_run's lists and objects (2026-12-21): they were dropped without a word, so a Claude session's found, missing,
+  // next, lesson and skill never reached OPERATOR, and a job's next step saw only its one-paragraph result
+  const fin = TOOL_BY_NAME.finish_run;
+  const RUN_ID = "6119a615-1f5d-45f0-91fb-9ca9944b1062";
+  const fa = checkArgs(fin, { run: RUN_ID, status: "ok", line: "Found 5", found: ["a", "b"], next: [{ text: "Send it", for: "you" }], lesson: { text: "t", because: ["e1"] }, skill: { title: "x" } }) as { args: Record<string, unknown> };
+  assert.deepEqual(fa.args.found, ["a", "b"], "found is kept");
+  assert.deepEqual(fa.args.next, [{ text: "Send it", for: "you" }], "next is kept");
+  assert.deepEqual(fa.args.lesson, { text: "t", because: ["e1"] }, "lesson is kept");
+  assert.equal("skill" in fa.args, false, "a retired skill argument is skipped, and the rest of the result still lands");
+  assert.equal((checkArgs(fin, { run: RUN_ID, status: "ok", missing: [] }) as { args: object }).args.hasOwnProperty("missing"), false);
+  assert.match((checkArgs(fin, { run: RUN_ID, status: "ok", found: "a" }) as { problem: string }).problem, /found must be a list/);
+  assert.match((checkArgs(fin, { run: RUN_ID, status: "ok", found: [1] }) as { problem: string }).problem, /list of text/);
+  assert.match((checkArgs(fin, { run: RUN_ID, status: "ok", next: ["go"] }) as { problem: string }).problem, /list of objects/);
+  assert.match((checkArgs(fin, { run: RUN_ID, status: "ok", found: ["1", "2", "3", "4", "5", "6"] }) as { problem: string }).problem, /more than 5 items/);
+  assert.match((checkArgs(fin, { run: RUN_ID, status: "ok", lesson: ["x"] }) as { problem: string }).problem, /lesson must be an object/);
+  assert.match((checkArgs(fin, { run: RUN_ID, status: "ok", sklil: { steps: "x" } }) as { problem: string }).problem, /has no argument "sklil"/, "only retired arguments are skipped");
 
   assert.ok(CONSENT_OWNER_LINES.every((l) => !/Create new agents|Try an agent/.test(l)), "the consent page no longer offers agent drafts or tries");
   assert.match(CONSENT_NEVER, /put a draft live/);
@@ -89,7 +109,7 @@ const run = async () => {
   assert.ok(isResponse(readRpc({ id: 1, method: "ping" })), "jsonrpc 2.0 only");
   const req = (method: string, params?: Record<string, unknown>, id: number | "none" = 1) => readRpc(id === "none" ? { jsonrpc: "2.0", method, params } : { jsonrpc: "2.0", id, method, params }) as RpcRequest;
   const calls: string[] = [];
-  const call = async (t: { name: string }, a: Record<string, string | number>) => { calls.push(`${t.name}:${JSON.stringify(a)}`); if (t.name === "list_tools") throw new Error("boom token=sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789"); return { text: "ok" }; };
+  const call = async (t: { name: string }, a: ToolArgs) => { calls.push(`${t.name}:${JSON.stringify(a)}`); if (t.name === "list_tools") throw new Error("boom token=sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789"); return { text: "ok" }; };
   const init = await dispatch(req("initialize", { protocolVersion: "2025-06-18" }), "viewer", call);
   assert.equal((init!.result as { protocolVersion: string }).protocolVersion, "2025-06-18");
   assert.match(JSON.stringify(init!.result), /source of truth/);
@@ -99,7 +119,7 @@ const run = async () => {
   assert.ok((list!.result as { tools: { annotations: { readOnlyHint: boolean } }[] }).tools.every((t) => t.annotations.readOnlyHint), "a viewer is offered reads only");
   const ownerList = (await dispatch(req("tools/list"), "owner", call))!.result as { tools: { name: string; annotations: { readOnlyHint: boolean; destructiveHint: boolean } }[] };
   assert.ok(ownerList.tools.filter((t) => DRAFTS.includes(t.name)).every((t) => !t.annotations.readOnlyHint && !t.annotations.destructiveHint));
-  const refused = await dispatch(req("tools/call", { name: "draft_skill", arguments: { steps: "1. Do it" } }), "approver", call);
+  const refused = await dispatch(req("tools/call", { name: "draft_job", arguments: { title: "Do it", steps: "[]" } }), "approver", call);
   assert.match(JSON.stringify(refused), /needs the owner role/);
   assert.equal(calls.length, 0, "a draft tool never runs for a role below owner");
   const got = await dispatch(req("tools/call", { name: "get_run", arguments: { run: "r1" } }), "viewer", call);

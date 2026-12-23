@@ -12,6 +12,7 @@ import "server-only";
 //
 // A pasted document goes in as data in a marked block. Nothing here runs, starts or changes an agent, and nothing
 // sends, pays or posts.
+import { thinkingNow } from "@/core/thinking";
 import { orgTz } from "@/core/tz";
 import { db } from "@/core/db";
 import { loadSpec, type AgentSpec } from "@/core/agent-spec";
@@ -110,13 +111,16 @@ export async function interviewTurn(section: SectionId, next: InterviewLine, by:
   const keptMine = await keepLine(section, { role: "owner", kind: next.kind, text: next.text, made_by: by });
   const held = { step: null as number | null, draftId: null as string | null };
   const chatTools = [onQuestionTool(section, held), draftSectionTool(section, by, held)];
-  const model = interviewModel(base.model, modelDef(base.model)?.out);
+  // the business's thinking model when the owner picked one (docs/thinking-model.md), else the seat's own; the floor holds
+  const think = await thinkingNow().catch(() => null);
+  const picked = think?.setting.model && think.model === think.setting.model ? think.model : null;
+  const model = interviewModel(picked ?? base.model, modelDef(picked ?? base.model)?.out);
   const spec: AgentSpec = {
     ...base,
     model,
     directive: interviewDirective({ name: base.name, business: biz.name, section, kept }),
     goodResult: "One short reply: at most a notice and one question, or what you drafted. At most about 90 words.",
-    effort: interviewEffort(base.effort),
+    effort: interviewEffort(picked && think ? think.wire : base.effort),
     // the interview reads nothing but the conversation and the kept book (already in the job and the brand card)
     tools: chatTools.map((t) => t.id),
     limits: { maxSteps: 6, maxCostUsd: INTERVIEW_CAP_USD },

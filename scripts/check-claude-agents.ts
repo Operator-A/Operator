@@ -87,6 +87,14 @@ assert.match((readNumbers("1st: 3") as { problem: string }).problem, /name: valu
 assert.match((readFinish({ run: RUN, status: "ok", result: "r", numbers: "oops" }) as { problem: string }).problem, /name: value/, "bad numbers refuse the whole result");
 assert.deepEqual((readFinish({ run: RUN, status: "ok", result: "r", numbers: "orders: 3" }) as { numbers: object }).numbers, { orders: 3 });
 assert.match(read("core/claude-agents.ts"), /\{ \.\.\.\(\(data\.metrics.*\.\.\.numbers \}/, "finishRun merges the numbers into the run's metrics");
+// a result and a brief together (2026-12-21): the brief's found lines, next steps and write-up follow the result, so a job's
+// next step reads them (a Claude task step hands on only the result); a brief alone is laid out as before
+{
+  const both = readFinish({ run: RUN, status: "ok", result: "Found 2 leads.", line: "Found 2 leads", found: ["Rockman: draft saved", "Comadre: no email"], next: [{ text: "Send the Rockman draft", for: "you" }], write_up: "To: Rockman\nHi there" }) as { result: string };
+  assert.equal(both.result, "Found 2 leads.\n\nFound: Rockman: draft saved; Comadre: no email.\n\nNext: Send the Rockman draft.\n\nTo: Rockman\nHi there");
+  assert.equal((readFinish({ run: RUN, status: "ok", result: "Only this.", line: "Only this" }) as { result: string }).result, "Only this.", "nothing more to add");
+  assert.equal((readFinish({ run: RUN, status: "ok", line: "Found 2", found: ["a"] }) as { result: string }).result, "Found 2. Found: a.");
+}
 assert.match((readFinish({ run: "x", status: "ok", result: "r" }) as { problem: string }).problem, /run id/);
 assert.match((readFinish({ run: RUN, status: "done", result: "r" }) as { problem: string }).problem, /ok or failed/);
 assert.match((readFinish({ run: RUN, status: "ok", result: " " }) as { problem: string }).problem, /result/);

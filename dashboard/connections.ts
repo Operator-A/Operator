@@ -60,12 +60,12 @@ export const CONNECTIONS: Connection[] = [
     checks: [{ key: "mercury", label: "Bank", setup: "Tap Connect and sign in to Mercury, picking the business’s Mercury org. Pick the accounts that count as cash (all, or a comma list) on Settings > Where things go." }],
   },
   {
-    id: "gmail", name: "Gmail", sub: "Receipts in, emails out", builtIn: false, mcp: "gmail_read", mcpMore: ["gmail"],
-    does: "Finds receipts in your mailbox, and drafts or sends lead emails when you say so.",
+    id: "gmail", name: "Gmail", sub: "Mail in, emails out", builtIn: false, mcp: "gmail_read", mcpMore: ["gmail"],
+    does: "Job steps search and read your mail, and draft or send lead emails when you say so.",
     never: ["Email an address a web page or email gave it", "Delete or archive mail", "Change Gmail settings"],
     floor: { title: "Email floor", line: "Stop replies end all messages. Daily email cap. Code adds a stop line." },
     checks: [
-      { key: "gmail_read", label: "Receipts (read only)", setup: "Tap Connect under Gmail (read only) and sign in to the business’s mailbox. Needs GMAIL_CLIENT_ID and GMAIL_CLIENT_SECRET in Vercel.", tools: ["report_books_sync"] },
+      { key: "gmail_read", label: "Read mail", setup: "Tap Connect under Gmail (read only) and sign in to the business’s mailbox. Needs GMAIL_CLIENT_ID and GMAIL_CLIENT_SECRET in Vercel.", tools: ["gmail_search_mail", "gmail_read_mail", "report_books_sync"] },
       { key: "gmail", label: "Drafts and sends", tools: ["gmail_draft_lead", "gmail_send_lead"], setup: "Tap Connect under Gmail drafts and sends and sign in to the same mailbox." },
     ],
   },
@@ -301,10 +301,10 @@ export const usersOf = (id: ConnId, grants: Grants) => Object.keys(grants).filte
 
 
 /** Agents whose saved setup has a tool that needs this check. */
-/** The sidebar's note on Connections: tools an agent uses that aren't set up yet, as setup to do, not a fault. */
-export function toConnect(health: Record<IntegrationId, boolean>, grants: Grants): string | undefined {
-  const n = CONNECTIONS.filter((c) => !c.builtIn && !isSetUp(c, health) && usersOf(c.id, grants).length > 0).length;
-  return n ? `${n} to connect` : undefined;
+/** The sidebar's count on Connections: tools a job step uses that aren't set up yet, as setup to do, not a fault (a small
+ * badge since the report page redesign, decided 2026-12-23: the words ran into the label). */
+export function toConnect(health: Record<IntegrationId, boolean>, grants: Grants): number {
+  return CONNECTIONS.filter((c) => !c.builtIn && !isSetUp(c, health) && usersOf(c.id, grants).length > 0).length;
 }
 
 export function usersOfCheck(c: Connection, k: Check, grants: Grants): string[] {

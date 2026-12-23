@@ -193,7 +193,7 @@ export const MCP_SERVERS = {
   gmail_read: {
     id: "gmail_read",
     name: "Gmail (read only)",
-    job: "Receipt matching reads mail with it. It can’t change anything in Gmail.",
+    job: "Job steps search and read mail with it. It can’t change anything in Gmail.",
     scopeWords: "read mail, nothing else",
     // Our own server (integrations/gmail-server.ts) over Gmail's API. Google's Gmail MCP server is a
     // preview program with no self-registration and no attachment download, which Quinn needs for
@@ -205,7 +205,7 @@ export const MCP_SERVERS = {
     reportTools: [],
     scopes: ["https://www.googleapis.com/auth/gmail.readonly"],
     writeTools: [],
-    signInHint: "Sign in as the business mailbox the receipts come to, and leave the one box Google shows ticked.",
+    signInHint: "Sign in as the business mailbox your bills, receipts and customer mail come to, and leave the one box Google shows ticked.",
   },
   gmail: {
     id: "gmail",

@@ -17,7 +17,7 @@ const AUDITED = [
   // the builder and the flow
   "graduateAgent", "skipTraining", "sendBackToTraining", "rehireAgent", "goBack",
   // Connections
-  "mcpDisconnect", "mcpSaveKey", "claudeSaveKey", "claudeRemoveKey", "claudeSetVia", "modelSaveKey", "modelRemoveKey", "hookSaveSecret", "hookMakeAddress", "hookRemove", "vaultReseal", "klaviyoPickList", "ga4PickProperty", "githubSetRepo", "metaSetTarget", "metaSetAccount", "customAdd", "customScopes", "customKey", "customToolOn", "customToolOff", "hostedToolUse", "customNumbers", "customPause", "customRemove",
+  "mcpDisconnect", "mcpSaveKey", "claudeSaveKey", "claudeRemoveKey", "claudeSetVia", "modelSaveKey", "modelRemoveKey", "hookSaveSecret", "hookMakeAddress", "hookRemove", "vaultReseal", "vaultChangeKey", "klaviyoPickList", "ga4PickProperty", "githubSetRepo", "metaSetTarget", "metaSetAccount", "customAdd", "customScopes", "customKey", "customToolOn", "customToolOff", "hostedToolUse", "customNumbers", "customPause", "customRemove",
   // people and roles
   "peopleAdd", "peopleSetRole", "peopleRemove",
   // the business's own words, which every agent is told
@@ -38,10 +38,6 @@ const AUDITED = [
   "allowApp", "disconnectApp",
   // Claude tasks (decided 2026-12-14): the owner's scheduled tasks a job step may start
   "addTask", "renameTask", "newTaskToken", "forgetTask",
-  // the skills library (docs/skills.md, skills library slice 1): what agents follow when a task fits
-  "newSkill", "saveSkill", "goBackSkillAt", "setSkillOn",
-  // slice 2: the owner keeps or discards a suggestion, and adds a kept lesson to a skill
-  "keepSkillSuggestion", "discardSkillSuggestion", "addCatalogSkill", "importSkillMd", "takeSkillUpdate",
 ];
 
 // not audited: they change nothing an agent may do, spend or reach, or keep their own history
@@ -70,7 +66,7 @@ const NOT_AUDITED: Record<string, string> = {
   reviseWithTalk: "sends the card back through sendBackCard, which audits",
 };
 
-const files = ["dashboard/actions.ts", "dashboard/orgActions.ts", "dashboard/connectionActions.ts", "dashboard/peopleActions.ts", "dashboard/setupActions.ts", "dashboard/setupCheckActions.ts", "dashboard/mcpActions.ts", "dashboard/skillActions.ts", "dashboard/editActions.ts", "dashboard/inboxActions.ts"];
+const files = ["dashboard/actions.ts", "dashboard/orgActions.ts", "dashboard/connectionActions.ts", "dashboard/peopleActions.ts", "dashboard/setupActions.ts", "dashboard/setupCheckActions.ts", "dashboard/mcpActions.ts", "dashboard/editActions.ts", "dashboard/inboxActions.ts"];
 const seen = new Set<string>();
 for (const f of files) {
   const src = readFileSync(f, "utf8");
