@@ -67,8 +67,32 @@ A report still writing after 8 minutes is shown as stopped.
 The old `reports` table (written until 2026-12-15) is no longer read: slice 2 moved `get_report` to these reports and deleted
 `core/reports.ts` and `core/report-rules.ts`. Dropping the table itself waits for the owner's go.
 
-## Coming next
+## Goals
 
-- Slice 3: goals per department, with progress worked out in code.
+Slice 3 (decided 2026-12-22). A department's goals sit under the tiles on its newest report, as in the approved mockup: each
+goal's number now against its target, a bar and a note. Only the owner adds or drops one (`setDeptGoal`, `dropDeptGoal`,
+`asRole("owner")`, logged on Audit), at most 6 per department (`GOAL_CAPS` in `core/dept-goal-rules.ts`). A goal is:
+
+- a name (3 to 90 characters, no link, email address or phone number),
+- one of the numbers the department's jobs save, picked from the newest report's numbers (by job and key, never typed),
+- a target above 0 (the start is the number when the goal is set, so a goal can grow a number or cut one),
+- a date if it has one.
+
+Everything else is worked out in code (`goalView`): the number now is the newest report's latest reading of that job's
+number; the bar is how far it has moved from the start to the target; with a date, a goal is **on pace** when the share done
+is at least the share of time gone (5 points of slack), else **behind**, with what is left and the days left. A goal whose
+number no job in the department saves any more, or an old goal with no target, says **Not measured**, and the next report
+adds code's own New job suggestion to measure it. Goals go into the report's prompt fenced as data, with their numbers added
+to the ones the report may use; a goal never changes a job, a cap or what a step may do, and the gateway and integrations
+never read it (lint). A dropped goal is kept as dropped, never deleted.
+
+Each report keeps the numbers it saw (`numbers` on its body, at most 24), so goals are measured and picked without reading
+the runs again.
+
+Migration `20270330090000_dept_goals.sql` (additive): `goals.department` (the label on jobs), `goals.job_id` and
+`goals.number_key`, and the old org-chart `department_id` is no longer required. Old goals whose department matches a label
+on the business's jobs (case aside) take that label and keep their old measure as the number they look for, so they read Not
+measured until a job of that department saves it. Until the migration is applied the page shows no goals and Save goal
+says the migration is needed.
 
 Run: `npm run check:dept-report`.

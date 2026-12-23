@@ -7,7 +7,9 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
-import { writeReport } from "@/dashboard/reportActions";
+import { dropDeptGoal, setDeptGoal, writeReport } from "@/dashboard/reportActions";
+import { Select } from "@/dashboard/components/select";
+import { GOAL_CAPS, type GoalPick, type GoalView } from "@/core/dept-goal-rules";
 import { setPhoneTitle } from "@/dashboard/phone-title-store";
 import { REPORT_CAPS, rangeWords, reportAt, reportHref, stageWords, type PageReport, type PastReport, type RangeChip, type ReportBody, type ReportRange, type ReportState } from "@/core/dept-report-rules";
 
@@ -79,7 +81,7 @@ function useLive(on: boolean, round = 0): LiveReport[] | null {
 }
 
 /** What a report page and the Jobs side panel show (core/dept-reports.ts reportView). */
-export interface ReportViewData { report: PageReport | null; newest: boolean; past: readonly PastReport[]; ranges: readonly RangeChip[]; jobs: number; titles: readonly string[]; missing?: string }
+export interface ReportViewData { report: PageReport | null; newest: boolean; past: readonly PastReport[]; ranges: readonly RangeChip[]; jobs: number; titles: readonly string[]; goals: readonly GoalView[]; numbers: readonly GoalPick[]; missing?: string }
 
 /**
  * The report: what it would read and Write a report, the writing screen, the report, or why it stopped; on its own page (the
@@ -107,7 +109,8 @@ export function ReportPage({ dept, view, canWrite, owner, where }: { dept: strin
       {!view.newest && <p className="dr-older">An earlier report. <Link href={to} scroll={false}>See the newest</Link></p>}
       {report?.state === "ready" && view.newest && canWrite && <WriteBar dept={dept} ranges={view.ranges} range={range} pick={setRange} to={to} label="Write again" dark={false} />}
       {writing ? <Writing dept={dept} report={report} titles={view.titles} where={where} onDone={done} />
-        : report?.state === "ready" && report.body ? <Report body={report.body} meta={`Written ${report.written} · ${report.model} · ${report.cents} · every number counted in code`} owner={owner} />
+        : report?.state === "ready" && report.body ? <Report body={report.body} meta={`Written ${report.written} · ${report.model} · ${report.cents} · every number counted in code`} owner={owner}
+            goals={view.newest ? <Goals dept={dept} goals={view.goals} numbers={view.numbers} owner={owner} /> : null} />
         : <Start dept={dept} jobs={view.jobs} runs={chip?.runs ?? 0} canWrite={canWrite} stopped={report?.state === "failed" ? report.error : null}
             bar={<WriteBar dept={dept} ranges={view.ranges} range={range} pick={setRange} to={to} label={report?.state === "failed" ? "Try again" : "Write a report"} />} />}
       {view.past.length > 0 && (
@@ -189,10 +192,65 @@ function Writing({ dept, report, titles, where, onDone }: { dept: string; report
 }
 
 const TONE_CLS: Readonly<Record<string, string>> = { good: "good", bad: "bad", plain: "" };
+const GOAL_CLS: Readonly<Record<GoalView["state"], string>> = { done: "good", on_pace: "good", behind: "bad", no_date: "", not_measured: "off" };
+
+/**
+ * Your goals (slice 3): each goal's number now against its target, a bar and a note, every number and word worked out in code
+ * (core/dept-goal-rules.ts). The owner adds one from the numbers this department's jobs save, or drops one.
+ */
+function Goals({ dept, goals, numbers, owner }: { dept: string; goals: readonly GoalView[]; numbers: readonly GoalPick[]; owner: boolean }) {
+  const [adding, setAdding] = useState(false);
+  const [busy, start] = useTransition();
+  const [err, setErr] = useState<string | null>(null);
+  const [f, setF] = useState({ title: "", number: numbers[0]?.value ?? "", target: "", due: "" });
+  if (!goals.length && !owner) return null;
+  const save = () => start(async () => {
+    setErr(null);
+    const r = await setDeptGoal(dept, f).catch(() => ({ ok: false, text: "Something went wrong." }));
+    if (!r.ok) { setErr(r.text); return; }
+    setAdding(false); setF({ title: "", number: numbers[0]?.value ?? "", target: "", due: "" });
+  });
+  const drop = (id: string) => start(async () => { setErr(null); const r = await dropDeptGoal(dept, id).catch(() => ({ ok: false, text: "Something went wrong." })); if (!r.ok) setErr(r.text); });
+  const picked = numbers.find((n) => n.value === f.number);
+  return (
+    <div className="dr-goals">
+      <h3 className="dr-h4">Your goals</h3>
+      {goals.map((g) => (
+        <div key={g.id} className={`dr-goal ${GOAL_CLS[g.state]}`}>
+          <div className="dr-gtop"><span>{g.title}</span><b>{g.now == null ? "not measured" : `${g.now} of ${g.target}`}</b></div>
+          <div className="dr-gbar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={g.pct} aria-label={g.title}><i style={{ width: `${Math.max(g.pct, 2)}%` }} /></div>
+          <span className="dr-gnote">{g.note}{owner && <> <button type="button" className="dr-glink" disabled={busy} onClick={() => drop(g.id)}>Drop</button></>}</span>
+        </div>
+      ))}
+      {owner && !adding && goals.length < GOAL_CAPS.perDept && (
+        numbers.length ? <button type="button" className="dr-pill dr-gadd" onClick={() => setAdding(true)}>Add a goal</button>
+          : <span className="dr-small">Goals are measured from the numbers this department&rsquo;s jobs save. None of its jobs saves one yet.</span>
+      )}
+      {owner && adding && (
+        <form className="dr-gform" onSubmit={(e) => { e.preventDefault(); save(); }}>
+          <label><span>Goal</span><input value={f.title} maxLength={GOAL_CAPS.title} placeholder="Grow runway to 12 months" onChange={(e) => setF({ ...f, title: e.target.value })} required /></label>
+          <label><span>Measured by</span>
+            <Select id={`dr-gnum-${dept}`} title="Measured by" value={f.number} onChange={(v) => setF({ ...f, number: v })} options={numbers.map((n) => ({ value: n.value, label: n.label, hint: n.job }))} />
+          </label>
+          {picked && <span className="dr-small">Now {picked.now}</span>}
+          <div className="dr-grow">
+            <label><span>Target</span><input inputMode="decimal" value={f.target} onChange={(e) => setF({ ...f, target: e.target.value })} required /></label>
+            <label><span>By (optional)</span><input type="date" value={f.due} onChange={(e) => setF({ ...f, due: e.target.value })} /></label>
+          </div>
+          <div className="dr-gacts">
+            <button type="submit" className="dr-pill dark" disabled={busy}>{busy ? "Saving…" : "Save goal"}</button>
+            <button type="button" className="dr-pill" onClick={() => { setAdding(false); setErr(null); }}>Cancel</button>
+          </div>
+        </form>
+      )}
+      {err && <span className="dr-err" role="alert">{err}</span>}
+    </div>
+  );
+}
 const KIND_WORDS: Readonly<Record<string, string>> = { you: "For you", change: "Change a job", new: "New job" };
 
 /** The report: Results, then Job runs, then Suggestions (the order decided 2026-12-22). */
-export function Report({ body, meta, owner }: { body: ReportBody; meta: string; owner: boolean }) {
+export function Report({ body, meta, owner, goals }: { body: ReportBody; meta: string; owner: boolean; goals?: ReactNode }) {
   return (
     <div className="dr-report">
       <span className="dr-meta">{meta}</span>
@@ -204,6 +262,7 @@ export function Report({ body, meta, owner }: { body: ReportBody; meta: string; 
             {body.tiles.map((t) => <div key={t.label + t.job} className="dr-tile" title={t.job}><b>{t.value}</b><span>{t.label}</span><span className={`dr-chg ${TONE_CLS[t.tone]}`}>{t.change}</span></div>)}
           </div>
         )}
+        {goals}
         {body.means.length > 0 && <>
           <h3 className="dr-h4">What it means</h3>
           <ul className="dr-means">

@@ -7,6 +7,7 @@ import { revalidatePath } from "next/cache";
 import { asRole } from "./data";
 import { selfOrigin } from "./aiConnect";
 import { startReport } from "@/core/dept-reports";
+import { addGoal, dropGoal } from "@/core/dept-goals";
 import { reportHref } from "@/core/dept-report-rules";
 
 export async function writeReport(dept: string, range?: string): Promise<{ ok: boolean; text: string; id?: string; href?: string }> {
@@ -17,5 +18,25 @@ export async function writeReport(dept: string, range?: string): Promise<{ ok: b
     revalidatePath(reportHref(dept));
     revalidatePath("/jobs"); // the Jobs side panel shows it on a wide screen (slice 2)
     return { ...res, href: reportHref(dept) };
+  } catch (e) { return { ok: false, text: e instanceof Error ? e.message.slice(0, 300) : String(e) }; }
+}
+
+// A department's goals (slice 3): only the owner sets or drops one, on the department's report. A goal is measured in code
+// from the numbers the department's jobs save; it changes no job, cap or level. Logged on Audit.
+export async function setDeptGoal(dept: string, form: { title: string; number: string; target: string; due: string }): Promise<{ ok: boolean; text: string }> {
+  const { me, no } = await asRole("owner"); if (no) return no;
+  try {
+    const res = await addGoal(dept, form, me);
+    if (res.ok) { revalidatePath(reportHref(dept)); revalidatePath("/jobs"); }
+    return res;
+  } catch (e) { return { ok: false, text: e instanceof Error ? e.message.slice(0, 300) : String(e) }; }
+}
+
+export async function dropDeptGoal(dept: string, id: string): Promise<{ ok: boolean; text: string }> {
+  const { me, no } = await asRole("owner"); if (no) return no;
+  try {
+    const res = await dropGoal(dept, id, me);
+    if (res.ok) { revalidatePath(reportHref(dept)); revalidatePath("/jobs"); }
+    return res;
   } catch (e) { return { ok: false, text: e instanceof Error ? e.message.slice(0, 300) : String(e) }; }
 }

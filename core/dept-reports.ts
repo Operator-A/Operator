@@ -16,7 +16,9 @@ import { modelClient } from "@/integrations/llm";
 import { MODEL_LIST, modelDef } from "@/integrations/models";
 import { costUsd } from "@/integrations/anthropic";
 import { maxOutFor, tokensIn } from "@/core/revise-rules";
-import { runNumbers } from "@/core/recap-rules";
+import { numberWords, runNumbers } from "@/core/recap-rules";
+import { goalRows, goalViews } from "@/core/dept-goals";
+import { goalView, type GoalPick, type GoalView } from "@/core/dept-goal-rules";
 import { readStoredSummary } from "@/core/run-summary-rules";
 import type { JobStep } from "@/core/jobmap-rules";
 import { RANGES, RANGE_WORDS, REPORTER_NAME, REPORTER_PREFIX, REPORT_CAPS, REPORT_SYSTEM, REPORT_TRIGGER, jobRows, rangeStart, rangeWords, readDays, readDept, readRange, readReport, readSince, readStoredReport, reportNumbers, reportProblem, reportPrompt, reportRecord, resultNumbers, shownState, type InJob, type InRun, type PageReport, type PastReport, type RangeChip, type ReportBody, type ReportState } from "@/core/dept-report-rules";
@@ -69,10 +71,11 @@ const pageOf = (r: ShownReport, tz: string): PageReport => ({ id: r.id, state: r
  * earlier one `id` names; up to REPORT_CAPS.past earlier finished ones; and each range chip with the runs it would read. One
  * read round: the department's reports beside its jobs, then its real runs of the last 30 days (counted per chip in code).
  */
-export async function reportView(dept: string, id: string | null, tz: string, now: number = Date.now()): Promise<{ report: PageReport | null; newest: boolean; past: PastReport[]; ranges: RangeChip[]; jobs: number; titles: string[]; missing?: string }> {
-  const [r, j] = await Promise.all([
+export async function reportView(dept: string, id: string | null, tz: string, now: number = Date.now()): Promise<{ report: PageReport | null; newest: boolean; past: PastReport[]; ranges: RangeChip[]; jobs: number; titles: string[]; goals: GoalView[]; numbers: GoalPick[]; missing?: string }> {
+  const [r, j, g] = await Promise.all([
     db().from("dept_reports").select(COLS).eq("department", dept).order("created_at", { ascending: false }).limit(REPORT_CAPS.past + 4),
     db().from("job_maps").select("id, title").eq("state", "ready").eq("department", dept).order("updated_at", { ascending: false }).limit(100),
+    goalRows(dept),
   ]);
   const ids = (j.data ?? []).map((x) => x.id as string);
   const c = ids.length ? await db().from("job_map_runs").select("started_at").in("job_id", ids).eq("practice", false).neq("state", "running").gte("started_at", new Date(now - 30 * 864e5).toISOString()).limit(1000) : { data: [] };
@@ -80,12 +83,16 @@ export async function reportView(dept: string, id: string | null, tz: string, no
   const picked = (id && isUuid(id) ? list.find((x) => x.id === id) : null) ?? (id && isUuid(id) ? await one(id, dept, now) : null);
   const report = picked ?? list[0] ?? null;
   const lastTo = list.find((x) => x.state === "ready" && x.body?.to)?.body?.to ?? null;
+  // goals are measured against the newest finished report's numbers, the ones the owner picks a new goal from (slice 3)
+  const saved = list.find((x) => x.state === "ready" && x.body)?.body?.numbers ?? [];
+  const goals = g.map((x) => goalView(x, saved, now));
+  const numbers = saved.map((n) => ({ value: `${n.jobId}|${n.key}`, label: n.label, job: n.job, now: numberWords(n.now, n.unit) }));
   const starts = ((c.data ?? []) as { started_at: string }[]).map((x) => Date.parse(x.started_at));
   const ranges = RANGES.map((range) => { const s = rangeStart(range, lastTo, now); return { range, label: RANGE_WORDS[range], runs: Math.min(starts.filter((t) => t >= s.since).length, REPORT_CAPS.runs) }; });
   const past = list.filter((x) => x.state === "ready" && x.body && x.id !== report?.id).slice(0, REPORT_CAPS.past)
     .map((x) => ({ id: x.id, written: timeIn(x.endedAt ?? x.at, tz), range: rangeWords(x.body!.from, x.body!.to), headline: x.body!.headline }));
   return { report: report ? pageOf(report, tz) : null, newest: !report || report.id === list[0]?.id, past, ranges, jobs: ids.length,
-    titles: (j.data ?? []).slice(0, 4).map((x) => String(x.title ?? "")), ...(r.error ? { missing: MISSING } : {}) };
+    titles: (j.data ?? []).slice(0, 4).map((x) => String(x.title ?? "")), goals, numbers, ...(r.error ? { missing: MISSING } : {}) };
 }
 async function one(id: string, dept: string, now: number): Promise<ShownReport | null> {
   const { data, error } = await db().from("dept_reports").select(COLS).eq("id", id).eq("department", dept).maybeSingle();
@@ -196,9 +203,11 @@ export async function runReportJob(p: { reportId: string; since?: string | null 
   const nums = resultNumbers(input.jobs, input.runs);
   const { rows, idle } = jobRows(input.jobs, input.runs);
   const record = reportRecord(input.jobs, input.runs);
+  // the owner's goals, measured in code against these runs' numbers (slice 3)
+  const goals = await goalViews(dept, nums.map((n) => ({ key: n.key, jobId: n.jobId, job: n.job, label: n.label, unit: n.unit, now: n.now, first: n.first })), now);
   await stage(2);
-  const prompt = reportPrompt({ dept, days, when, jobs: input.jobs, rows, idle, nums, record });
-  const ok = reportNumbers({ days, jobs: input.jobs, runs: input.runs, nums, rows, record });
+  const prompt = reportPrompt({ dept, days, when, jobs: input.jobs, rows, idle, nums, record, goals });
+  const ok = reportNumbers({ days, jobs: input.jobs, runs: input.runs, nums, rows, record, goals });
 
   // the thinking model when it fits the 10¢ cap, else the cheapest of its maker that does (docs/thinking-model.md)
   const think = await thinkingNow();
@@ -221,7 +230,7 @@ export async function runReportJob(p: { reportId: string; since?: string | null 
   });
   usd = res.costUsd ?? usd;
   if (res.status !== "ok") return fail(`No report: ${res.summary.slice(0, 200)}`, res.runId);
-  const body = readReport(text, { dept, days, jobs: input.jobs, rows, idle, nums, ok, from: new Date(since).toISOString(), to: new Date(now).toISOString() });
+  const body = readReport(text, { dept, days, jobs: input.jobs, rows, idle, nums, ok, goals, from: new Date(since).toISOString(), to: new Date(now).toISOString() });
   if (!body) return fail("The report didn't pass code's checks (a number the runs don't hold, or a link), so it wasn't kept.", res.runId);
   const { error } = await db().from("dept_reports").update({ state: "ready", stage: 4, body, model, cost_usd: Math.round(usd * 10000) / 10000, run_id: res.runId, ended_at: new Date().toISOString() })
     .eq("id", p.reportId).eq("state", "writing");
