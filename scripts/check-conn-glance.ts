@@ -198,7 +198,7 @@ assert.ok(anyGmailTool && tileChips(gmailConn, { a1: [anyGmailTool] }).users.inc
 assert.ok(tileChips(gmailConn, {}).asks >= 2, "Gmail asks first for a draft and a send");
 
 // ---- the sidebar's Connections count (2026-12-23): the same tiles the page shows as Not set up with a saved job on them,
-// read from the saved jobs' steps, never an old agent's saved setup (One Two's badge said 1 from a retired agent's Mailchimp read)
+// read from the saved jobs' steps, never an old agent's saved setup (a retired agent's Mailchimp read once made the badge say 1)
 const allOff = new Proxy({}, { get: () => false }) as Parameters<typeof toConnect>[0];
 const mailchimp = CONNECTIONS.find((c) => c.id === "mailchimp")!;
 const mcTool = TOOL_LIST.find((t) => t.id === "mailchimp_results")!;
