@@ -1,0 +1,104 @@
+// Bills ahead (every connector tool in jobs, slice 4): `npm run check:bills-ahead`. Pure: a bill's amount and due date are
+// read in code (labelled amounts first, a lone amount next, else "amount not found"; dates in four shapes, a missing year
+// rolled forward), a bill counts as paid only by money out to the same biller for the same amount on or after the email,
+// monthly Mercury repeats become estimates and aren't counted twice, and every total and the cash left are added in cents.
+// And the wiring: the tool is a calculate tool on Mercury and Gmail (read only), untrusted, and nothing it returns picks a
+// payee. No database, no network.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { BILL_LIMITS, BILL_QUERY, billAmount, billDue, billerOf, billsAhead, mainWord, paymentFor, readBill, repeats, sameBiller, type BillMail, type BillTxn } from "../core/bills-ahead-rules";
+import { checkMailQuery } from "../core/gmail-reads-rules";
+
+// ---- amounts
+assert.equal(billAmount("Your statement is ready.\nTotal: $12.00\nAmount due: $1,234.56"), 1234.56, "the amount due beats a plain total");
+assert.equal(billAmount("Balance due $89.10 by Jan 3"), 89.1);
+assert.equal(billAmount("Please pay $45"), 45, "whole dollars");
+assert.equal(billAmount("Thanks for your order of $19.99."), 19.99, "one amount alone counts");
+assert.equal(billAmount("Plans from $10.00 to $20.00 a month"), null, "two amounts and no label: amount not found");
+assert.equal(billAmount("Your bill is ready to view."), null);
+assert.equal(billAmount("Amount due: $0.00"), null, "nothing owed is no amount");
+
+// ---- due dates
+assert.equal(billDue("Payment due: January 15, 2027", "2026-12-20"), "2027-01-15");
+assert.equal(billDue("Due date 01/05/2027", "2026-12-20"), "2027-01-05");
+assert.equal(billDue("Due by Jan 5", "2026-12-20"), "2027-01-05", "a date with no year rolls to the next one");
+assert.equal(billDue("Due on Dec 28", "2026-12-20"), "2026-12-28");
+assert.equal(billDue("due 2027-02-01", "2026-12-20"), "2027-02-01");
+assert.equal(billDue("Due 5 February 2027", "2026-12-20"), "2027-02-05");
+assert.equal(billDue("Due date: 02/30/2027", "2026-12-20"), null, "no such day");
+assert.equal(billDue("Your invoice is attached.", "2026-12-20"), null);
+
+// ---- billers
+assert.equal(mainWord("billing.example.co.uk"), "example");
+assert.equal(mainWord("mail.power.com"), "power");
+assert.equal(billerOf("", "billing.power.com"), "power");
+assert.equal(billerOf("City Power", "x.com"), "City Power");
+assert.ok(sameBiller("City Power", "billing.citypower.com", "CITYPOWER AUTOPAY"));
+assert.ok(sameBiller("Acme Software", "acme.io", "ACME SOFTWARE INC"));
+assert.ok(!sameBiller("Billing Team", "invoice.com", "Totally Else"), "generic words never match");
+
+// ---- paid or not
+const mail = (id: string, from: string, domain: string, subject: string, date: string, text: string): BillMail => ({ id, from, domain, subject, date, text });
+const power = readBill(mail("m1", "City Power", "citypower.com", "Your bill", "2026-12-10", "Amount due: $120.40\nDue date: 12/30/2026"));
+assert.deepEqual([power.amount, power.due, power.emailed], [120.4, "2026-12-30", "2026-12-10"]);
+assert.ok(paymentFor(power, "citypower.com", [{ date: "2026-12-15", merchant: "CITYPOWER", amount: -120.4 }]), "paid: same biller, same amount, after the email");
+assert.ok(!paymentFor(power, "citypower.com", [{ date: "2026-11-01", merchant: "CITYPOWER", amount: -120.4 }]), "a payment long before the email is last month's");
+assert.ok(!paymentFor(power, "citypower.com", [{ date: "2026-12-15", merchant: "CITYPOWER", amount: -99 }]), "another amount isn't this bill");
+assert.ok(!paymentFor(power, "citypower.com", [{ date: "2026-12-15", merchant: "GROCER", amount: -120.4 }]), "another payee isn't this bill");
+assert.ok(!paymentFor(power, "citypower.com", [{ date: "2026-12-15", merchant: "CITYPOWER", amount: 120.4 }]), "money in never pays a bill");
+
+// ---- repeats
+const monthly: BillTxn[] = [
+  { date: "2026-09-03", merchant: "Cloud Host", amount: -49 }, { date: "2026-10-03", merchant: "Cloud Host", amount: -49 },
+  { date: "2026-11-03", merchant: "Cloud Host", amount: -52 }, { date: "2026-12-03", merchant: "Cloud Host", amount: -49 },
+];
+const r = repeats(monthly, "2026-12-23");
+assert.equal(r.length, 1);
+assert.deepEqual([r[0].next, r[0].amount, r[0].every, r[0].seen], ["2027-01-02", 49, 30, 4], "next day from the usual gap, the usual amount");
+assert.equal(repeats([{ date: "2026-12-01", merchant: "Once", amount: -10 }], "2026-12-23").length, 0, "once isn't a repeat");
+assert.equal(repeats([{ date: "2026-12-01", merchant: "Weekly", amount: -10 }, { date: "2026-12-08", merchant: "Weekly", amount: -10 }], "2026-12-23").length, 0, "only monthly repeats");
+assert.equal(repeats([{ date: "2026-10-01", merchant: "Wild", amount: -10 }, { date: "2026-11-01", merchant: "Wild", amount: -90 }], "2026-12-23").length, 0, "amounts too far apart");
+assert.equal(repeats([{ date: "2026-06-01", merchant: "Gone", amount: -10 }, { date: "2026-07-01", merchant: "Gone", amount: -10 }], "2026-12-23").length, 0, "a repeat that stopped months ago");
+assert.equal(repeats([{ date: "2026-10-01", merchant: "Pay in", amount: 10 }, { date: "2026-11-01", merchant: "Pay in", amount: 10 }], "2026-12-23").length, 0, "money in is never a bill");
+
+// ---- the list ahead
+const out = billsAhead({
+  today: "2026-12-23", days: 30, cash: 1000,
+  mails: [
+    mail("m1", "City Power", "citypower.com", "Your bill", "2026-12-10", "Amount due: $120.40\nDue date: 12/30/2026"),
+    mail("m2", "Water Co", "water.com", "Statement", "2026-11-20", "Amount due: $30.10 Due by Dec 15"),
+    mail("m3", "Acme Software", "acme.io", "Invoice 42", "2026-12-20", "Total due $200.00 due 2027-03-01"),
+    mail("m4", "Phone Co", "phone.com", "Bill ready", "2026-12-18", "Your bill is ready to view."),
+    mail("m5", "Insure", "insure.com", "Renewal", "2026-12-01", "Amount due: $75.00 Due 01/10/2027"),
+    mail("m6", "Insure", "insure.com", "Renewal", "2026-12-01", "Amount due: $75.00 Due 01/10/2027"),
+  ],
+  txns: [{ date: "2026-12-12", merchant: "INSURE PAYMENT", amount: -75 }, ...monthly, { date: "2026-10-20", merchant: "Phone Co", amount: -40 }, { date: "2026-11-20", merchant: "Phone Co", amount: -40 }],
+});
+assert.deepEqual(out.data.paid.map((p) => p.biller), ["Insure"], "the paid bill is shown as paid, once");
+assert.deepEqual(out.data.owed.map((b) => [b.biller, b.amountUsd, b.due, "overdue" in b]), [["Water Co", 30.1, "2026-12-15", true], ["City Power", 120.4, "2026-12-30", false]], "owed, by due date, overdue marked");
+assert.deepEqual(out.data.estimates.map((e) => e.merchant), ["Cloud Host"], "a repeat with an emailed bill from the same biller isn't counted twice");
+assert.deepEqual(out.data.notCounted.map((n) => n.why), ["amount not found", "due after 2027-01-22"]);
+assert.equal(out.numbers.bills_found, 5, "the same email twice is one bill");
+assert.equal(out.numbers.bills_owed_usd, 150.5);
+assert.equal(out.numbers.bills_overdue_usd, 30.1);
+assert.equal(out.numbers.repeats_ahead_usd, 49);
+assert.equal(out.numbers.total_ahead_usd, 199.5, "totals added in cents");
+assert.equal(out.numbers.cash_after_usd, 800.5);
+assert.equal(out.numbers.amounts_not_found, 1);
+const noCash = billsAhead({ today: "2026-12-23", days: 999, cash: null, mails: [], txns: [] });
+assert.equal(noCash.numbers.days, BILL_LIMITS.horizonMax, "the horizon is capped");
+assert.ok(!("cash_after_usd" in noCash.numbers) && /Cash isn't set up/.test(String(noCash.data.note)));
+assert.equal(billsAhead({ today: "2026-12-23", days: 30, cash: 0, mails: Array.from({ length: 30 }, (_, i) => mail(`id${i}`, `S${i}`, `s${i}.com`, "Bill", "2026-12-20", `Amount due: $${i + 1}.00`)), txns: [] }).numbers.bills_found, BILL_LIMITS.emails, "at most 20 emails a run");
+assert.ok(!JSON.stringify(out).includes("@"), "no address in what it returns");
+
+// ---- the wiring
+assert.ok(!("problem" in checkMailQuery(BILL_QUERY)), "the usual search is a valid Gmail search");
+const cat = readFileSync("core/tools/catalog.ts", "utf8");
+const def = cat.slice(cat.indexOf('id: "calc_bills_ahead"'), cat.indexOf('id: "gmail_draft_lead"'));
+assert.match(def, /kind: "calculate", group: "calculate", trusted: false, needs: \[\.\.\.MERCURY, \.\.\.GMAIL_READ\]/, "a calculate tool on Mercury and Gmail read only, untrusted");
+assert.match(def, /return billsAhead\(\{ mails, txns: money, today, days: Number\(p\.days\), cash \}\)/, "every number from the rules");
+assert.match(def, /scrubMail\(/, "mail is scrubbed before it is read");
+assert.ok(!/propose\(|callWriteTool|stage:/.test(def), "it proposes nothing");
+assert.match(readFileSync("core/connection-tools-rules.ts", "utf8"), /listTransactions: \{[^}]*calc_bills_ahead/, "Mercury's page lists it");
+
+console.log("check:bills-ahead ok");

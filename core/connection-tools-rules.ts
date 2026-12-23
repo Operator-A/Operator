@@ -42,8 +42,8 @@ export const SERVER_TOOL_TEXT: Record<McpId, Texts> = {
     klaviyo_create_draft: { label: "Create a campaign draft", line: "Makes a draft campaign to one of your lists" },
   },
   mercury: {
-    getAccounts: { label: "Read balances", line: "Your accounts and what's in each", by: ["mercury_balances", "calc_burn_rate", ...SNAPSHOT] },
-    listTransactions: { label: "Read charges", line: "Money in and out, by date", by: ["mercury_charges", "calc_burn_rate"] },
+    getAccounts: { label: "Read balances", line: "Your accounts and what's in each", by: ["mercury_balances", "calc_burn_rate", "calc_bills_ahead", ...SNAPSHOT] },
+    listTransactions: { label: "Read charges", line: "Money in and out, by date", by: ["mercury_charges", "calc_burn_rate", "calc_bills_ahead"] },
     listCategories: { label: "Read categories", line: "The categories a charge can have", by: ["mercury_categories"] },
     getTransactionById: { label: "Check one charge", line: "Reads a charge again right before a change", code: "Checked before each approved change" },
     getOrganization: { label: "Read the account name", line: "Which Mercury organization is signed in", code: "Shown on Sign-ins" },
@@ -83,9 +83,9 @@ export const SERVER_TOOL_TEXT: Record<McpId, Texts> = {
     shopify_refund: { label: "Refund an order", line: "Refunds to the original payment, inside caps" },
   },
   gmail_read: {
-    gmail_search: { label: "Search mail", line: "Finds emails by sender, words and date", by: ["gmail_search_mail"] },
-    gmail_message: { label: "Open a message", line: "Reads one email", by: ["gmail_search_mail", "gmail_read_mail"] },
-    gmail_attachment: { label: "Download an attachment", line: "Gets a file from one email", by: ["gmail_read_mail"] },
+    gmail_search: { label: "Search mail", line: "Finds emails by sender, words and date", by: ["gmail_search_mail", "calc_bills_ahead"] },
+    gmail_message: { label: "Open a message", line: "Reads one email", by: ["gmail_search_mail", "gmail_read_mail", "calc_bills_ahead"] },
+    gmail_attachment: { label: "Download an attachment", line: "Gets a file from one email", by: ["gmail_read_mail", "calc_bills_ahead"] },
   },
   gmail: {
     gmail_create_draft: { label: "Create a draft", line: "Puts an email in your Drafts folder" },

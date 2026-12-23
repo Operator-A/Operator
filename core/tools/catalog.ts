@@ -53,7 +53,8 @@ import { domainOf } from "@/core/lead-rules";
 import { addApolloEmails, apolloLine } from "@/core/apollo-leads";
 import { hasGmail } from "@/integrations/gmail";
 import { GmailReader } from "@/integrations/gmail-read";
-import { MAIL_LIMITS, checkMailQuery, isMailId, mailView, pdfText, pdfsToRead, searchRow } from "@/core/gmail-reads-rules";
+import { MAIL_LIMITS, checkMailQuery, isMailId, mailView, pdfText, pdfsToRead, scrubMail, searchRow, senderOf } from "@/core/gmail-reads-rules";
+import { BILL_LIMITS, BILL_QUERY, billsAhead, type BillMail } from "@/core/bills-ahead-rules";
 import { klaviyoFlows, klaviyoListSize, klaviyoLists, klaviyoMetricNames, klaviyoReport } from "@/integrations/klaviyo";
 import { ga4Channels, ga4Overview, ga4Setup, ga4TopPages } from "@/integrations/ga4";
 import { THIN_DESCRIPTION, salesGap, klaviyoSetupNumbers, shopifySetupNumbers } from "@/core/setup-check-rules";
@@ -1093,6 +1094,44 @@ const TOOLS_LIST: ToolDef[] = [
         } catch { return pdfText(a.filename, null); }
       }));
       return { data: mailView(m, pdfs) };
+    },
+  },
+  // Bills ahead (every connector tool in jobs, slice 4, decided 2026-12-23): bills in mail and repeating Mercury charges,
+  // every amount, date, match and total worked out in code (core/bills-ahead-rules.ts); mail and merchant names only label rows.
+  {
+    id: "calc_bills_ahead", label: "Bills ahead", detail: `The bills coming up, worked out in code: bills found in the business's Gmail (amount and due date read in code; "amount not found" when it can't), each checked against Mercury's money out and left off once paid, plus repeating monthly Mercury charges as estimates. Totals, what's overdue and the cash left after them, for the next 7 to ${BILL_LIMITS.horizonMax} days. Bill and merchant names come from outside, so they are untrusted`,
+    kind: "calculate", group: "calculate", trusted: false, needs: [...MERCURY, ...GMAIL_READ], costUsd: 0,
+    params: [
+      daysParam(30, BILL_LIMITS.horizonMax, "How many days ahead to look."),
+      { name: "query", type: "text", maxLength: MAIL_LIMITS.queryMax, optional: true, description: "Leave it out to use the usual bills search. Only a Gmail search, for bills it misses, like from:example.com newer_than:60d." },
+    ],
+    run: async (p) => {
+      const q = checkMailQuery(p.query || BILL_QUERY);
+      if ("problem" in q) throw new Error(q.problem);
+      const gmail = await GmailReader.open();
+      const ids = (await gmail.search(q.q, BILL_LIMITS.emails)).filter(isMailId);
+      const mails: BillMail[] = [];
+      for (let i = 0; i < ids.length; i += MAIL_LIMITS.parallel) {
+        mails.push(...await Promise.all(ids.slice(i, i + MAIL_LIMITS.parallel).map(async (id) => {
+          const m = await gmail.read(id, 20000);
+          // the bill's own PDF often holds the amount and due date: its text is read in code, like Read an email's
+          const pdf = pdfsToRead(m.attachments)[0];
+          let pdfWords = "";
+          if (pdf) {
+            try {
+              const { extractText, getDocumentProxy } = await import("unpdf");
+              pdfWords = (await extractText(await getDocumentProxy(new Uint8Array(await gmail.attachment(m.id, pdf.id))), { mergePages: true })).text.slice(0, MAIL_LIMITS.pdfText);
+            } catch { /* a PDF that can't be read leaves the email's own words */ }
+          }
+          const from = senderOf(m.from);
+          return { id: m.id, from: from.name, domain: from.domain, subject: scrubMail(m.subject).slice(0, 200), date: m.date, text: scrubMail(`${m.text}\n${pdfWords}`).slice(0, 20000) };
+        })));
+      }
+      const [today, since] = await Promise.all([orgDate(0), orgDate(BILL_LIMITS.history)]);
+      const [txns, cash] = await Promise.all([mercuryTransactions(since, today), mercuryCash()]);
+      const money = txns.filter((t) => t.status !== "cancelled" && t.status !== "failed" && t.status !== "reversed" && t.status !== "blocked")
+        .map((t) => ({ date: (t.postedAt ?? t.createdAt ?? "").slice(0, 10), merchant: t.counterpartyNickname || t.counterpartyName || t.bankDescription || "", amount: t.amount }));
+      return billsAhead({ mails, txns: money, today, days: Number(p.days), cash });
     },
   },
   {
