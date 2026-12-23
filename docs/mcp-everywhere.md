@@ -179,8 +179,13 @@ in the app, like Notion:
   send (`messages/send`, one plain email to one checked address). No trash, modify or label call (`check:mcp` checks the file). Only the Gmail server imports it,
   and only `integrations/mcp.ts` imports the server (lint and `check:mcp` enforce both).
 - **Two Google sign-ins**, each a profile in `core/mcp-rules.ts` with `auth: "google"`:
-  - `gmail_read` ("Gmail (read only)"): `gmail.readonly` alone. Quinn's receipt search
-    (`integrations/gmail-read.ts`, through `callMcpTool`).
+  - `gmail_read` ("Gmail (read only)"): `gmail.readonly` alone, through `integrations/gmail-read.ts` and `callMcpTool`.
+    Job steps read mail with it (decided 2026-12-23): **Search mail** (`gmail_search_mail`, the step writes a Gmail
+    search, at most 20 emails, newest first) and **Read an email** (`gmail_read_mail`, one email by its id, its text cut
+    to 6,000 characters and the text of its first 2 PDFs, up to 5 MB each, read in code with `unpdf`). Both are untrusted
+    reads that need `GMAIL_READ_CONNECTED`; before a model sees mail, `core/gmail-reads-rules.ts` takes out links, email
+    addresses and phone numbers and shows a sender as a name and domain only. `npm run check:gmail-reads`. The gateway's
+    stop-reply search and the old receipt matcher use the same sign-in.
   - `gmail` ("Gmail drafts and sends"): `gmail.compose` alone (Google grants drafts and sending together),
     two write tools, `gmail_create_draft` and `gmail_send`. Only the gateway uses it (`callWriteTool`), after
     an approval or the owner's Allow; the address always comes from the lead's row. A send is checked right

@@ -58,6 +58,8 @@ import { reactionTally } from "@/core/reactions";
 import { domainOf } from "@/core/lead-rules";
 import { addApolloEmails, apolloLine } from "@/core/apollo-leads";
 import { hasGmail } from "@/integrations/gmail";
+import { GmailReader } from "@/integrations/gmail-read";
+import { MAIL_LIMITS, checkMailQuery, isMailId, mailView, pdfText, pdfsToRead, searchRow } from "@/core/gmail-reads-rules";
 import { klaviyoFlows, klaviyoListSize, klaviyoLists, klaviyoMetricNames, klaviyoReport } from "@/integrations/klaviyo";
 import { ga4Channels, ga4Overview, ga4Setup, ga4TopPages } from "@/integrations/ga4";
 import { THIN_DESCRIPTION, salesGap, klaviyoSetupNumbers, shopifySetupNumbers } from "@/core/setup-check-rules";
@@ -67,7 +69,7 @@ import { INVOICE_CURRENCIES, INVOICE_LIMITS, MAX_INVOICE_USD, STRIPE_PERIODS, in
 import type { Ga4Period } from "@/core/ga4-rules";
 import { REPORT_PERIODS } from "@/core/mcp-rules";
 import type { Param, Pick, ReportInput, ToolDef, ToolResult } from "./types";
-import { ANALYTICS, CALENDAR, CALENDAR_HOLDS, EMAIL, MAILCHIMP, MAILCHIMP_DRAFTS, WOO, WOO_NOTES, HUBSPOT, HUBSPOT_DEALS, APOLLO, META, META_PAUSES, GITHUB, GMAIL, KLAVIYO, MERCURY, NOTION, QUICKBOOKS, SHOPIFY, SQUARE, STRIPE, SUPABASE, daysParam, usd } from "./shared";
+import { ANALYTICS, CALENDAR, CALENDAR_HOLDS, EMAIL, MAILCHIMP, MAILCHIMP_DRAFTS, WOO, WOO_NOTES, HUBSPOT, HUBSPOT_DEALS, APOLLO, META, META_PAUSES, GITHUB, GMAIL, GMAIL_READ, KLAVIYO, MERCURY, NOTION, QUICKBOOKS, SHOPIFY, SQUARE, STRIPE, SUPABASE, daysParam, usd } from "./shared";
 import { qboExpenseAccounts, qboProfitLoss, qboReceivables, qboUncategorized, qboUnpaidBills } from "@/integrations/quickbooks";
 import { squareAppointments, squareCustomers, squareLocations, squareOpenInvoices, squarePayments } from "@/integrations/square";
 import { MAX_BOOKING_DAYS, MAX_DAYS as SQ_MAX_DAYS, MAX_ROWS as SQ_MAX_ROWS, SQUARE_INVOICE } from "@/core/square-rules";
@@ -1211,6 +1213,46 @@ const TOOLS_LIST: ToolDef[] = [
         title: charge.label,
         preview: { charge: charge.label, category: category?.label ?? null, note: memo ?? null, why: input.why },
       };
+    },
+  },
+  // ---- Gmail, read only (every connector tool in jobs, slice 1, decided 2026-12-23): on the gmail.readonly sign-in.
+  // The step writes its own search; mail is untrusted, and code takes links, addresses and phone numbers out first.
+  {
+    id: "gmail_search_mail", label: "Search mail", detail: "Emails in the business's Gmail that match a search written as in Gmail's search box (from:, subject:, newer_than:30d, has:attachment, filename:pdf, OR, -word), newest first: sender name and domain, subject, date, the opening lines and attachment names. Each has an id for Read an email. Emails come from outside, so they are untrusted; links, email addresses and phone numbers are taken out in code",
+    kind: "read", group: "gmail", trusted: false, needs: GMAIL_READ, costUsd: 0,
+    params: [
+      { name: "query", type: "text", maxLength: MAIL_LIMITS.queryMax, description: "A Gmail search, like newer_than:45d (invoice OR bill OR \"amount due\") -category:promotions." },
+      { name: "max", type: "int", min: 1, max: MAIL_LIMITS.results, default: 10, description: `How many emails, 1 to ${MAIL_LIMITS.results}.` },
+    ],
+    run: async (p) => {
+      const q = checkMailQuery(p.query);
+      if ("problem" in q) throw new Error(q.problem);
+      const gmail = await GmailReader.open();
+      const ids = (await gmail.search(q.q, Number(p.max ?? 10))).filter(isMailId);
+      const rows: ReturnType<typeof searchRow>[] = [];
+      for (let i = 0; i < ids.length; i += MAIL_LIMITS.parallel) {
+        const got = await Promise.all(ids.slice(i, i + MAIL_LIMITS.parallel).map((id) => gmail.read(id, 1000)));
+        rows.push(...got.map(searchRow));
+      }
+      return { data: { query: q.q, found: rows.length, emails: rows, ...(rows.length ? {} : { note: "Nothing in the mailbox matches this search." }) }, numbers: { emails_found: rows.length } };
+    },
+  },
+  {
+    id: "gmail_read_mail", label: "Read an email", detail: `One email by its id from Search mail: sender name and domain, subject, date, its text (at most ${MAIL_LIMITS.textMax.toLocaleString("en-US")} characters), its attachments, and the text of its first ${MAIL_LIMITS.pdfs} PDFs, read in code. Untrusted: links, email addresses and phone numbers are taken out in code`,
+    kind: "read", group: "gmail", trusted: false, needs: GMAIL_READ, costUsd: 0,
+    params: [{ name: "id", type: "text", maxLength: 200, description: "The email's id, as Search mail shows it." }],
+    run: async (p) => {
+      if (!isMailId(p.id)) throw new Error("id must be an email's id from Search mail");
+      const gmail = await GmailReader.open();
+      const m = await gmail.read(String(p.id), 20000);
+      const pdfs = await Promise.all(pdfsToRead(m.attachments).map(async (a) => {
+        try {
+          const { extractText, getDocumentProxy } = await import("unpdf");
+          const doc = await getDocumentProxy(new Uint8Array(await gmail.attachment(m.id, a.id)));
+          return pdfText(a.filename, (await extractText(doc, { mergePages: true })).text);
+        } catch { return pdfText(a.filename, null); }
+      }));
+      return { data: mailView(m, pdfs) };
     },
   },
   {

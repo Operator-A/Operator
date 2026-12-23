@@ -6,7 +6,7 @@ import type { IntegrationId } from "@/dashboard/crew";
 
 /** The sign-in behind each `*_CONNECTED` need in the catalog (core/tools/catalog.ts). */
 export const NEED_SIGNIN: Readonly<Record<string, IntegrationId>> = {
-  OWNER_EMAIL: "email", SHOPIFY_CONNECTED: "shopify", KLAVIYO_CONNECTED: "klaviyo", NOTION_CONNECTED: "notion", MERCURY_CONNECTED: "mercury", GMAIL_CONNECTED: "gmail", ANALYTICS_CONNECTED: "ga4",
+  OWNER_EMAIL: "email", SHOPIFY_CONNECTED: "shopify", KLAVIYO_CONNECTED: "klaviyo", NOTION_CONNECTED: "notion", MERCURY_CONNECTED: "mercury", GMAIL_CONNECTED: "gmail", GMAIL_READ_CONNECTED: "gmail_read", ANALYTICS_CONNECTED: "ga4",
   CALENDAR_CONNECTED: "calendar", CALENDAR_HOLDS_CONNECTED: "calendar_holds", STRIPE_CONNECTED: "stripe", MAILCHIMP_CONNECTED: "mailchimp", MAILCHIMP_DRAFTS_CONNECTED: "mailchimp_drafts", WOO_CONNECTED: "woo",
   WOO_NOTES_CONNECTED: "woo_notes", HUBSPOT_CONNECTED: "hubspot", HUBSPOT_DEALS_CONNECTED: "hubspot_deals", APOLLO_CONNECTED: "apollo", META_CONNECTED: "meta", META_PAUSES_CONNECTED: "meta_pauses", QUICKBOOKS_CONNECTED: "quickbooks",
   SQUARE_CONNECTED: "square", GITHUB_CONNECTED: "github",
