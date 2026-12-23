@@ -130,7 +130,8 @@ assert.ok(!/import[^;]+from "[^"]*(llm|runner|gateway|db|jobmaps)"/.test(rules),
 const home = read("app/(room)/jobs/page.tsx");
 assert.ok(/Promise\.all\(\[requireSession\(\), getTz\(\), listJobs\(\), handoffHistory\(\), teamView\(\)/.test(home), "Jobs reads in one parallel round, the teammates beside the jobs");
 assert.ok(/await Promise\.all\(\[jobHandoffs\(got\.jobs\)\.catch\(\(\) => new Map\(\)\), recapCards\(/.test(home), "one trust read for every tool step beside the recaps; unreadable reads as Ask me");
-assert.ok(/view="map"/.test(home) && !/searchParams/.test(home), "Jobs is the map, whatever the address says");
+// the address only opens a department's report in the side panel (department reports slice 2); the view stays the map
+assert.ok(/view="map"/.test(home) && !/q\.view|view=\{q/.test(home) && /searchParams: Promise<\{ report\?: string; id\?: string \}>/.test(home), "Jobs is the map, whatever the address says");
 const jobsView = read("dashboard/components/jobs.tsx");
 assert.ok(/<OverviewMap ov=\{overviewOf\(jobs, runs, steps, more\?\.allow, \{ now: nowMs, tz, me \}, approver, waiting\)\}/.test(jobsView) && !/ViewSwitch|view=feed|view=list/.test(jobsView), "Jobs draws the map; no Map / Feed switch is left");
 assert.ok(/label: "Jobs"/.test(read("dashboard/nav-rules.ts")), "the menu says Jobs");

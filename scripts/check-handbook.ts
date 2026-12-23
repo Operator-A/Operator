@@ -291,7 +291,7 @@ assert.match(read("docs/handbook.md"), /handbook card/);
   assert.match(mig, /enable row level security/);
   assert.match(mig, /create policy org_rows on brand_chat/);
   assert.match(tenancy, /"brand_chat"/, "brand_chat is a tenant table");
-  assert.doesNotMatch(read("core/reports.ts"), /withRun|writeReports/, "no report is written, so no interview run is reported (decided 2026-12-15)");
+  assert.doesNotMatch(read("core/dept-reports.ts"), /handbook|brand_chat/, "a department report never reads the interview (decided 2026-12-15)");
   const page = read("app/(room)/handbook/interview/[section]/page.tsx");
   assert.match(page, /if \(!s\.interview\) redirect\(handbookEditHref\(id\)\)/, "How you look stays a form");
   assert.doesNotMatch(read("dashboard/components/brandInterview.tsx"), /router\.refresh/, "no refresh after a message");

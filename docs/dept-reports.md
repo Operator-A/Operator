@@ -1,9 +1,10 @@
 # Department reports
 
-Decided 2026-12-22 (department reports slice 1). Spec: "OPERATOR: Department reports spec"; design: the approved
+Decided 2026-12-22 (department reports slices 1 and 2). Spec: "OPERATOR: Department reports spec"; design: the approved
 "Department reports from runs" mockup.
 
-A department report tells the owner what one department's jobs achieved over the last 30 days. It reads the runs of every
+A department report tells the owner what one department's jobs achieved over the last 7 days, the last 30 days (the start), or
+since that department's last finished report. It reads the runs of every
 job saved with that department label (`job_maps.department`) and is laid out in three parts, in this order:
 
 1. **Results**: a headline about the results, up to four number tiles, and "What it means" lines, each pointing at the job it
@@ -17,9 +18,23 @@ job saved with that department label (`job_maps.department`) and is laid out in 
 ## Where you find it
 
 - **Feed**: tap a department chip; its report card sits above the runs, with Write a report and the last report's headline.
-- **Jobs**: each department has a Report link.
+- **Jobs**: each department has a Report link. On a wide screen it opens the report in the side panel beside the map
+  (`/jobs?report=<department>`), the map still usable; a toast says when a report written there is ready. On a phone it opens
+  the report page.
 - **The report page**, `/reports/<department>`: Write a report, the writing screen, then the report. On a phone the back
   arrow goes to the Feed.
+- **Earlier reports**: up to 5 earlier finished reports are listed under a report; `?id=<report>` opens one, marked as an
+  earlier report with a link to the newest.
+- **Claude**: MCP `get_report` reads these reports: one department's newest finished report, or with no department where
+  each department's newest stands. Read only.
+
+## Ranges
+
+The chips above Write a report pick what it reads, each with the runs it would read: **7 days**, **30 days**, or **Since last
+report**, which starts where the department's last finished report ended (never more than 30 days back; with no report yet,
+the last 30 days). `rangeStart` in `core/dept-report-rules.ts` works it out; the `report` job carries the start in its payload
+and the worker reads it again in code (`readSince`, never past 30 days). The row keeps 7 or 30 days (the smaller that covers
+it), so no migration was needed.
 
 ## Writing in the background
 
@@ -37,7 +52,7 @@ A report still writing after 8 minutes is shown as stopped.
 ## Rules
 
 - `REPORT_CAPS` in `core/dept-report-rules.ts`: at most 10¢ a report, 20 a day per business, one writing at a time per
-  department, at most 60 runs read, 7 or 30 days (30 by default).
+  department, at most 60 runs read, at most 30 days back (30 by default), 5 earlier reports listed.
 - Every number is worked out in code from the runs' own numbers (`runNumbers` in `core/recap-rules.ts`): the latest reading,
   the first in the range and the change in words. The model only picks which numbers become tiles, by reference.
 - The runs (their AI summaries and stop reasons) and the jobs' titles and aims are fenced as data in the prompt.
@@ -49,13 +64,11 @@ A report still writing after 8 minutes is shown as stopped.
   URL, product or category. The gateway and integrations never read reports (lint, `check:dept-report`).
 - Tenancy: `dept_reports` has `org_id`, row level security with `org_rows`, and is in `TENANT_TABLES`.
 
-The old `reports` table (written until 2026-12-15) is still read by MCP `get_report`; slice 2 moves that tool to these
-reports and removes the old reader.
+The old `reports` table (written until 2026-12-15) is no longer read: slice 2 moved `get_report` to these reports and deleted
+`core/reports.ts` and `core/report-rules.ts`. Dropping the table itself waits for the owner's go.
 
 ## Coming next
 
-- Slice 2: the report in the Jobs page's right-hand panel on desktop, ranges (7 days, 30 days, since the last report),
-  past reports, MCP `get_report` on these reports.
 - Slice 3: goals per department, with progress worked out in code.
 
 Run: `npm run check:dept-report`.

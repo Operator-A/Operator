@@ -6,35 +6,50 @@
 // stop it. The writing screen and the pill ask /live/reports every few seconds while one writes; only they redraw.
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
 import { writeReport } from "@/dashboard/reportActions";
 import { setPhoneTitle } from "@/dashboard/phone-title-store";
-import { REPORT_CAPS, rangeWords, reportHref, stageWords, type ReportBody, type ReportState } from "@/core/dept-report-rules";
+import { REPORT_CAPS, rangeWords, reportAt, reportHref, stageWords, type PageReport, type PastReport, type RangeChip, type ReportBody, type ReportRange, type ReportState } from "@/core/dept-report-rules";
 
 const POLL_MS = 2500;
 const START_EVENT = "dr:start";
 const SEEN_KEY = "dr-seen";
 
-export interface PageReport { id: string; state: ReportState; stage: number; runs: number; body: ReportBody | null; error: string | null; written: string; model: string; cents: string }
 interface LiveReport { id: string; dept: string; state: ReportState; stage: number; runs: number; sugs: number }
 
-/** Write a report: starts it, tells the pill, and opens the report's page on its writing screen. */
-export function WriteReport({ dept, label = "Write a report", className = "dr-pill dark", onError }: { dept: string; label?: string; className?: string; onError?: (t: string) => void }) {
+/** Write a report: starts it over the picked range, tells the pill, and opens the report (its page, or the Jobs side panel). */
+export function WriteReport({ dept, range = "30", to, label = "Write a report", className = "dr-pill dark", onError }: { dept: string; range?: ReportRange; to?: string; label?: string; className?: string; onError?: (t: string) => void }) {
   const router = useRouter();
   const [busy, start] = useTransition();
   const [err, setErr] = useState<string | null>(null);
   const go = () => start(async () => {
     setErr(null);
-    const r = await writeReport(dept).catch((e) => ({ ok: false, text: e instanceof Error ? e.message : "Something went wrong." } as const));
+    const r = await writeReport(dept, range).catch((e) => ({ ok: false, text: e instanceof Error ? e.message : "Something went wrong." } as const));
     if (!r.ok) { (onError ?? setErr)(r.text); return; }
     if ("id" in r && r.id) window.dispatchEvent(new CustomEvent(START_EVENT, { detail: { id: r.id, dept } }));
-    router.push(reportHref(dept));
+    router.push(to ?? reportHref(dept), { scroll: false });
   });
   return (
     <>
       <button type="button" className={className} disabled={busy} onClick={go}>{busy ? "Starting…" : label}</button>
       {err && <p className="dr-err" role="alert">{err}</p>}
     </>
+  );
+}
+
+/** The range chips and the write button (slice 2): 7 days, 30 days, or since the last report, each with the runs it would read. */
+function WriteBar({ dept, ranges, range, pick, to, label, dark = true }: { dept: string; ranges: readonly RangeChip[]; range: ReportRange; pick: (r: ReportRange) => void; to: string; label: string; dark?: boolean }) {
+  return (
+    <div className="dr-bar">
+      <div className="dr-ranges" role="radiogroup" aria-label="Report on">
+        {ranges.map((r) => (
+          <button key={r.range} type="button" role="radio" aria-checked={r.range === range} className={`dr-rg${r.range === range ? " on" : ""}`} onClick={() => pick(r.range)}>
+            {r.label}<span>{r.runs} {r.runs === 1 ? "run" : "runs"}</span>
+          </button>
+        ))}
+      </div>
+      <WriteReport dept={dept} range={range} to={to} label={label} className={dark ? "dr-pill dark" : "dr-pill"} />
+    </div>
   );
 }
 
@@ -63,34 +78,67 @@ function useLive(on: boolean, round = 0): LiveReport[] | null {
   return got;
 }
 
-/** The report page: what it would read and Write a report, the writing screen, the report, or why it stopped. */
-export function ReportPage({ dept, report, canWrite, owner, jobs, titles = [], runs, days, missing }: { dept: string; report: PageReport | null; canWrite: boolean; owner: boolean; jobs: number;
-  /** up to four of the department's job names, for the writing screen's animation */ titles?: readonly string[]; runs: number; days: number; missing?: string }) {
+/** What a report page and the Jobs side panel show (core/dept-reports.ts reportView). */
+export interface ReportViewData { report: PageReport | null; newest: boolean; past: readonly PastReport[]; ranges: readonly RangeChip[]; jobs: number; titles: readonly string[]; missing?: string }
+
+/**
+ * The report: what it would read and Write a report, the writing screen, the report, or why it stopped; on its own page (the
+ * phone) or in the Jobs side panel (desktop, slice 2), where a toast says when it is ready.
+ */
+export function ReportPage({ dept, view, canWrite, owner, where }: { dept: string; view: ReportViewData; canWrite: boolean; owner: boolean; where: "page" | "panel" }) {
+  const { report } = view;
+  const [range, setRange] = useState<ReportRange>("30");
+  const [toast, setToast] = useState(false);
   const writing = report?.state === "writing";
-  const sub = writing ? "Writing…" : report?.body ? rangeWords(report.body.from, report.body.to) : `Last ${days} days`;
-  useEffect(() => { setPhoneTitle({ title: `${dept} report`, sub }); return () => setPhoneTitle(null); }, [dept, sub]);
+  const chip = view.ranges.find((r) => r.range === range) ?? view.ranges[0];
+  const sub = writing ? "Writing…" : report?.body ? rangeWords(report.body.from, report.body.to) : `Last ${REPORT_CAPS.start} days`;
+  const to = reportAt(dept, where);
+  useOnScreen(report?.id ?? null);
+  useEffect(() => { if (where !== "page") return; setPhoneTitle({ title: `${dept} report`, sub }); return () => setPhoneTitle(null); }, [dept, sub, where]);
+  const done = () => { if (where === "panel" && report) { markSeen(report.id); setToast(true); } };
+  const Title = where === "page" ? "h1" : "h2";
   return (
-    <div className="dp jb of dr">
+    <div className={where === "page" ? "dp jb of dr" : "dr dr-panel"}>
       <div className="jb-head dr-head">
-        <div className="jb-title"><h1>{dept} report</h1><p>{sub}</p></div>
-        {report?.state === "ready" && canWrite && <WriteReport dept={dept} label="Write again" className="dr-pill" />}
+        <div className="jb-title"><Title>{dept} report</Title><p>{sub}</p></div>
+        {where === "panel" && <Link href="/jobs" scroll={false} className="dr-x" aria-label="Close the report"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></Link>}
       </div>
-      {missing && <p className="jb-note">{missing}</p>}
-      {writing ? <Writing dept={dept} report={report} titles={titles} />
+      {view.missing && <p className="jb-note">{view.missing}</p>}
+      {!view.newest && <p className="dr-older">An earlier report. <Link href={to} scroll={false}>See the newest</Link></p>}
+      {report?.state === "ready" && view.newest && canWrite && <WriteBar dept={dept} ranges={view.ranges} range={range} pick={setRange} to={to} label="Write again" dark={false} />}
+      {writing ? <Writing dept={dept} report={report} titles={view.titles} where={where} onDone={done} />
         : report?.state === "ready" && report.body ? <Report body={report.body} meta={`Written ${report.written} · ${report.model} · ${report.cents} · every number counted in code`} owner={owner} />
-        : <Start dept={dept} jobs={jobs} runs={runs} days={days} canWrite={canWrite} stopped={report?.state === "failed" ? report.error : null} />}
+        : <Start dept={dept} jobs={view.jobs} runs={chip?.runs ?? 0} canWrite={canWrite} stopped={report?.state === "failed" ? report.error : null}
+            bar={<WriteBar dept={dept} ranges={view.ranges} range={range} pick={setRange} to={to} label={report?.state === "failed" ? "Try again" : "Write a report"} />} />}
+      {view.past.length > 0 && (
+        <section className="dr-sec dr-past" aria-label="Earlier reports">
+          <span className="dr-lab">Earlier reports</span>
+          {view.past.map((p) => (
+            <Link key={p.id} href={reportAt(dept, where, p.id)} scroll={false} className="dr-prow">
+              <span className="dr-small">{p.range} · written {p.written}</span>
+              <span className="dr-ph">{p.headline}</span>
+            </Link>
+          ))}
+        </section>
+      )}
+      {toast && (
+        <div className="dr-toast" role="status">
+          <span className="dr-ready" aria-hidden="true" /><b>{dept} report is ready</b>
+          <button type="button" className="dr-pill" onClick={() => setToast(false)}>Close</button>
+        </div>
+      )}
     </div>
   );
 }
 
-function Start({ dept, jobs, runs, days, canWrite, stopped }: { dept: string; jobs: number; runs: number; days: number; canWrite: boolean; stopped: string | null }) {
+function Start({ dept, jobs, runs, canWrite, stopped, bar }: { dept: string; jobs: number; runs: number; canWrite: boolean; stopped: string | null; bar: ReactNode }) {
   return (
     <section className="dr-card" aria-label={`${dept} report`}>
       <span className="dr-lab">{dept} report</span>
-      <b className="dr-teaser">What {dept}’s jobs achieved in the last {days} days, how the runs went, and what to change.</b>
+      <b className="dr-teaser">What {dept}’s jobs achieved, how the runs went, and what to change.</b>
       <span className="dr-small">It reads {runs} {runs === 1 ? "run" : "runs"} of {jobs} {jobs === 1 ? "job" : "jobs"}.</span>
       {stopped && <p className="dr-err" role="alert">The last report stopped: {stopped}</p>}
-      {canWrite ? <WriteReport dept={dept} label={stopped ? "Try again" : "Write a report"} /> : <span className="dr-small">Approvers and owners can write a report.</span>}
+      {canWrite ? bar : <span className="dr-small">Approvers and owners can write a report.</span>}
       <span className="dr-small">Your thinking model · at most {Math.round(REPORT_CAPS.usd * 100)}¢ · changes nothing</span>
     </section>
   );
@@ -99,7 +147,7 @@ function Start({ dept, jobs, runs, days, canWrite, stopped }: { dept: string; jo
 const DOC_LINES = ["92%", "80%", "88%", "60%", "75%"];
 
 /** The writing screen: the jobs' runs fly into a page that writes itself, and the four stages tick as the worker reaches them. */
-function Writing({ dept, report, titles }: { dept: string; report: PageReport; titles: readonly string[] }) {
+function Writing({ dept, report, titles, where, onDone }: { dept: string; report: PageReport; titles: readonly string[]; where: "page" | "panel"; onDone: () => void }) {
   const router = useRouter();
   const live = useLive(true);
   const mine = live?.find((r) => r.id === report.id);
@@ -108,9 +156,10 @@ function Writing({ dept, report, titles }: { dept: string; report: PageReport; t
   useEffect(() => {
     if (mine && mine.state !== "writing" && !asked.current) {
       asked.current = true;
+      if (mine.state === "ready") onDone();
       router.refresh(); // refresh-ok: the report finished writing in the background, seen by the /live/reports poll
     }
-  }, [mine, router]);
+  }, [mine, router, onDone]);
   const stages = stageWords(stage, report.runs);
   return (
     <div className="dr-writing">
@@ -124,7 +173,7 @@ function Writing({ dept, report, titles }: { dept: string; report: PageReport; t
       </div>
       <div className="dr-wtext">
         <b>Writing your {dept} report</b>
-        <span>Usually under a minute. You can leave this page; it keeps going and tells you when it’s ready.</span>
+        <span>{where === "page" ? "Usually under a minute. You can leave this page; it keeps going and tells you when it’s ready." : "Keep working. You can close this panel or leave the page; the report keeps going and tells you when it’s ready."}</span>
       </div>
       <ol className="dr-stages" aria-live="polite">
         {stages.map((t, i) => (
@@ -134,7 +183,7 @@ function Writing({ dept, report, titles }: { dept: string; report: PageReport; t
           </li>
         ))}
       </ol>
-      <Link href="/" className="dr-pill dr-keep">Keep browsing</Link>
+      {where === "page" && <Link href="/" className="dr-pill dr-keep">Keep browsing</Link>}
     </div>
   );
 }
@@ -209,6 +258,18 @@ function markSeen(id: string) {
   } catch { /* private mode: the pill shows again */ }
   seenSubs.forEach((f) => f());
 }
+// the reports showing on this screen now (a report page or the Jobs side panel), so the pill doesn't repeat them
+const screenSubs = new Set<() => void>();
+let onScreen: readonly string[] = [];
+const tellScreen = () => screenSubs.forEach((f) => f());
+function useOnScreen(id: string | null) {
+  useEffect(() => {
+    if (!id) return;
+    onScreen = [...onScreen, id]; tellScreen();
+    return () => { const i = onScreen.indexOf(id); onScreen = [...onScreen.slice(0, i), ...onScreen.slice(i + 1)]; tellScreen(); };
+  }, [id]);
+}
+const useScreen = (): readonly string[] => useSyncExternalStore((f) => { screenSubs.add(f); return () => { screenSubs.delete(f); }; }, () => onScreen, () => onScreen);
 const useSeen = (): ReadonlySet<string> => {
   const raw = useSyncExternalStore((f) => { seenSubs.add(f); return () => { seenSubs.delete(f); }; }, readSeen, () => "[]");
   return useMemo(() => { try { return new Set(JSON.parse(raw) as string[]); } catch { return new Set<string>(); } }, [raw]);
@@ -222,6 +283,7 @@ export function ReportDock({ initial }: { initial: readonly LiveReport[] }) {
   const path = usePathname() ?? "/";
   const [round, setRound] = useState(0);
   const seen = useSeen();
+  const screen = useScreen();
   useEffect(() => {
     const on = () => setRound((n) => n + 1);
     window.addEventListener(START_EVENT, on);
@@ -230,7 +292,7 @@ export function ReportDock({ initial }: { initial: readonly LiveReport[] }) {
   const live = useLive(initial.some((r) => r.state === "writing") || round > 0, round);
   const list = live ?? initial;
   const r = list.find((x) => !seen.has(x.id) && (x.state === "writing" || x.state === "ready"));
-  const here = !!r && (path === reportHref(r.dept) || safeDecode(path) === `/reports/${r.dept}`);
+  const here = !!r && (screen.includes(r.id) || path === reportHref(r.dept) || safeDecode(path) === `/reports/${r.dept}`);
   // a ready report opened on its own page has been seen
   useEffect(() => { if (r && here && r.state === "ready") markSeen(r.id); }, [r, here]);
   if (!r || here) return null;

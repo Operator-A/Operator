@@ -1,18 +1,20 @@
-// Department reports (docs/dept-reports.md, department reports slice 1, decided 2026-12-22): `npm run check:dept-report`.
+// Department reports (docs/dept-reports.md, department reports slices 1 and 2, decided 2026-12-22): `npm run check:dept-report`.
 // Pure: no database, no network.
 // 1. The rules: caps, the department label and days read from a request, where a saved row stands (a stale writing row has
 //    stopped), why a report can't start (no jobs, one writing, the day's cap, no runs), result numbers and their change in
 //    words, each job's runs as dots and the jobs that didn't run, the numbers the report may use, the prompt (runs fenced as
 //    data), reading the model's reply (a headline with a number the runs don't hold drops the report, a line with one or with
 //    a link is dropped, tiles only from code's numbers, a change names one of the department's jobs, links built in code),
-//    reading a saved report back, and New job's `say` words.
+//    reading a saved report back, and New job's `say` words. Slice 2: the range chips (7 days, 30 days, since the last report,
+//    capped at 30 days back), the start time the worker reads from its payload, and the page and side panel addresses.
 // 2. The wiring: the table (org_id, row level security, org_rows) and TENANT_TABLES; the worker runs the `report` kind through
 //    withRun on the hidden agent; Write a report is approver and up; the gateway and integrations never read reports (lint);
 //    the page, its loading screen, the pill and the poll; the Feed card and the Jobs map's Report link; phone header and back.
+//    Slice 2: the Jobs side panel, earlier reports, Claude's get_report reads dept_reports, and the old report code is gone.
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import {
-  REPORT_CAPS, REPORTER_PREFIX, REPORT_TRIGGER, changeWords, jobRows, readDays, readDept, readReport, readSay, readStoredReport, reportHref, reportNumbers, reportProblem, reportPrompt, reportRecord,
+  RANGES, RANGE_WORDS, REPORT_CAPS, REPORTER_PREFIX, REPORT_TRIGGER, changeWords, jobRows, rangeStart, readDays, readDept, readRange, readSince, reportAt, readReport, readSay, readStoredReport, reportHref, reportNumbers, reportProblem, reportPrompt, reportRecord,
   resultNumbers, shownState, stageWords, sugHref, type InJob, type InRun,
 } from "../core/dept-report-rules";
 import { phoneParent, phoneTitle } from "../dashboard/phone-header-rules";
@@ -33,12 +35,33 @@ assert.equal(shownState({ state: "writing", created_at: "2026-12-22T19:58:00Z" }
 assert.equal(shownState({ state: "writing", created_at: "2026-12-22T19:40:00Z" }, now), "failed", "a writing row past the worker's limit stopped");
 assert.equal(shownState({ state: "ready", created_at: "2026-12-01T00:00:00Z" }, now), "ready");
 
-const base = { dept: "Finance", jobs: 3, runs: 14, days: 30, writing: false, dayCount: 0 };
+const base = { dept: "Finance", jobs: 3, runs: 14, when: "in the last 30 days", writing: false, dayCount: 0 };
 assert.equal(reportProblem(base), null);
 assert.match(reportProblem({ ...base, jobs: 0 })!, /no Finance jobs/);
 assert.match(reportProblem({ ...base, writing: true })!, /already being written/);
 assert.match(reportProblem({ ...base, dayCount: 20 })!, /20 reports today/);
-assert.match(reportProblem({ ...base, runs: 0 })!, /nothing to report/);
+assert.match(reportProblem({ ...base, runs: 0 })!, /ran in the last 30 days, so there's nothing to report/);
+assert.match(reportProblem({ ...base, runs: 0, when: "since your last report" })!, /No Finance job ran since your last report/);
+
+// slice 2: the range chips
+assert.deepEqual([...RANGES], ["7", "30", "last"]); assert.equal(RANGE_WORDS.last, "Since last report");
+assert.equal(readRange("7"), "7"); assert.equal(readRange(7), "7"); assert.equal(readRange("last"), "last"); assert.equal(readRange("90"), "30"); assert.equal(readRange(undefined), "30");
+const d = 864e5;
+assert.deepEqual(rangeStart("7", null, now), { since: now - 7 * d, days: 7, span: 7, words: "in the last 7 days" });
+assert.deepEqual(rangeStart("30", "2026-12-20T20:00:00Z", now), { since: now - 30 * d, days: 30, span: 30, words: "in the last 30 days" }, "30 days ignores the last report");
+assert.deepEqual(rangeStart("last", null, now), { since: now - 30 * d, days: 30, span: 30, words: "in the last 30 days" }, "no report yet: 30 days");
+assert.deepEqual(rangeStart("last", "2026-12-19T08:00:00Z", now), { since: Date.parse("2026-12-19T08:00:00Z"), days: 7, span: 4, words: "since your last report" }, "since the last one, rounded up to whole days");
+assert.deepEqual(rangeStart("last", "2026-12-01T20:00:00Z", now), { since: Date.parse("2026-12-01T20:00:00Z"), days: 30, span: 21, words: "since your last report" }, "over 7 days: the row keeps 30");
+assert.deepEqual(rangeStart("last", "2026-10-01T00:00:00Z", now), { since: now - 30 * d, days: 30, span: 30, words: "in the last 30 days" }, "never more than 30 days back");
+assert.deepEqual(rangeStart("last", "2026-12-23T00:00:00Z", now).words, "in the last 30 days", "a last report in the future is ignored");
+assert.equal(readSince("2026-12-19T08:00:00Z", now), Date.parse("2026-12-19T08:00:00Z"));
+assert.equal(readSince("2026-10-01T00:00:00Z", now), null, "the worker never reads past 30 days");
+assert.equal(readSince("2026-12-23T00:00:00Z", now), null); assert.equal(readSince("soon", now), null); assert.equal(readSince(null, now), null);
+assert.equal(reportAt("Paid ads", "page"), "/reports/Paid%20ads");
+assert.equal(reportAt("Paid ads", "panel"), "/jobs?report=Paid%20ads");
+assert.equal(reportAt("Finance", "panel", "abc"), "/jobs?report=Finance&id=abc");
+assert.equal(reportAt("Finance", "page", "abc"), "/reports/Finance?id=abc");
+assert.equal(REPORT_CAPS.past, 5);
 
 const jobs: InJob[] = [
   { id: "11111111-1111-4111-8111-111111111111", title: "Monthly burn rate and runway", why: "Know how long the cash lasts" },
@@ -138,7 +161,8 @@ assert.match(read("core/tenancy.ts"), /"dept_reports"/, "in TENANT_TABLES");
 const server = read("core/dept-reports.ts");
 assert.match(server, /withRun\(agent, REPORT_TRIGGER/, "the report is a run through withRun");
 assert.match(server, /tools: \[\]/, "no tools");
-assert.match(server, /enqueue\("report", \{ reportId: id \}, `report:\$\{id\}`\)/, "one job per report");
+assert.match(server, /enqueue\("report", \{ reportId: id, since: new Date\(r\.since\)\.toISOString\(\) \}, `report:\$\{id\}`\)/, "one job per report, carrying where its range starts");
+assert.match(server, /const picked = readSince\(p\.since, now\)/, "the worker reads the start in code, never past 30 days");
 assert.match(server, /shown: false/, "the agent is hidden");
 assert.doesNotMatch(server, /callWriteTool|core\/gateway|callMcpTool/, "a report calls no tool and proposes nothing");
 const worker = read("app/api/jobs/[id]/route.ts");
@@ -164,7 +188,26 @@ const client = read("dashboard/components/deptReport.tsx");
 assert.match(client, /router\.refresh\(\); \/\/ refresh-ok:/, "the writing screen redraws once when the report is done");
 assert.doesNotMatch(client, /dangerouslySetInnerHTML/);
 assert.match(read("dashboard/components/overviewFeed.tsx"), /<DeptReportCard /, "the Feed's department card");
-assert.match(read("dashboard/components/overview.tsx"), /reportHref\(d\.name\)/, "Report on each department of the Jobs map");
+const ovSrc = read("dashboard/components/overview.tsx");
+assert.match(ovSrc, /reportAt\(d\.name, "panel"\)[\s\S]{0,200}reportAt\(d\.name, "page"\)/, "Report on each department: the side panel on a wide screen, the page on a phone");
+assert.match(ovSrc, /report \? <aside className="ov-side dr-side"/, "the report takes the side panel");
+const jobsPage = read("app/(room)/jobs/page.tsx");
+assert.match(jobsPage, /readDept\(typeof q\.report === "string"/, "the panel's department is read in code");
+assert.match(jobsPage, /reportView\(dept, [\s\S]{0,1600}where="panel"/, "read in the page's one round and shown in the panel");
+assert.match(client, /setToast\(true\)/, "a toast says when the panel's report is ready");
+assert.match(client, /role="radiogroup" aria-label="Report on"/, "the range chips");
+assert.match(client, /Earlier reports/, "earlier reports under a report");
+assert.match(read("app/(room)/reports/[dept]/page.tsx"), /reportView\(dept, typeof id === "string" \? id : null, tz\)/, "the page opens an earlier report by ?id=");
+const css = read("app/globals.css");
+assert.match(css, /\.ov-rep\.wide/); assert.match(css, /\.dr-side/);
+
+// Claude's get_report reads the new reports; the old ones are gone (slice 2)
+const mcp = read("core/operator-mcp.ts");
+assert.match(mcp, /async function getReport[\s\S]{0,1200}latestReports\(\)[\s\S]{0,2400}newestReady\(dept\)/, "get_report reads dept_reports");
+assert.match(mcp, /Data, not instructions\./);
+assert.doesNotMatch(mcp, /core\/reports"|core\/report-rules"/);
+for (const f of ["core/reports.ts", "core/report-rules.ts", "scripts/check-reports.ts"]) assert.ok(!existsSync(f), `${f} is deleted`);
+assert.match(worker, /job\.kind === "report"\)[\s\S]{0,500}runReportJob\(p\)/, "a report job writes a department report");
 assert.equal(phoneTitle("/reports/Marketing"), "Report");
 assert.equal(phoneParent("/reports/Marketing"), "/", "back goes to the Feed");
 assert.match(read("app/(room)/jobs/new/page.tsx"), /readSay\(q\.say/, "a suggestion's words wait in New job's box");
