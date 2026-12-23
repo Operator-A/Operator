@@ -4821,8 +4821,11 @@ a.rl-src:hover { text-decoration: none; }
 .rl-step b { color: var(--mut); font-weight: 600; margin-right: 8px; }
 .rl-step > span:last-child { font-size: 12px; color: var(--mut); white-space: nowrap; }
 @media (max-width: 760px) {
-  .rl { padding: 4px 0 40px; gap: 14px; }
+  /* start below the floating phone header (back, title pill, bell) with 16px at the sides, as the Handbook pages do;
+     the title pill already names the page, so a department's big title is left out, as in the phone mockup (a job's stays: its pill says Rules) */
+  .rl { padding: calc(env(safe-area-inset-top, 0px) + 64px) 16px calc(40px + env(safe-area-inset-bottom, 0px)); gap: 14px; }
   .rl-crumb { display: none; }
+  .rl-hl h1.rl-pill-named { display: none; }
   .rl-hl h1 { font-size: 26px; }
   .rl-hl p { font-size: 14px; }
   .rl-head .rl-btns { width: 100%; }

@@ -104,7 +104,7 @@ export function DeptRulesView({ d, owner, editing, tz }: { d: DeptPage; owner: b
       <Link href="/handbook" className="rl-crumb">← Handbook · Departments</Link>
       <div className="rl-head">
         <div className="rl-hl">
-          <h1>{d.name}</h1>
+          <h1 className="rl-pill-named">{d.name}</h1>
           <p>Rules every {d.name} job reads on each run, on top of the Handbook. Written in your words; nothing here changes a cap or what a step may do.</p>
         </div>
         {owner && !editing && <div className="rl-btns"><Link href={`${href}?edit=1`} className="rl-btn2">Edit as text</Link><a href="#add-rule" className="rl-btn">Add a rule</a></div>}

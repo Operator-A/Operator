@@ -1,7 +1,8 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { getTz, requireSession } from "@/dashboard/data";
 import { atLeast } from "@/core/roles";
 import { RULES_MISSING, loadDeptPage } from "@/core/rule-pages";
+import { deptRulesHref } from "@/core/rule-page-rules";
 import { DeptRulesView } from "@/dashboard/components/rules";
 
 // A department's rules (docs/rules.md, saved rules slice 1, decided 2026-12-22): /handbook/dept/<label>. The department is the
@@ -14,6 +15,8 @@ export default async function DeptRules({ params, searchParams }: { params: Prom
   const d = await loadDeptPage(decoded(name), tz);
   if (d === "missing") return <div className="dp rl"><p className="rl-small">{RULES_MISSING}</p></div>;
   if (!d) notFound();
+  // one address per department, spelled as its jobs spell it ("finance" goes to "Finance"), so the phone header's title matches
+  if (decoded(name) !== d.name) redirect(`${deptRulesHref(d.name)}${sp.edit != null ? "?edit=1" : ""}`);
   const owner = atLeast(me.role, "owner");
   return <DeptRulesView d={d} owner={owner} editing={sp.edit != null && owner} tz={tz} />;
 }
