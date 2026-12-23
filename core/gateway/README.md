@@ -10,7 +10,7 @@ on a profile in `core/mcp-rules.ts`.
   fields. `refuseProposal` checks a proposal;
   `planWrite` re-checks it against Mercury's live state right before a write.
 - `index.ts`: `propose` (refuse, or record in `agent_actions` at the agent's trust level for that tool:
-  an approval card at Draft, scheduled at Act with undo, approved at Act), `queueBookkeeperProposals`,
+  an approval card at Draft, scheduled at Act with undo, approved at Act),
   `decide` (a rejection says why; wrong or policy drops the type back to Draft), `cancelScheduled`,
   `applyTrusted` (the scheduler's round), `expireStale`, `retry`, `applyApproved`.
 - Trust levels: `core/trust.ts` and `core/trust-rules.ts`, explained in `docs/trust.md` (card 7).
@@ -133,9 +133,9 @@ sends each campaign from Klaviyo: nothing in the app can send, schedule, cancel 
 Receipt attachment, category and memo on a Mercury transaction that already exists. Only
 `bookkeeper` and `cfo`. Draft tier: every action waits for the owner.
 
-1. Quinn saves proposals on `expense_docs` (`proposal_*`) and, at the end of a real run,
-   calls `queueBookkeeperProposals`: one `agent_actions` row (`proposed`) and one `approvals`
-   row (`pending`) per charge. The Control Room's "Check for Quinn's proposals" does the same.
+1. A job step given this action proposes through `propose`: one `agent_actions` row (`proposed`) and
+   one `approvals` row (`pending`) per charge. (The old receipt matcher's own queue was removed, decided
+   2026-12-23.)
 2. An approver approves or rejects in the Control Room (the Inbox, `/inbox`). Pending items older than
    `policies.approval_expiry_hours` (72) expire as stale.
 3. Applying needs the gateway's Mercury sign-ins on Connections (Mercury writes for category and
@@ -270,4 +270,4 @@ an Undo button, and Edit on an approval (reject it instead).
 
 ## Lead checks (departments slice 4)
 
-When an agent's department has "Lead checks drafts first" on, `propose` tags the approval with the agent above it on the org chart (`reviewer_agent_id`, `review_status = 'waiting'`, `review_due` a day out). `leadReview` takes that agent's check after its run: a note, or one send-back (`sent_back` on the approval and the action, not a decision of the owner's). `releaseOverdueChecks` moves unchecked drafts to the owner. A lead never approves, rejects or edits; `decide` is still the only approval. See docs/org-chart.md, slice 4.
+Lead checks on drafts were removed with the team tools (decided 2026-12-23): `draftChecker` names nobody, so every draft goes straight to an approver. `releaseOverdueChecks` still moves any older draft left waiting on a lead to the owner.

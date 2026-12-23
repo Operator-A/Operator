@@ -7,7 +7,7 @@ import { spendByAgent } from "@/core/usage";
 import { localDate, startOf } from "@/core/time";
 import { orgTz } from "@/core/tz";
 import {
-  checkerOf, agentsIn, deptOf,
+  agentsIn, deptOf,
   type Department, type Holder, type Org, type Seat,
 } from "@/core/org-rules";
 
@@ -120,13 +120,13 @@ export async function claimBudgetAlert(deptId: string, now = new Date()): Promis
   return !error && !!data?.length;
 }
 
-/** Who checks this agent's next draft first, read fresh from the chart; null when nobody does (or the chart can't be read). */
+/**
+ * Who checks this agent's next draft first. Nobody since the team tools were removed (decided 2026-12-23): no tool can
+ * check a draft any more, so every draft goes straight to an approver. Kept so the gateway's call stays one place.
+ */
 export async function draftChecker(agentId: string): Promise<{ reviewer: string; departmentId: string } | null> {
-  const o = await loadOrg().catch(() => null);
-  if (!o) return null;
-  const live = await liveAgentIds().catch(() => new Set<string>());
-  const { data } = await db().from("agent_defs").select("agent_id").eq("active", true).contains("spec", { tools: ["check_team_draft"] });
-  return checkerOf(o, agentId, live, new Set((data ?? []).map((r) => r.agent_id as string)));
+  void agentId;
+  return null;
 }
 
 /** The department an agent's draft is tagged with on Approvals: the one its seat is in now. */

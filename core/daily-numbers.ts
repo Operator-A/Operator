@@ -2,8 +2,8 @@ import "server-only";
 // One day's numbers for any business (docs/daily-numbers.md), in plain code with no model: orders from
 // Shopify (core's fixed read), cash from Mercury's read-only API, and cost of goods from the source the
 // owner picked on Settings: none, Shopify's unit cost, or a number in dollars from the business's own
-// tool (read after the same tool check agents get). The tools calc_daily_snapshot and
-// report_kpi_snapshot call it (core/tools/catalog.ts); the morning brief reads the saved rows.
+// tool (read after the same tool check agents get). The scheduler saves a day (saveDailyNumbers) and the
+// calc_daily_snapshot tool works one out (core/tools/catalog.ts).
 import { orgDate } from "@/core/tz";
 import { db } from "@/core/db";
 import { settings } from "@/core/settings";

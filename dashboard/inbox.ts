@@ -43,8 +43,6 @@ export interface InboxData {
   done: { key: string; title: string; at: string }[];
   /** Lessons on this week's Monday card (docs/learning.md, slice 3), for the Learned chip; 0 with no card. */
   learnedOn: number;
-  /** Charges waiting on a receipt photo, for that FYI's card. */
-  photos: { date: string; merchant: string; amount_usd: number }[];
 }
 
 const NO_TRUST = (e: unknown): TrustView => ({ offers: [], scheduled: [], lines: [], undoMinutes: 30, problem: e == null ? null : e instanceof Error ? e.message : String(e) });
@@ -56,7 +54,7 @@ const NO_TRUST = (e: unknown): TrustView => ({ offers: [], scheduled: [], lines:
 export async function loadInbox(f: Floor, full = true): Promise<InboxData> {
   const org = f.chart;
   const controls = controlsOn();
-  const [view, trust, blocker, hbRows, asked, doneRows, photos, ops, mine, team] = await Promise.all([
+  const [view, trust, blocker, hbRows, asked, doneRows, ops, mine, team] = await Promise.all([
     getApprovals(full).catch(() => null),
     full ? trustView().catch(NO_TRUST) : Promise.resolve(NO_TRUST(null)),
     !full ? Promise.resolve(null) : !controls ? Promise.resolve("Real runs are off on this OPERATOR") : writeBlocker().catch(() => null),
@@ -65,9 +63,6 @@ export async function loadInbox(f: Floor, full = true): Promise<InboxData> {
     // FYIs marked done (decided 2026-12-09); none until that migration is applied. The Ops check's Not now rows (`ops:`) stay out
     db().from("inbox_done").select("card_key, title, done_at").not("card_key", "like", "ops:%").gt("done_at", new Date(f.now - DONE_DAYS * 864e5).toISOString()).order("done_at", { ascending: false }).limit(300)
       .then((x) => (x.error ? [] : (x.data ?? []) as { card_key: string; title: string; done_at: string }[]), () => []),
-    // read for the Today strip too, so a receipt FYI marked done has the same key on both
-    f.photosWaiting ? db().from("expense_docs").select("date, merchant, amount_usd").eq("status", "needs_photo").order("date", { ascending: false }).limit(20)
-      .then((x) => (x.data ?? []).map((d) => ({ date: String(d.date), merchant: String(d.merchant), amount_usd: Number(d.amount_usd) })), () => []) : Promise.resolve([]),
     // the Ops check (docs/ops.md, slice 2): one FYI per Fix-now row, from the light read (no spend or goals); Today's
     // strip shows its own Ops check line instead, in its own frame
     full ? readOpsLight().catch(() => null) : null,
@@ -121,7 +116,7 @@ export async function loadInbox(f: Floor, full = true): Promise<InboxData> {
     let id = `fy_${n.source.from}_${n.href.replace(/[^A-Za-z0-9_.~:-]/g, "_").slice(0, 90)}`;
     for (let k = 2; used.has(id); k++) id = `${id.replace(/~\d+$/, "")}~${k}`;
     used.add(id);
-    cards.push(card({ id, kind: "fyi", source: "fyi", ref: n.href, agentId: n.agentId ?? null, who: n.agentId ? nameOf(n.agentId) : "OPERATOR", deptId: agentDept(n.agentId ?? null), title: n.title, createdAt: new Date(f.now).toISOString(), expiresAt: null, href: n.href, line: n.sub, about: n.source.from as FyiAbout, ...(n.source.from === "photos" ? { sig: photos.map((p) => `${p.date}~${p.merchant}~${p.amount_usd}`).join(",") } : {}) }));
+    cards.push(card({ id, kind: "fyi", source: "fyi", ref: n.href, agentId: n.agentId ?? null, who: n.agentId ? nameOf(n.agentId) : "OPERATOR", deptId: agentDept(n.agentId ?? null), title: n.title, createdAt: new Date(f.now).toISOString(), expiresAt: null, href: n.href, line: n.sub, about: n.source.from as FyiAbout }));
   });
   // the Ops check's Fix-now rows (slice 2): one card per cause, replacing the failed run, stuck run and budget cards
   for (const x of ops?.findings ?? []) {
@@ -147,7 +142,7 @@ export async function loadInbox(f: Floor, full = true): Promise<InboxData> {
 
   const by = <T,>(xs: readonly T[], id: (x: T) => string) => Object.fromEntries(xs.map((x) => [id(x), x]));
   return {
-    cards: shownCards, doneKeys, photos, learnedOn: ln?.onCard.length ?? 0,
+    cards: shownCards, doneKeys, learnedOn: ln?.onCard.length ?? 0,
     done: doneRows.slice(0, 20).map((r) => ({ key: r.card_key, title: r.title, at: r.done_at })), view, blocker, controls, trust,
     approvals: by([...pendingAll, ...(view?.waiting ?? [])], (i) => i.id),
     questions: by(asked, (q) => q.id),

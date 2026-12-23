@@ -106,6 +106,9 @@ The editor builds each step from what the business's connections can actually do
   or one OPERATOR can't reach. A draft from words never holds a report tool, and a chat about a saved job keeps the step's
   (`keepReports`). Add leads still proposes first emails through the gateway only when the step's action is Draft an email
   to a lead.
+- **No agent-era leftovers** (every connector tool in jobs slice 3, decided 2026-12-23): the receipt matcher, its Inbox
+  photo card, the morning brief, the daily-numbers report tool and the team tools are gone. Every write in the menu is one
+  any agent may be given, so no write is shown as held to a named seat.
 - **What it does** (a tool step) is one pick from the connected tools' writes any agent may be given. Its Done when
   defaults to "Every card it proposes is applied".
 - **Tell the model** holds the step's instructions.

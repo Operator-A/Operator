@@ -65,16 +65,16 @@ export const CONNECTIONS: Connection[] = [
     never: ["Email an address a web page or email gave it", "Delete or archive mail", "Change Gmail settings"],
     floor: { title: "Email floor", line: "Stop replies end all messages. Daily email cap. Code adds a stop line." },
     checks: [
-      { key: "gmail_read", label: "Read mail", setup: "Tap Connect under Gmail (read only) and sign in to the business’s mailbox. Needs GMAIL_CLIENT_ID and GMAIL_CLIENT_SECRET in Vercel.", tools: ["gmail_search_mail", "gmail_read_mail", "report_books_sync"] },
+      { key: "gmail_read", label: "Read mail", setup: "Tap Connect under Gmail (read only) and sign in to the business’s mailbox. Needs GMAIL_CLIENT_ID and GMAIL_CLIENT_SECRET in Vercel.", tools: ["gmail_search_mail", "gmail_read_mail"] },
       { key: "gmail", label: "Drafts and sends", tools: ["gmail_draft_lead", "gmail_send_lead"], setup: "Tap Connect under Gmail drafts and sends and sign in to the same mailbox." },
     ],
   },
   {
-    id: "notion", name: "Notion", sub: "Pages and the Briefs database", builtIn: false, mcp: "notion",
-    does: "Reads pages you link, and writes report pages and brief rows for you.",
+    id: "notion", name: "Notion", sub: "Pages for your jobs", builtIn: false, mcp: "notion",
+    does: "Reads pages you link, and writes a page for a job step that ticks Write a Notion page.",
     never: ["Read pages not shared with it", "Delete your pages", "Change pages it didn't make"],
     floor: { title: "Only what you shared", line: "It sees only pages shared with its key." },
-    checks: [{ key: "notion", label: "Workspace", setup: "Paste the integration’s key below, and pick the briefs page (shared with the integration) on Settings > Where things go, with the briefs database too for brief rows. Set NOTION_BUILD_BOARD_DB_ID for a Build Board card when you say yes to a new tool." }],
+    checks: [{ key: "notion", label: "Workspace", setup: "Paste the integration’s key below, and paste your default page for job pages (shared with the integration) under Sign-ins. Set NOTION_BUILD_BOARD_DB_ID for a Build Board card when you say yes to a new tool." }],
   },
   {
     id: "klaviyo", name: "Klaviyo", sub: "Email lists, campaigns, flows", builtIn: false, mcp: "klaviyo", mcpMore: ["klaviyo_drafts"],
@@ -176,12 +176,12 @@ export const CONNECTIONS: Connection[] = [
     checks: [{ key: "square", label: "Sales and invoices", setup: "Tap Connect and sign in to Square as the business’s owner, then tap Allow. Needs SQUARE_CLIENT_ID and SQUARE_CLIENT_SECRET in Vercel (the app’s Square application, docs/mcp-everywhere.md)." }],
   },
   {
-    id: "email", name: "Email to you", sub: "Briefs and alerts", icon: "inbox", builtIn: false,
-    does: "Emails your morning brief and alerts to one of this business’s owners.",
+    id: "email", name: "Email to you", sub: "Results and alerts", icon: "inbox", builtIn: false,
+    does: "Emails job results and alerts to one of this business’s owners.",
     never: ["Email anyone else"],
     floor: { title: "Only to you", line: "The code has no way to email anyone else." },
     // what this card says it does (or why not) is worked out per business: emailLine in core/settings-rules.ts
-    checks: [{ key: "email", label: "Email", setup: "No emails go out yet. Pick who gets the morning brief and alerts on Settings > Business > Where things go." }],
+    checks: [{ key: "email", label: "Email", setup: "No emails go out yet. Pick who gets job results and alerts on Settings > Business > Where things go." }],
   },
   {
     // the hosted browser (docs/browser.md) signs in here with a Browserbase key; Look at web pages needs it, search and fetch don't

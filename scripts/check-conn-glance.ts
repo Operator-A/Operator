@@ -62,7 +62,7 @@ for (const t of TOOL_LIST) {
 
 // ---- spot checks that the ties are the real ones (integrations/*.ts and core/tools/catalog.ts)
 const by = (id: McpId, tool: string) => SERVER_TOOL_TEXT[id][tool].by ?? [];
-assert.ok(by("gmail_read", "gmail_search").includes("report_books_sync"), "receipts search Gmail: Gmail's page is no longer empty");
+assert.ok(by("gmail_read", "gmail_search").includes("gmail_search_mail"), "job steps search Gmail: Gmail's page is no longer empty");
 assert.ok(by("mercury", "getAccounts").includes("mercury_balances"));
 assert.ok(by("shopify", "shopify_orders_between").includes("calc_days_of_stock"));
 assert.ok(by("ga4", "ga4_overview").includes("weekly_numbers"));

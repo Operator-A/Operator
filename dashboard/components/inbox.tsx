@@ -21,7 +21,6 @@ import { InboxDecided, InboxPanes, InboxSwitch, OtherLike, type PaneMeta } from 
 import { approve, approveLike, reject, acceptPromotion, declinePromotion, cancelAction, applyWaiting, retryAction, trustToDraft, keepLessonAt, discardLessonLine, forgetMemoryLine } from "@/dashboard/actions";
 import { answerAsked } from "@/dashboard/questionActions";
 import { markDone, undoDone } from "@/dashboard/inboxActions";
-import { usd } from "@/core/cost-rules";
 import { AnswerCard } from "@/dashboard/components/answerCard";
 import { when } from "@/dashboard/format";
 import { Learned } from "@/dashboard/components/learned";
@@ -193,10 +192,7 @@ function Detail({ r, f, d, now, approver, owner, rules, show, dept }: { r: Inbox
     note = "Each lesson rests on what happened to its agent’s work. Keep puts it where you pick; nothing loads until you do.";
     buttons = <Link href={inboxHref({ show: "learned" })} className="ibx-btn dark">Look at the lessons</Link>;
   } else {
-    body = c.about === "photos" && d.photos.length
-      ? <Rows rows={[...d.photos.slice(0, 8).map((p): [string, string] => [`${p.merchant} · ${p.date}`, usd(p.amount_usd)]), ...((f.photosWaiting ?? 0) > 8 ? [["More", `and ${(f.photosWaiting ?? 0) - 8} more`] as [string, string]] : [])]} />
-      : c.line ? <p className="ibx-body">{c.line}</p> : null;
-    if (c.about === "photos") note = "Forward each receipt to the business’s Gmail and the bookkeeper finds it on its next run. With no receipt, mark this done: after a while the bank record stands in for it.";
+    body = c.line ? <p className="ibx-body">{c.line}</p> : null;
     buttons = c.href ? <Link href={c.href} className={"ibx-btn" + (d.doneKeys[c.id] && approver ? "" : " dark")}>{c.linkLabel ?? (c.about ? FYI_LINK[c.about] : "Open")}</Link> : null;
   }
   // Done hides an FYI for everyone until what it says changes (decided 2026-12-09); Approve and Answer cards leave by being decided

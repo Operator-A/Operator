@@ -18,7 +18,7 @@ export const SAMPLE_CREW: Crew = {
     { id: "scout", name: "Cy", role: "Scout", model: "claude-haiku-5-5", icon: null, hue: null, daily_budget_usd: 0.5, manual_only: true },
   ],
   specs: {
-    chief: spec("Ada", ["mercury_balances", "team_report"], "Read each department and say what matters today."),
+    chief: spec("Ada", ["mercury_balances", "kpi_snapshots"], "Read each department and say what matters today."),
     cfo: spec("Bo", ["mercury_balances", "calc_burn_rate"], "Say how much cash there is, using only the tool's numbers."),
     scout: spec("Cy", ["web_search"], "Find three businesses that might buy from us."),
   },

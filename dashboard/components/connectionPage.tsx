@@ -60,7 +60,6 @@ function Row({ r, canSet, canAct, undo }: { r: RowView; canSet: boolean; canAct:
           </div>
         </>}
         {!r.steps.length && r.pickable && <span className="cx-detail">No job uses it yet. Pick it on a step in <Link href="/jobs">a job</Link>.</span>}
-        {r.only && <span className="cx-detail">A rule in code lets only {r.only} hold this, so no job step can pick it.</span>}
         {r.kind === "write" && <span className="cx-floor">Whatever you pick, the limits in code still hold: caps, refusals and a fresh check right before it goes out. Allow waits the undo window first.</span>}
       </div>
     </details>

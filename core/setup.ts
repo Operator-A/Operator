@@ -129,7 +129,7 @@ async function factCount(): Promise<number> {
   return count ?? 0;
 }
 
-/** Avery, off duty in the company seat, for the morning summary and the snapshot's run. Only into an empty business. */
+/** Avery, off duty in the company seat, for setup's snapshot run and the brand interview. Only into an empty business. */
 export async function ensureAvery(): Promise<void> {
   const { data, error } = await db().from("agents").select("id").limit(1);
   if (error) throw new Error(error.message);

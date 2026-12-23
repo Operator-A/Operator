@@ -101,14 +101,11 @@ assert.ok(!/setCustomNumber|checkGoalNumber/.test(mcp), "numbers are no longer m
 assert.ok(!/GoalNumberForm/.test(readFileSync("dashboard/components/customClient.tsx", "utf8")), "the hand-marking form is gone");
 assert.match(readFileSync("supabase/migrations/20270201090000_connector_numbers.sql", "utf8"), /add column if not exists seen jsonb[\s\S]*alter table goals add column if not exists metric jsonb/);
 
-// ---- the morning brief no longer lists marked numbers
-assert.ok(!/ownNumber/.test(readFileSync("core/brief/index.ts", "utf8")));
 
 // ---- goals are gone (jobs slice 2, decided 2026-12-13): pages, store, daily readings, the head tool and the brief's lines
 for (const f of ["app/(room)/goals", "core/goals.ts", "core/goal-form.ts", "core/goal-readings.ts", "core/goal-reading-rules.ts", "dashboard/goalActions.ts", "dashboard/components/goalForm.tsx", "core/builtin-numbers.ts", "core/builtin-number-rules.ts"]) assert.ok(!existsSync(f), `${f} is gone`);
 assert.ok(!(JOB_KINDS as readonly string[]).includes("goal_reading"), "no daily goal reading job");
 assert.ok(!/goal_progress/.test(readFileSync("core/tools/catalog.ts", "utf8")), "no Goal progress tool");
-assert.ok(!/goal/i.test(readFileSync("core/brief/rules.ts", "utf8")), "the brief's fixed rules don't look at goals");
 assert.ok(!/goal/i.test(readFileSync("app/api/dispatch/route.ts", "utf8")), "the scheduler queues no goal reading");
 const noGoals = readFileSync("supabase/migrations/20270303090000_no_goals.sql", "utf8");
 assert.match(noGoals, /delete from jobs where kind = 'goal_reading';[\s\S]*add constraint jobs_kind_check check \(kind in \('report', 'shopify_privacy'/);

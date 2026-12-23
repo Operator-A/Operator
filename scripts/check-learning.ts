@@ -281,7 +281,7 @@ const mem = read("core/memory.ts");
 assert.ok(!mem.includes("export async function proposeLesson"), "the send-back-only path is gone");
 assert.match(mem, /trust: "data", state: "proposed"/, "a suggested lesson is stored as data, waiting");
 assert.match(mem, /lessonRoom\(w\.agent, w\.business\)/);
-assert.match(read("core/tools/catalog.ts"), /sendBackLessonFor\(got\.agentId, d\.id, got\.title, note, o\.agentName\)/, "a send-back goes through the same path");
+assert.ok(!/sendBackLessonFor|check_team_draft/.test(read("core/memory.ts") + read("core/tools/catalog.ts")), "the team draft check is gone (decided 2026-12-23)");
 assert.match(read("app/api/dispatch/route.ts"), /await expireLessons\(now\)\.catch/, "lessons drop off in the scheduler");
 const mig = read("supabase/migrations/20270212090000_lesson_evidence.sql");
 assert.match(mig, /alter table agent_memory add column if not exists evidence jsonb;/, "additive: one nullable column");

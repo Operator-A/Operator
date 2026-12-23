@@ -101,10 +101,6 @@ export function mapOf(x: MapInput): AgentMapModel {
       for (const r of spec.readsFrom) reads.push({ id: `from:${r.agentId}`, kicker: "Another agent", title: r.label, ...did(t.id, "Its latest finished result"), href: agentHref(r.agentId), look: "plain" });
       continue;
     }
-    if (t.id === "team_report" && x.org?.team.length) {
-      for (const a of x.org.team) reads.push({ id: `team:${a.id}`, kicker: "Your team", title: a.name, ...did(t.id, "Its latest result and how its runs went"), href: agentHref(a.id), look: "plain" });
-      continue;
-    }
     const sub = t.id === "notion_read_page" && spec.notionPages.length ? spec.notionPages.map((p) => p.label).join(", ") : t.detail;
     reads.push({ id: `t:${t.id}`, kicker: t.kind === "calculate" ? "Math in code" : connName(t.conn), title: t.label, ...did(t.id, clip(sub, 90)), href: null, look: "plain" });
   }
