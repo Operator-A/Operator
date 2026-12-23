@@ -14,6 +14,7 @@ import { StartRun } from "@/dashboard/components/jobsClient";
 import { feedKeeps, type FeedCard, type FeedDay, type FeedWeek } from "@/core/overview-feed-rules";
 import { RunLines } from "@/dashboard/components/recapThumb";
 import { DeptReportCard } from "@/dashboard/components/deptReport";
+import type { FeedCardReport } from "@/core/dept-report-rules";
 
 const TONE: Readonly<Record<string, string>> = { good: "good", bad: "bad", muted: "" };
 
@@ -21,7 +22,7 @@ export function OverviewFeed({ days, filters, week, canAsk, reports = {} }: {
   days: readonly FeedDay[]; filters: readonly { key: string; label: string; n: number }[]; week: FeedWeek | null;
   /** an approver: may ask about a run, and write a department's report */ canAsk: boolean;
   /** each department's newest report (department reports slice 1): a department chip shows its report card above the runs */
-  reports?: Readonly<Record<string, { state: "writing" | "ready" | "failed"; headline: string | null }>>;
+  reports?: Readonly<Record<string, FeedCardReport>>;
 }) {
   const [f, setF] = useState("all");
   const shown = days.map((d) => ({ ...d, cards: d.cards.filter((c) => feedKeeps(c, f)) })).filter((d) => d.cards.length);

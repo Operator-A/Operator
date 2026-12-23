@@ -21,7 +21,7 @@ import { goalRows, goalViews } from "@/core/dept-goals";
 import { goalView, type GoalPick, type GoalView } from "@/core/dept-goal-rules";
 import { readStoredSummary } from "@/core/run-summary-rules";
 import type { JobStep } from "@/core/jobmap-rules";
-import { RANGES, RANGE_WORDS, REPORTER_NAME, REPORTER_PREFIX, REPORT_CAPS, REPORT_SYSTEM, REPORT_TRIGGER, jobRows, rangeStart, rangeWords, readDays, readDept, readRange, readReport, readSince, readStoredReport, reportNumbers, reportProblem, reportPrompt, reportRecord, resultNumbers, shownState, type InJob, type InRun, type PageReport, type PastReport, type RangeChip, type ReportBody, type ReportState } from "@/core/dept-report-rules";
+import { RANGES, RANGE_WORDS, REPORTER_NAME, REPORTER_PREFIX, REPORT_CAPS, REPORT_SYSTEM, REPORT_TRIGGER, jobRows, rangeStart, rangeWords, readDays, readDept, readRange, readReport, readSince, readStoredReport, reportNumbers, countSince, reportEnd, reportProblem, reportPrompt, reportRecord, resultNumbers, shownState, type InJob, type InRun, type PageReport, type PastReport, type RangeChip, type ReportBody, type ReportState } from "@/core/dept-report-rules";
 
 const isUuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v);
 const MISSING = "Reports need the migration 20270329090000_dept_reports.sql applied first.";
@@ -43,6 +43,22 @@ export async function latestReports(now: number = Date.now()): Promise<Map<strin
   const out = new Map<string, ShownReport>();
   for (const x of error ? [] : (data ?? []) as Record<string, unknown>[]) if (!out.has(String(x.department))) out.set(String(x.department), shown(x, now));
   return out;
+}
+
+/**
+ * For the Feed's department card (report card redesign, decided 2026-12-23): how many real runs of each department's jobs have
+ * finished since its newest finished report's window ended. Zero means the report is fresh. One read of the jobs, one of runs.
+ */
+export async function runsSince(reports: ReadonlyMap<string, ShownReport>): Promise<Map<string, number>> {
+  const ends = new Map<string, number>();
+  for (const [d, r] of reports) { const e = reportEnd({ state: r.state, to: r.body?.to ?? null, endedAt: r.endedAt, at: r.at }); if (e !== null) ends.set(d, e); }
+  if (!ends.size) return new Map();
+  const j = await db().from("job_maps").select("id, department").eq("state", "ready").in("department", [...ends.keys()]).limit(500);
+  const dept = new Map(((j.data ?? []) as { id: string; department: string }[]).map((x) => [String(x.id), String(x.department)]));
+  if (j.error || !dept.size) return countSince(ends, []);
+  const r = await db().from("job_map_runs").select("job_id, started_at").in("job_id", [...dept.keys()]).eq("practice", false).neq("state", "running")
+    .gte("started_at", new Date(Math.min(...ends.values())).toISOString()).limit(2000);
+  return countSince(ends, ((r.data ?? []) as { job_id: string; started_at: string }[]).map((x) => ({ dept: dept.get(String(x.job_id)) ?? "", started: Date.parse(x.started_at) })));
 }
 
 /** A department's newest finished report (Claude's get_report), or null. */

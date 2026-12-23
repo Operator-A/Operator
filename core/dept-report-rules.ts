@@ -366,3 +366,67 @@ export function readSay(v: unknown, max: number): string | undefined {
   const t = v.replace(/\s+/g, " ").trim().slice(0, Math.min(max, 300));
   return t || undefined;
 }
+
+// ---- the Feed's department card (report card redesign, decided 2026-12-23) ----
+
+/**
+ * Where the Feed's department card stands: no report yet (or the last one stopped), one writing, a fresh report (no real run
+ * of the department's jobs has finished since its window ended: only Open the report, Write a report comes back once one
+ * does) or an older one (runs since: Write a report and Open the last report, with how many runs it would add).
+ */
+export type FeedCardState = "none" | "writing" | "fresh" | "older";
+export interface FeedCardReport { state: ReportState; headline: string | null; newRuns: number; ago: string | null }
+export function feedCardState(last: FeedCardReport | null): FeedCardState {
+  if (!last) return "none";
+  if (last.state === "writing") return "writing";
+  if (last.state !== "ready" || !last.headline) return "none";
+  return last.newRuns > 0 ? "older" : "fresh";
+}
+
+/**
+ * The headline as a bold lead and a lighter follow-on: cut at the first ", but", ";" or ":" when both sides are long enough
+ * to read alone (", but" keeps its "But"); otherwise the whole headline is the lead. Only cuts the model's words, never adds any.
+ */
+export function splitHeadline(raw: string): { lead: string; rest: string } {
+  const t = raw.trim().replace(/\s+/g, " ");
+  const cuts = [/, but /i, /; /, /: /].map((re) => { const m = re.exec(t); return m ? { at: m.index, len: m[0].length, but: re.source.includes("but") } : null; })
+    .filter((c): c is { at: number; len: number; but: boolean } => !!c && c.at >= 12 && t.length - c.at - c.len >= 8)
+    .sort((a, b) => a.at - b.at);
+  const c = cuts[0];
+  if (!c) return { lead: t, rest: "" };
+  const head = t.slice(0, c.at).trim();
+  const tail = (c.but ? "but " : "") + t.slice(c.at + c.len).trim();
+  return { lead: /[.!?]$/.test(head) ? head : `${head}.`, rest: tail.charAt(0).toUpperCase() + tail.slice(1) };
+}
+
+/** How long ago, in words: "just now", "5 minutes ago", "2 hours ago", "yesterday", "6 days ago". */
+export function agoWords(iso: string | null, now: number): string | null {
+  const t = iso ? Date.parse(iso) : NaN;
+  if (!Number.isFinite(t)) return null;
+  const m = Math.max(0, Math.floor((now - t) / 6e4));
+  if (m < 1) return "just now";
+  if (m < 60) return `${m} ${m === 1 ? "minute" : "minutes"} ago`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h} ${h === 1 ? "hour" : "hours"} ago`;
+  const d = Math.floor(h / 24);
+  return d === 1 ? "yesterday" : `${d} days ago`;
+}
+
+/** The older card's chip: "4 new runs since the last report, 6 days ago". */
+export function newRunsWords(n: number, ago: string | null): string {
+  return `${n} new ${n === 1 ? "run" : "runs"} since the last report${ago ? `, ${ago}` : ""}`;
+}
+
+/** When a finished report's window ended (its `to`, else when it ended): the runs after it are new to the Feed card. */
+export function reportEnd(r: { state: ReportState; to: string | null; endedAt: string | null; at: string }): number | null {
+  if (r.state !== "ready") return null;
+  const t = Date.parse(r.to ?? r.endedAt ?? r.at);
+  return Number.isFinite(t) ? t : null;
+}
+
+/** Each department's count of runs started at or after its report's end, from (job's department, run start) pairs. */
+export function countSince(ends: ReadonlyMap<string, number>, runs: readonly { dept: string; started: number }[]): Map<string, number> {
+  const out = new Map<string, number>([...ends.keys()].map((d) => [d, 0]));
+  for (const r of runs) { const e = ends.get(r.dept); if (e !== undefined && r.started >= e) out.set(r.dept, (out.get(r.dept) ?? 0) + 1); }
+  return out;
+}

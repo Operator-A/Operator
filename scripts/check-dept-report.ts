@@ -11,6 +11,8 @@
 //    withRun on the hidden agent; Write a report is approver and up; the gateway and integrations never read reports (lint);
 //    the page, its loading screen, the pill and the poll; the Feed card and the Jobs map's Report link; phone header and back.
 //    Slice 2: the Jobs side panel, earlier reports, Claude's get_report reads dept_reports, and the old report code is gone.
+// 4. The Feed card (report card redesign, decided 2026-12-23): fresh (no run since: Open the report only), older (runs since:
+//    a chip, Write a report and Open the last report), none, writing; the headline split into a lead and a follow-on.
 // 3. Goals (slice 3): a new goal read against the department's own numbers (cap, name, number picked not typed, target, date),
 //    where a goal stands (reached, on pace, behind, no date, not measured; grow and cut goals), the gap and the bar worked out
 //    in code, goals in the prompt and their numbers allowed, code's own "measure it" suggestion, saved numbers read back, the
@@ -20,6 +22,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import {
   RANGES, RANGE_WORDS, REPORT_CAPS, REPORTER_PREFIX, REPORT_TRIGGER, changeWords, jobRows, rangeStart, readDays, readDept, readRange, readSince, reportAt, readReport, readSay, readStoredReport, reportHref, reportNumbers, reportProblem, reportPrompt, reportRecord,
   resultNumbers, shownState, stageWords, sugHref, readSavedNumbers, youAct, type InJob, type InRun,
+  agoWords, countSince, feedCardState, newRunsWords, reportEnd, splitHeadline,
 } from "../core/dept-report-rules";
 import { GOAL_CAPS, GOAL_WORDS, goalLines, goalView, measureSay, readGoal, type GoalRow, type SavedNumber } from "../core/dept-goal-rules";
 import { phoneParent, phoneTitle } from "../dashboard/phone-header-rules";
@@ -299,5 +302,34 @@ assert.match(read("eslint.config.mjs"), /"\*\*\/core\/dept-goal-rules"/, "the ga
 assert.match(read("core/tenancy.ts"), /"goals"/);
 assert.match(css, /\.dr-goal\b/);
 assert.match(css, /\.dr-gform input \{[^}]*background: var\(--card\); color: var\(--ink\)/, "the goal inputs follow the theme like the dropdown (dark in dark mode)");
+
+// 4. the Feed card (report card redesign)
+assert.equal(feedCardState(null), "none");
+assert.equal(feedCardState({ state: "failed", headline: null, newRuns: 3, ago: null }), "none", "a stopped report offers a new one");
+assert.equal(feedCardState({ state: "writing", headline: null, newRuns: 0, ago: null }), "writing");
+assert.equal(feedCardState({ state: "ready", headline: "Sales are up 4%.", newRuns: 0, ago: "2 hours ago" }), "fresh", "no run since: only Open the report");
+assert.equal(feedCardState({ state: "ready", headline: "Sales are up 4%.", newRuns: 4, ago: "6 days ago" }), "older");
+assert.deepEqual(splitHeadline("Your product search text has far fewer gaps, but the record shows no wholesale emails sent: all 5 outreach runs were stopped by hand."),
+  { lead: "Your product search text has far fewer gaps.", rest: "But the record shows no wholesale emails sent: all 5 outreach runs were stopped by hand." }, "the first cut wins and ', but' keeps its But");
+assert.deepEqual(splitHeadline("Cash is thin; runway is under a month."), { lead: "Cash is thin.", rest: "Runway is under a month." });
+assert.deepEqual(splitHeadline("Orders held steady at 12 this month."), { lead: "Orders held steady at 12 this month.", rest: "" }, "no cut: all bold");
+assert.deepEqual(splitHeadline("Up: sessions doubled to 14 since last week."), { lead: "Up: sessions doubled to 14 since last week.", rest: "" }, "a lead too short to stand alone isn't cut");
+const tFc = Date.parse("2026-12-23T12:00:00Z");
+assert.equal(agoWords("2026-12-23T11:59:40Z", tFc), "just now"); assert.equal(agoWords("2026-12-23T11:55:00Z", tFc), "5 minutes ago");
+assert.equal(agoWords("2026-12-23T10:00:00Z", tFc), "2 hours ago"); assert.equal(agoWords("2026-12-22T10:00:00Z", tFc), "yesterday");
+assert.equal(agoWords("2026-12-17T10:00:00Z", tFc), "6 days ago"); assert.equal(agoWords(null, tFc), null);
+assert.equal(newRunsWords(4, "6 days ago"), "4 new runs since the last report, 6 days ago"); assert.equal(newRunsWords(1, null), "1 new run since the last report");
+assert.equal(reportEnd({ state: "ready", to: "2026-12-20T00:00:00Z", endedAt: "2026-12-20T00:01:00Z", at: "2026-12-19T23:59:00Z" }), Date.parse("2026-12-20T00:00:00Z"), "the report's window end");
+assert.equal(reportEnd({ state: "writing", to: null, endedAt: null, at: "2026-12-20T00:00:00Z" }), null, "only a finished report can be fresh");
+assert.deepEqual([...countSince(new Map([["Marketing", 100], ["Finance", 200]]), [{ dept: "Marketing", started: 150 }, { dept: "Marketing", started: 50 }, { dept: "Finance", started: 150 }, { dept: "Store", started: 300 }])],
+  [["Marketing", 1], ["Finance", 0]], "only runs after each department's own report count");
+const card = read("dashboard/components/deptReport.tsx");
+assert.match(card, /kind === "fresh" && <Link href=\{href\} className="dr-fc-btn go">Open the report/, "a fresh report shows Open the report as the main button");
+assert.match(card, /const write = canWrite && \(kind === "none" \|\| kind === "older"\)/, "Write a report only with no report or runs since, and only for approvers");
+assert.doesNotMatch(card, /<polyline/, "the drawing is decoration, not a hand-made chart");
+assert.match(read("app/(room)/page.tsx"), /runsSince\(r\)/, "the Feed counts runs since each report in the same round");
+assert.match(read("core/dept-reports.ts"), /export async function runsSince[\s\S]{0,900}\.eq\("practice", false\)\.neq\("state", "running"\)/, "practice and running runs don't count");
+assert.match(css, /@container \(min-width: 560px\)/, "the buttons sit side by side once the card is wide");
+assert.match(css, /:root\[data-theme="dark"\] \.dr-feedcard \{/, "the card has its own dark look");
 
 console.log("check:dept-report ok");
