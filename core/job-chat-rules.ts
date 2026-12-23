@@ -2,6 +2,7 @@
 // prompt for one reply, reading that reply, and working out in code which steps a reply added or changed. A reply is a
 // model's words and the map it hands back is a draft: cleaned in code (cleanDraft) and kept in job_drafts as data. It never
 // runs, never grants a tool, and becomes a job only through the owner's own Save map, read again through readMap.
+import { NOTION_REPORT, isStepReport } from "@/core/job-report-rules";
 import { JOB_DRAFT_CAPS, type DraftTool } from "@/core/job-draft-rules";
 import { whoOf, WHO_WORDS, type Who } from "@/core/overview-rules";
 import { READ_CAPS, isDeskId } from "@/core/job-desk-rules";
@@ -46,8 +47,13 @@ export function readMessage(v: unknown): string {
 export function stepSub(s: JobStep, labels: Readonly<Record<string, string>>, titlesOf: ReadonlyMap<string, string> = new Map()): string {
   const who = WHO_WORDS[whoOf(s)];
   const names = (ids: readonly string[]) => ids.map((t) => labels[t] ?? t).slice(0, 3).join(", ");
-  if (s.kind === "model" && s.tools.length) return `${who} · reads ${names(s.tools)}`;
-  if (s.kind === "action") return `${who} · ${labels[s.action] ?? s.action}${s.tools.length ? `, reads ${names(s.tools)}` : ""}`;
+  // the report tools it ticks come after its reads, as what code does once it's done (every connector tool in jobs slice 2)
+  const reads = "tools" in s ? s.tools.filter((t) => !isStepReport(t)) : [];
+  const after = "tools" in s ? s.tools.filter(isStepReport) : [];
+  const then = after.length ? `, then ${names(after).toLowerCase()}` : "";
+  if (s.kind === "model" && reads.length) return `${who} · reads ${names(reads)}${then}`;
+  if (s.kind === "model" && after.length) return `${who} · then ${names(after).toLowerCase()}`;
+  if (s.kind === "action") return `${who} · ${labels[s.action] ?? s.action}${reads.length ? `, reads ${names(reads)}` : ""}${then}`;
   if (s.kind === "you") return s.ask === "pick" ? `${who} · you pick one` : s.ask === "number" ? `${who} · you type a number` : s.ask === "file" ? `${who} · you upload a file` : who;
   if (s.kind === "picture" || s.kind === "video") {
     const looks = s.kind === "video" ? [s.from] : s.waitsOn;
@@ -328,7 +334,29 @@ export const chatWrites = (s: JobStep) => s.kind === "model" || s.kind === "acti
  * files. A step the reply left out stays out (shown as taken off, with Put back).
  */
 export function keepOwnKinds(base: JobMap, next: JobMap, raw?: unknown): JobMap {
-  return keepDesk(base, keepReads(base, keepKinds(base, next, raw), raw));
+  return keepReports(base, keepDesk(base, keepReads(base, keepKinds(base, next, raw), raw)));
+}
+
+/**
+ * The report tools a model or tool step ticks, and the Notion page it writes under (every connector tool in jobs slice 2),
+ * stay the owner's pick when the chat rewrites the step: kept from the map before the reply, never added by one.
+ */
+export function keepReports(base: JobMap, next: JobMap): JobMap {
+  const had = new Map(base.steps.flatMap((s) => ((s.kind === "model" || s.kind === "action") && (s.tools.some(isStepReport) || s.page) ? [[s.key, s] as const] : [])));
+  const touches = (s: JobStep) => (s.kind === "model" || s.kind === "action") && (had.has(s.key) || s.tools.some(isStepReport) || !!s.page);
+  if (!next.steps.some(touches)) return next;
+  return {
+    ...next,
+    steps: next.steps.map((s): JobStep => {
+      if (!touches(s) || (s.kind !== "model" && s.kind !== "action")) return s;
+      const was = had.get(s.key) as (typeof s) | undefined;
+      const reads = s.tools.filter((t) => !isStepReport(t));
+      const reports = was ? was.tools.filter(isStepReport) : [];
+      const { page: _p, ...rest } = s;
+      void _p;
+      return { ...rest, tools: [...reads, ...reports], ...(was?.page && reports.includes(NOTION_REPORT) ? { page: was.page } : {}) };
+    }),
+  };
 }
 
 /** The reply's raw steps by key, for the few fields read from it (what a video starts from, which uploads a step reads). */

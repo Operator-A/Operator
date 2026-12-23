@@ -95,6 +95,17 @@ The editor builds each step from what the business's connections can actually do
   (owner, real runs on, the same `hostedToolUse`); the writes no step may pick show folded, with why. Save and preflight
   check against `jobCatalogNow()`, so a tool turned off since stops the save or the start; a draft from words holds
   catalog tools only.
+- **After it's done** (every connector tool in jobs slice 2, decided 2026-12-23): three report tools sit in their
+  connection's box with the reads, marked "after it’s done": Write a Notion page (Notion), Email me the result (Email to
+  you) and Add leads to the leads list (Control Room). No other report tool may be ticked (`STEP_REPORTS`,
+  `core/job-report-rules.ts`). Code delivers them once a real run's step finishes, from its result, with no approval card,
+  because each only reaches the owner, the business's own Notion or its own leads list; a practice run delivers nothing.
+  Write a Notion page goes under **Goes under**: the default page (Connections › Notion, Sign-ins tab, owner only, checked
+  with Notion; `notionPickJobPage`) or a page for this step, pasted on the step. `saveJob` checks a step's page with Notion
+  and keeps Notion's title; a real start checks every page again (`reachPages`) and preflight stops a step with no page
+  or one OPERATOR can't reach. A draft from words never holds a report tool, and a chat about a saved job keeps the step's
+  (`keepReports`). Add leads still proposes first emails through the gateway only when the step's action is Draft an email
+  to a lead.
 - **What it does** (a tool step) is one pick from the connected tools' writes any agent may be given. Its Done when
   defaults to "Every card it proposes is applied".
 - **Tell the model** holds the step's instructions.

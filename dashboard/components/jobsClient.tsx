@@ -32,6 +32,8 @@ import { COORD_CAPS, COORD_START, type CoordSetting } from "@/core/coordinator-r
 import { VIDEO_SECONDS, videoCostWords, type VideoSeconds } from "@/core/video-rules";
 import { START_CAPS, type EventStart, type WhenBusy } from "@/core/job-start-rules";
 import { ACTION_DONE, ASKS, ASK_WORDS, CLAUDE_DONE, CLAUDE_WAIT_HOURS, TASKS_HREF, PICTURE_DONE, givesPictures, givesWords, PICK_FROM, CALC_OPS, CALC_WORDS, BY_HAND, DEPT_MAX, JOBMAP_CAPS, PULSE_MS, SHAPES, SHAPE_WORDS, jobDaySet, jobDaysOf, outWords, preflightRows, startWords, withBack, type Ask, type CalcOp, type JobStep, type JobStart, type Problem, type Shape } from "@/core/jobmap-rules";
+import { NOTION_REPORT, afterWords } from "@/core/job-report-rules";
+import { notionPageId } from "@/core/notion-blocks";
 
 type Res = { ok: boolean; text: string; href?: string; problems?: Problem[] };
 const run = async (f: () => Promise<Res>): Promise<Res> => { try { return await f(); } catch (e) { return { ok: false, text: e instanceof Error ? e.message : "Something went wrong." }; } };
@@ -638,11 +640,14 @@ type Draft = {
   desk: string[];
   /** files a model step reads (picture references slice 3): desk ids and earlier steps' keys, at most READ_CAPS.perStep */
   reads: string[];
+  /** where Write a Notion page goes (every connector tool in jobs slice 2): the default page, or a page for this step
+   *  (its pasted link or saved id; the save checks it with Notion and keeps Notion's title) */
+  pageMode: "def" | "own"; pageLink: string; pageLabel: string;
 };
-const blank = (model: string, picModel = "", vidModel = ""): Draft => ({ title: "", kind: "model", goesIn: "", comesOut: "", doneWhen: "", waitsOn: [], model, instructions: "", tools: [], action: "", shape: "text", check: false, missing: "", brief: "", op: "multiply", a: "", b: "", unit: "", ask: "done", options: "", pickFrom: false, picModel, size: "1024x1024", count: 1, from: "", modelB: "", vidModel, seconds: 5, task: "", desk: [], reads: [] });
+const blank = (model: string, picModel = "", vidModel = ""): Draft => ({ title: "", kind: "model", goesIn: "", comesOut: "", doneWhen: "", waitsOn: [], model, instructions: "", tools: [], action: "", shape: "text", check: false, missing: "", brief: "", op: "multiply", a: "", b: "", unit: "", ask: "done", options: "", pickFrom: false, picModel, size: "1024x1024", count: 1, from: "", modelB: "", vidModel, seconds: 5, task: "", desk: [], reads: [], pageMode: "def", pageLink: "", pageLabel: "" });
 function toDraft(s: JobStep, model: string, picModel = "", vidModel = ""): Draft {
   const d = { ...blank(model, picModel, vidModel), key: s.key, title: s.title, kind: s.kind, goesIn: s.goesIn, comesOut: s.comesOut, doneWhen: s.doneWhen, waitsOn: [...s.waitsOn] };
-  if (s.kind === "model" || s.kind === "action") Object.assign(d, { model: s.model, instructions: s.instructions, tools: [...s.tools], doer: s.doer, teammate: s.teammate, brief: s.brief ?? "", missing: s.missing ?? "", ...(s.kind === "action" ? { action: s.action } : { shape: s.shape, check: !!s.check, reads: [...(s.reads ?? [])] }) });
+  if (s.kind === "model" || s.kind === "action") Object.assign(d, { model: s.model, instructions: s.instructions, tools: [...s.tools], doer: s.doer, teammate: s.teammate, brief: s.brief ?? "", missing: s.missing ?? "", ...(s.page ? { pageMode: "own", pageLink: s.page.id, pageLabel: s.page.label } : {}), ...(s.kind === "action" ? { action: s.action } : { shape: s.shape, check: !!s.check, reads: [...(s.reads ?? [])] }) });
   if (s.kind === "code") Object.assign(d, { op: s.op, unit: s.unit, a: "step" in s.a ? `@${s.a.step}` : String(s.a.value), b: "step" in s.b ? `@${s.b.step}` : String(s.b.value) });
   if (s.kind === "you") Object.assign(d, { ask: s.ask, options: s.options.join("\n"), unit: s.unit, from: s.from ?? "", pickFrom: s.ask === "pick" && !!s.from });
   if (s.kind === "compare") Object.assign(d, { model: s.model, modelB: s.modelB, instructions: s.instructions, doer: s.doer, doerB: s.doerB, doneWhen: "" });
@@ -657,8 +662,9 @@ const side = (v: string) => (v.startsWith("@") ? { step: v.slice(1) } : { value:
 function fromDraft(d: Draft): Record<string, unknown> {
   const base = { key: d.key, title: d.title, kind: d.kind, goesIn: d.goesIn, comesOut: d.comesOut, doneWhen: d.doneWhen, waitsOn: d.waitsOn };
   const tm = d.teammate ? { teammate: d.teammate, ...(d.brief.trim() ? { brief: d.brief } : {}) } : {};
-  if (d.kind === "model") return { ...base, model: d.model, instructions: d.instructions, tools: d.tools, shape: d.shape, ...(d.check ? { check: true } : {}), ...(d.missing ? { missing: d.missing } : {}), doer: d.doer, ...tm, ...(d.reads.length ? { reads: d.reads } : {}) };
-  if (d.kind === "action") return { ...base, model: d.model, instructions: d.instructions, tools: d.tools, action: d.action, ...(d.missing ? { missing: d.missing } : {}), doer: d.doer, ...tm };
+  const pg = d.tools.includes(NOTION_REPORT) && d.pageMode === "own" && d.pageLink.trim() ? { page: { id: d.pageLink.trim(), label: d.pageLabel } } : {};
+  if (d.kind === "model") return { ...base, model: d.model, instructions: d.instructions, tools: d.tools, shape: d.shape, ...(d.check ? { check: true } : {}), ...(d.missing ? { missing: d.missing } : {}), doer: d.doer, ...tm, ...(d.reads.length ? { reads: d.reads } : {}), ...pg };
+  if (d.kind === "action") return { ...base, model: d.model, instructions: d.instructions, tools: d.tools, action: d.action, ...(d.missing ? { missing: d.missing } : {}), doer: d.doer, ...tm, ...pg };
   if (d.kind === "code") return { ...base, op: d.op, a: side(d.a), b: side(d.b), unit: d.unit };
   if (d.kind === "compare") return { ...base, model: d.model, modelB: d.modelB, instructions: d.instructions, doer: d.doer, doerB: d.doerB };
   if (d.kind === "picture") return { ...base, model: d.picModel, instructions: d.instructions, size: d.size, count: d.count, doer: d.doer, ...(d.desk.length ? { desk: d.desk } : {}) };
@@ -710,7 +716,7 @@ function ToolBox({ g, list, picked, one, onPick, open, turnOn }: { g: ToolGroupV
       {items.map((t) => (
         <label key={t.id} className={`jb-opt${picked.includes(t.id) ? " on" : ""}`}>
           <input type={one ? "radio" : "checkbox"} checked={picked.includes(t.id)} onChange={(e) => onPick(t.id, e.target.checked)} />
-          <span><b>{t.label}{one ? <span className="jb-chip you">write</span> : null}</b><span>{t.detail}</span></span>
+          <span><b>{t.label}{one ? <span className="jb-chip you">write</span> : t.after ? <span className="jb-chip after">after it’s done</span> : null}</b><span>{t.detail}</span></span>
         </label>
       ))}
       {!items.length && <span className="jb-sub jb-none">Nothing a step can {one ? "do" : "read"} here yet.</span>}
@@ -738,6 +744,26 @@ function ToolBox({ g, list, picked, one, onPick, open, turnOn }: { g: ToolGroupV
         </details>
       )}
     </details>
+  );
+}
+
+/**
+ * Where Write a Notion page goes (every connector tool in jobs slice 2, the approved mockup): the default page on
+ * Connections › Notion, or a page for this step, pasted here. The save checks the page with Notion and keeps its title.
+ */
+function PageUnder({ d, def, n, put }: { d: Draft; def: { id: string; label: string } | null; n: number; put: (p: Partial<Draft>) => void }) {
+  const own = d.pageMode === "own";
+  const bad = own && d.pageLink.trim() !== "" && !notionPageId(d.pageLink);
+  return (
+    <fieldset className="jb-under">
+      <legend>Goes under</legend>
+      <label className="jb-tick"><input type="radio" name={`under-${n}`} checked={!own} onChange={() => put({ pageMode: "def" })} /><span><b>Your default page</b><span>{def ? `${def.label}, set on Connections › Notion` : "None set yet"}</span></span></label>
+      <label className="jb-tick"><input type="radio" name={`under-${n}`} checked={own} onChange={() => put({ pageMode: "own" })} /><span><b>A page for this step</b><span>{own && d.pageLabel ? d.pageLabel : "Paste its link below"}</span></span></label>
+      {own && <input className="jb-in" type="url" inputMode="url" value={d.pageLink.length === 32 && /^[0-9a-f]+$/.test(d.pageLink) ? `https://www.notion.so/${d.pageLink}` : d.pageLink} onChange={(e) => put({ pageLink: e.target.value, pageLabel: "" })} placeholder="Paste a Notion page link" aria-label="Notion page link for this step" maxLength={300} />}
+      {bad && <span className="jb-warn">That isn’t a Notion page link.</span>}
+      {own && !bad && d.pageLink.trim() !== "" && !d.pageLabel && <span className="jb-sub">Checked with Notion when you save the job.</span>}
+      {!own && !def && <span className="jb-warn">No default page yet. <Link href="/connections/notion?tab=signins">Set it on Connections › Notion</Link></span>}
+    </fieldset>
   );
 }
 
@@ -949,7 +975,7 @@ function ReadChips({ groups, picked, onPick, turnOn }: { groups: readonly ToolGr
                   </button>
                   {open && <div className="jb-rdrows">
                     {rows.map((t) => (
-                      <label key={t.id} className="jb-rdrow"><input type="checkbox" checked={picked.includes(t.id)} onChange={(e) => onPick(t.id, e.target.checked)} /><span><b>{t.label}</b><span>{t.detail}</span></span></label>
+                      <label key={t.id} className="jb-rdrow"><input type="checkbox" checked={picked.includes(t.id)} onChange={(e) => onPick(t.id, e.target.checked)} /><span><b>{t.label}{t.after ? <span className="jb-chip after">after it’s done</span> : null}</b><span>{t.detail}</span></span></label>
                     ))}
                     {offRows.map((t) => (
                       <div key={t.id} className="jb-rdrow off"><span><b>{t.label}</b><span>{t.line}</span></span><button type="button" className="jb-btn" onClick={async () => { const r = await turnOn(g, t); if (r.ok) onPick(t.id, true); }}>Turn on</button></div>
@@ -1126,6 +1152,8 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
                   {phone && !embed
                     ? <ReadChips groups={groups} turnOn={turnOn} picked={d.tools} onPick={(id, on) => put(i, { tools: on ? [...new Set([...d.tools, id])] : d.tools.filter((x) => x !== id) })} />
                     : <ToolPicker groups={groups} turnOn={turnOn} list="reads" picked={d.tools} onPick={(id, on) => put(i, { tools: on ? [...new Set([...d.tools, id])] : d.tools.filter((x) => x !== id) })} />}
+                  {d.tools.includes(NOTION_REPORT) && <PageUnder d={d} def={menu.notionDefault} n={i} put={(p) => put(i, p)} />}
+                  {(() => { const w = afterWords(d.tools, d.pageMode === "own" && d.pageLabel ? { id: d.pageLink, label: d.pageLabel } : menu.notionDefault); return w ? <div className="jb-after">{w}</div> : null; })()}
                   <div className="jb-fld"><span>Model</span><Select label="Model" value={d.model} onChange={(model) => put(i, { model })} options={menu.models.map((m) => ({ value: m.id, label: m.label, hint: m.ready ? undefined : "No key yet" }))} /></div>
                   <label>Tell the model<textarea value={d.instructions} rows={4} maxLength={4000} onChange={(e) => put(i, { instructions: e.target.value })} placeholder="Write each product’s description in the brand voice, from its facts. 60 to 90 words. No claim that isn’t in the facts." /></label>
                 </>}

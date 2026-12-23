@@ -23,6 +23,8 @@ import { db } from "@/core/db";
 import { RESULT_KINDS, RESULT_LABEL, TARGET_KEYS, accountIdOk, targetProblem, type MetaResult } from "@/core/meta-rules";
 import type { ActionResult } from "./actions";
 import { asRole } from "./data";
+import { checkPage, saveDefaultPage } from "@/core/job-pages";
+import { notionPageId } from "@/core/notion-blocks";
 
 const fail = (e: unknown): ActionResult => ({ ok: false, text: e instanceof Error ? e.message : String(e) });
 const done = (text: string): ActionResult => { revalidatePath("/", "layout"); return { ok: true, text }; };
@@ -224,6 +226,25 @@ export async function metaSetTarget(result: string, value: string): Promise<Acti
     await db().from("policy_log").insert({ key, old_value: old?.value_json ?? null, new_value: v, changed_by: me.email });
     await audit(me, "set_meta_target", key, { value: v });
     return done(v === null ? `No cost per ${RESULT_LABEL[result as MetaResult]} target: nothing is paused on it.` : `Cost per ${RESULT_LABEL[result as MetaResult]} target: ${v}. Agents given pauses can propose pausing ads over it.`);
+  } catch (e) { return fail(e); }
+}
+
+/**
+ * The default page for job pages (every connector tool in jobs slice 2): a pasted Notion page link, checked with Notion,
+ * kept with its title from Notion. A step that writes a Notion page and names none writes under it. Empty clears it.
+ */
+export async function notionPickJobPage(link: string): Promise<ActionResult> {
+  const { me, no } = await asRole("owner"); if (no) return no;
+  try {
+    const raw = String(link ?? "").trim().slice(0, 300);
+    if (!raw) { await saveDefaultPage(null); await audit(me, "set_notion_job_page", "none"); return done("No default page: a step that writes a Notion page needs its own."); }
+    const id = notionPageId(raw);
+    if (!id) return { ok: false, text: "That isn’t a Notion page link." };
+    const c = await checkPage(id);
+    if (!c.ok) return { ok: false, text: c.why };
+    await saveDefaultPage(c.page);
+    await audit(me, "set_notion_job_page", id);
+    return done(`Job pages now go under “${c.page.label}”.`);
   } catch (e) { return fail(e); }
 }
 

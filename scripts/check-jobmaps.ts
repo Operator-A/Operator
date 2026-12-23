@@ -57,8 +57,8 @@ const raw = {
   const bad = (steps: unknown[], extra: Record<string, unknown> = {}) => readMap({ title: "J", steps, ...extra }, cat).problems.join(" ");
   assert.match(readMap({ steps: [] }, cat).problems.join(" "), /name.*at least one step/s);
   assert.match(bad([{ title: "x", kind: "model", model: "nope", instructions: "a", doneWhen: "b" }]), /pick a model/);
-  assert.match(bad([{ title: "x", kind: "model", model: "gpt-6.2-sol", instructions: "a", doneWhen: "b", tools: ["shopify_copy"] }]), /isn't a tool that only reads/, "a model step only reads");
-  assert.match(bad([{ title: "x", kind: "model", model: "gpt-6.2-sol", instructions: "a", doneWhen: "b", tools: ["notion_report"] }]), /only reads/, "no report tools");
+  assert.match(bad([{ title: "x", kind: "model", model: "gpt-6.2-sol", instructions: "a", doneWhen: "b", tools: ["shopify_copy"] }]), /isn't a tool a step can use/, "a model step only reads (and ticks the report tools code delivers)");
+  assert.match(bad([{ title: "x", kind: "model", model: "gpt-6.2-sol", instructions: "a", doneWhen: "b", tools: ["notion_report"] }]), /isn't a tool a step can use/, "no report tool outside STEP_REPORTS");
   assert.match(bad([{ title: "x", kind: "action", model: "gpt-6.2-sol", instructions: "a", doneWhen: "b", action: "mercury_annotate" }]), /the one action/, "only actions any agent may be given");
   assert.match(bad([{ title: "x", kind: "model", model: "gpt-6.2-sol", instructions: "a" }]), /when it's done/);
   assert.match(bad([{ title: "a", kind: "you", waitsOn: ["b"] }, { title: "b", kind: "you" }]), /only wait on steps above/, "no waiting on a later step, so no loops");
