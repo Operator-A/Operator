@@ -31,6 +31,9 @@ job saved with that department label (`job_maps.department`) and is laid out in 
   bold, `reportLead`; tile labels without their unit tag, `tileLabel`; each change as an arrow chip, `changeWay`); then What
   it means and Job runs sit left of Your goals and Earlier reports, and Suggestions close it two by two. Narrower, and in the
   Jobs side panel, the same cards stack: Results, goals, what it means, job runs, suggestions, earlier reports.
+  Sizes there are compact, like a dashboard (decided 2026-12-23): small type and tight outlined cards; the range picker's white
+  thumb slides to the picked range (none when motion is turned off); Write again is a small outlined button with a redo mark,
+  and only Write a report or Try again, with no report to show, is the coral one.
 - **Earlier reports**: up to 5 earlier finished reports are listed under a report; `?id=<report>` opens one, marked as an
   earlier report with a link to the newest.
 - **Claude**: MCP `get_report` reads these reports: one department's newest finished report, or with no department where
