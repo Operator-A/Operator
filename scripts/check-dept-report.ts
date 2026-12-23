@@ -298,5 +298,6 @@ assert.match(svc, /from\("approvals"\)\.select\("id", \{ count: "exact", head: t
 assert.match(read("eslint.config.mjs"), /"\*\*\/core\/dept-goal-rules"/, "the gateway and integrations never read goals");
 assert.match(read("core/tenancy.ts"), /"goals"/);
 assert.match(css, /\.dr-goal\b/);
+assert.match(css, /\.dr-gform input \{[^}]*background: var\(--card\); color: var\(--ink\)/, "the goal inputs follow the theme like the dropdown (dark in dark mode)");
 
 console.log("check:dept-report ok");
