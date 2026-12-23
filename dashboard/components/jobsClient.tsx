@@ -7,6 +7,7 @@ import Link from "next/link";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { Toast } from "@/dashboard/components/client";
+import { RULE_CAPS, WHERES, ruleFromAnswer, whereLabel, whereSub, type RememberWhere } from "@/core/rule-page-rules";
 import type { ActionResult } from "@/dashboard/actions";
 import { answerJobStep, answerStepOffer, keepCompareWinner, archiveJobMap, chooseJobPicture, finishJobUpload, startJobUpload, setJobStepLevel, pulseOf, retryJobStep, answerJobAsk, skipJobAsk, saveJobMap, startJobRun, stopJobRun, noteJobStep, pauseJobRun, carryOnJobRun, askJobRun, clearJobLine, makeStartToken, sendStartTest } from "@/dashboard/jobmapActions";
 import { LINK_CAPS, exampleCurl, startPath } from "@/core/start-link-rules";
@@ -285,17 +286,28 @@ export function RetryStep({ jobId, stepId, dark = false }: { jobId: string; step
 
 /**
  * A step's question to the owner (jobs unblock slice 2, the approved mockup's "Needs you · a question"): its words, why,
- * the answer (one of its options, or typed), Remember this for next time (owner only, kept on Edit map), Answer and carry
- * on, Skip this step. A question made from gaps offers Carry on / Stop the job.
+ * the answer (one of its options, or typed), Remember this for next time (owner only; saved rules slice 2, the mockup's
+ * "Saving a rule from a run": just this once, this step's directions on Edit map, this job's rules or every job in its
+ * department, with the rule shown to edit before it's saved), Answer and carry on, Skip this step. A question made from
+ * gaps offers Carry on / Stop the job.
  */
-export function AskBox({ jobId, stepId, n, question, options, why, from, owner }: { jobId: string; stepId: string; n: number; question: string; options: readonly string[]; why: string | null; from: "step" | "gap"; owner: boolean }) {
+export function AskBox({ jobId, stepId, n, question, options, why, from, owner, where: at }: { jobId: string; stepId: string; n: number; question: string; options: readonly string[]; why: string | null; from: "step" | "gap"; owner: boolean;
+  /** what Remember this names (saved rules slice 2): the step, the job and its department with how many jobs carry it */
+  where?: { step: string; job: string; dept: string | null; jobs: number | null } }) {
   const [busy, start] = useTransition();
   const [toast, setToast] = useState<ActionResult | null>(null);
   const [picked, setPicked] = useState<number | null>(null);
   const [text, setText] = useState("");
-  const [remember, setRemember] = useState(true);
-  const answer = (v: string) => start(async () => setToast(await run(() => answerJobAsk(jobId, stepId, v, from === "step" && owner && remember))));
+  const names = at ?? { step: `step ${n}`, job: "this job", dept: null, jobs: null };
+  const wheres = WHERES.filter((w) => w !== "dept" || !!names.dept);
+  // the mockup opens on the widest choice there is: every job in the department, else this whole job
+  const [where, setWhere] = useState<RememberWhere>(names.dept ? "dept" : "job");
+  const [edited, setEdited] = useState<string | null>(null);
   const value = options.length ? (picked === null ? "" : options[picked]) : text.trim();
+  const offered = value ? ruleFromAnswer(question, value).text : "";
+  const rule = edited ?? offered;
+  const keeps = where === "job" || where === "dept";
+  const answer = (v: string) => start(async () => setToast(await run(() => answerJobAsk(jobId, stepId, v, from === "step" && owner ? where : "none", keeps ? rule : ""))));
   return (
     <div className="jb-inner you jb-ask">
       <span className="jb-chip you">Needs you · a question</span>
@@ -320,11 +332,26 @@ export function AskBox({ jobId, stepId, n, question, options, why, from, owner }
             </div>
           ) : <input className="jb-in" value={text} maxLength={300} onChange={(e) => setText(e.target.value)} placeholder="Type your answer" aria-label="Your answer" />}
           {owner && (
-            <label className="jb-check"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
-              <span><b>Remember this for next time</b><span className="jb-sub">Ready to add to step {n}’s directions on Edit map; it goes in when you save.</span></span></label>
+            <fieldset className="jb-remember">
+              <legend>Remember this for next time?</legend>
+              <div role="radiogroup" aria-label="Remember this for next time?" className="jb-choice-list">
+                {wheres.map((w) => (
+                  <button key={w} type="button" role="radio" aria-checked={where === w} className={`jb-choice rm${where === w ? " on" : ""}`} disabled={busy} onClick={() => setWhere(w)}>
+                    <span className="jb-radio" aria-hidden="true" />
+                    <span className="jb-rmt"><b>{whereLabel(w, names.dept)}</b><span>{whereSub(w, names)}</span></span>
+                  </button>
+                ))}
+              </div>
+              {keeps && value && (
+                <>
+                  <label className="jb-lab" htmlFor={`rl-${stepId}`}>Saved as this rule (edit it if you like)</label>
+                  <input id={`rl-${stepId}`} className="jb-in jb-rmin" value={rule} maxLength={RULE_CAPS.ruleChars} onChange={(e) => setEdited(e.target.value)} />
+                </>
+              )}
+            </fieldset>
           )}
           <div className="jb-row wrap">
-            <button type="button" className="jb-btn tall dark" disabled={busy || !value} onClick={() => answer(value)}>{busy ? "Saving…" : "Answer and carry on"}</button>
+            <button type="button" className="jb-btn tall dark" disabled={busy || !value || (keeps && owner && !rule.trim())} onClick={() => answer(value)}>{busy ? "Saving…" : "Answer and carry on"}</button>
             <button type="button" className="jb-btn tall" disabled={busy} onClick={() => start(async () => setToast(await run(() => skipJobAsk(jobId, stepId))))}>Skip this step</button>
           </div>
         </>

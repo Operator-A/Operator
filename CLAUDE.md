@@ -226,7 +226,8 @@ only customer emails any action causes are Shopify's own shipping and refund con
   answer): the question and its gaps are a model's words, code refuses one asking for a password, card, key or code and a
   typed answer that looks like one, and the answer (an approver's pick or words) is fenced as the owner's words in the
   step's next try; it is never an approval and never picks a recipient, product or category for a gateway action.
-  Remember is owner only and changes the map only through the owner's Save. A stuck step may get the job's coordinator (jobs unblock slice 3, decided 2026-12-17; `COORD_CAPS` in
+  Remember is owner only and changes the map only through the owner's Save, or adds the owner's (edited) line to the job's or its
+  department's saved rules (saved rules slice 2). A stuck step may get the job's coordinator (jobs unblock slice 3, decided 2026-12-17; `COORD_CAPS` in
   `core/coordinator-rules.ts`: $0.05 a look, 2 per step per run, 4 per run, 30 a day per business): one run of the step's own
   doer through `withRun`, one model turn with no tools, only when code named no fix; it picks one fixed move (try again with
   a note fenced as data, carry on with gaps, ask through `ask_you`'s caps and rules, suggest new directions, or stop), read in
@@ -284,7 +285,8 @@ only customer emails any action causes are Shopify's own shipping and refund con
   within `RULE_CAPS` in code (`core/rule-page-rules.ts`: 2,000 characters a page, 30 rules); code refuses a link, address or
   phone number. Every model, tool, compare and Claude task step reads its department's and job's rules fenced as the owner's
   words before its own directions, which win; a rule never grants a tool, changes a cap or what a step may do, or picks a
-  recipient, URL, product or category, and the gateway and integrations never read rules (lint).
+  recipient, URL, product or category, and the gateway and integrations never read rules (lint). Each step keeps which page
+  versions it read (`job_map_steps.rules_read`, slice 2), written by code, for the run feed and the pages' counts.
 - Ops check (`docs/ops.md`): OPERATOR checking on itself for the owner is code only (no model, no agent, no run): fixed
   rules over the business's own rows, read through `db()`, every number worked out in code. It changes nothing by itself:
   each fix is a link, and it never grants a tool, raises a budget or cap, moves a Can do level or turns the org on. Error text it quotes is the run's words and never picks a

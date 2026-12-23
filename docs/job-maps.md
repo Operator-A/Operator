@@ -289,8 +289,10 @@ differs from where it starts): **Carry on and note it** (model steps start here)
 typed answer; a why line). The tool only holds it; after a finished run code saves it on `job_map_steps.ask` and the step
 waits as **Needs you: <question>** (state `yours`), on the job page, in Inbox and as a Telegram card. Nothing else in the job
 stops. An approver answers (or skips the step); the answer is cleaned in code and goes into the step's next try fenced as the
-owner's words (`answerNote`). **Remember this for next time** (owner only) keeps the answer as a line that Edit map offers
-under the step ("From your answers"); it goes into the directions only through the owner's Save. **Saved rules**
+owner's words (`answerNote`). **Remember this for next time** (owner only) is one of four choices (saved rules slice 2): just
+this once; this step (a line Edit map offers under the step, "From your answers", that goes into the directions only through
+the owner's Save); this whole job or every job in its department (the owner's edited line added to those saved rules,
+`docs/rules.md`). **Saved rules**
 (`docs/rules.md`, decided 2026-12-22): every model, tool, compare and Claude task step also reads its department's and its
 job's rules, fenced as the owner's words before its own directions (which win); a job's rules are at `/jobs/<id>/rules`. Caps in code: one question a
 try, 2 per step per run, 10 a day per business; a question waits 7 days, then the step blocks. A question asking for a

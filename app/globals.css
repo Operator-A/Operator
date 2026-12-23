@@ -4841,3 +4841,28 @@ a.rl-src:hover { text-decoration: none; }
   /* a job's header on a phone with its Rules link: Talk to OPERATOR on its own row, then Edit map beside Rules */
   .jb-head:has(.jb-rules) .jb-talk { flex-basis: 100%; }
 }
+/* Remember this for next time (saved rules slice 2, the mockup's "Saving a rule from a run"): four choices with an orange ring, then the rule to edit */
+.jb-remember { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.jb-remember legend { padding: 0; margin-bottom: 8px; font-size: 13px; font-weight: 700; color: var(--ink); }
+.jb-choice.rm { align-items: flex-start; }
+.jb-choice.rm.on { border-color: var(--acc); }
+.jb-choice.rm.on .jb-radio { border-color: var(--acc); }
+.jb-choice.rm.on .jb-radio::after { background: var(--acc); width: 100%; height: 100%; }
+.jb-rmt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.jb-rmt b { font-size: 14px; color: var(--ink); }
+.jb-rmt span { font-size: 12px; color: var(--jb-mut); font-weight: 400; }
+.jb-remember .jb-lab { margin-top: 6px; }
+.jb-rmin { width: 100%; border-radius: 12px; }
+@media (max-width: 760px) { .jb-choice.rm { min-height: 52px; align-items: center; } .jb-rmin { height: 46px; } }
+/* What a run read (saved rules slice 2, the mockup's "Saving a rule from a run"): a pill line, opened in place */
+.rf-av.rd { background: var(--soft); color: var(--ink2); }
+.rf-read summary { list-style: none; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 14px; border: 1px solid var(--dots); border-radius: 999px; background: var(--ws); font-size: 13px; font-weight: 600; color: var(--ink); cursor: pointer; }
+.rf-read summary::-webkit-details-marker { display: none; }
+.rf-readarrow::after { content: "▾"; font-size: 11px; }
+.rf-read[open] .rf-readarrow::after { content: "▴"; }
+.rf-readbox { margin-top: 8px; background: var(--canvas); border-radius: 14px; padding: 12px 16px; font-size: 13px; line-height: 1.7; color: var(--ink2); }
+.rf-readbox p { margin: 0; } .rf-readbox b { color: var(--ink); }
+@media (max-width: 760px) { .rf-read summary { min-height: 40px; white-space: normal; text-align: left; padding: 6px 14px; border-radius: 16px; } }
+/* a rule's foot (saved rules slice 2): where it came from, then how many runs read it this month */
+.rl-foot { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.rl-used { font-size: 12px; color: var(--mut); }

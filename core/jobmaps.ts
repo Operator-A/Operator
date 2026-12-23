@@ -617,7 +617,7 @@ export async function runJobStep(stepId: string, origin: string): Promise<{ fail
   const coordNote = readAgain(row.why);
   // the owner's note to this step before it started (run feed slice 2), fenced as their words
   // and the owner's saved rules for the job's department and the job (saved rules slice 1), fenced as their words
-  const [ownerNote, rules] = await Promise.all([stepNoteOf(stepId), rulesForStep(run.job_id).catch(() => null)]);
+  const [ownerNote, rules] = await Promise.all([stepNoteOf(stepId), rulesForStep(run.job_id, stepId).catch(() => null)]);
   const answer = row.why?.startsWith(ANSWERED) && prior?.answer ? answerNote(prior) : coordNote ? againNote(coordNote) : null;
   let asked: { question: string; options: string[]; why: string | null } | null = null;
   const askTool: ToolDef = {
@@ -818,7 +818,7 @@ ${r?.result ?? ""}`, { canAsk: false, canGaps: false }) : null;
  * Claude plan.
  */
 async function runClaudeStep(run: RunRow, row: StepRow, s: ClaudeStep, idx: number, attempts: number, rows: readonly StepRow[], block: (why: string, patch?: Record<string, unknown>) => Promise<{ failed?: boolean; outcome: string; runId?: string }>, origin: string): Promise<{ failed?: boolean; outcome: string; runId?: string }> {
-  const [{ data: task }, job, rules] = await Promise.all([db().from("agents").select("name").eq("id", s.task).eq("runs_on", "claude").maybeSingle(), jobTitle(run.job_id), rulesForStep(run.job_id).catch(() => null)]);
+  const [{ data: task }, job, rules] = await Promise.all([db().from("agents").select("name").eq("id", s.task).eq("runs_on", "claude").maybeSingle(), jobTitle(run.job_id), rulesForStep(run.job_id, row.id).catch(() => null)]);
   if (!task) return block(CLAUDE_BLOCK.gone);
   const titles = new Map(run.steps.map((x) => [x.key, x.title]));
   const inputs = s.waitsOn.map((k) => rows.find((r) => r.key === k)).filter((r): r is StepRow => !!r && r.state === "done" && !!r.output).map((r) => ({ title: titles.get(r.key) ?? r.key, output: r.output! }));
@@ -1012,7 +1012,7 @@ async function runVideoStep(run: RunRow, row: StepRow, s: VideoStep & { doer: st
  * pick; nothing is sent. A send-back (Neither) runs both again with the person's note as data.
  */
 async function runCompareStep(run: RunRow, row: StepRow, s: CompareStep & { doer: string; doerB: string }, at: { n: number; today: string }, attempts: number, cap: number, inputs: { title: string; output: string }[], block: (why: string, patch?: Record<string, unknown>) => Promise<{ failed?: boolean; outcome: string; runId?: string }>, origin: string): Promise<{ failed?: boolean; outcome: string; runId?: string }> {
-  const [job, rules] = await Promise.all([jobTitle(run.job_id), rulesForStep(run.job_id).catch(() => null)]);
+  const [job, rules] = await Promise.all([jobTitle(run.job_id), rulesForStep(run.job_id, row.id).catch(() => null)]);
   const prompt = comparePrompt({ rules, job: job ?? "this job", title: s.title, instructions: s.instructions, n: at.n, of: run.steps.length, today: at.today, inputs, again: row.why?.startsWith(SENT_BACK) ? row.why.slice(row.why.indexOf("Their note: ") + 12) : null });
   const system = "You write one draft for a step of a small business's job. Answer with only the words asked for.";
   const half = cap / 2;
@@ -1215,7 +1215,7 @@ async function askRoom(): Promise<boolean> {
  * with its gaps, Stop the job stops the run. `remember` is kept only when the caller is the owner; it is a line ready to
  * keep on Edit map, which changes the map only through the owner's Save. The caller checks the role first.
  */
-export async function answerStepAsk(stepId: string, raw: string, o: { remember: boolean }, me: { email: string }, origin: string): Promise<{ ok: boolean; text: string }> {
+export async function answerStepAsk(stepId: string, raw: string, o: { remember: boolean }, me: { email: string }, origin: string): Promise<{ ok: boolean; text: string; runId?: string }> {
   if (!isUuid(stepId)) return { ok: false, text: "That step isn't here." };
   const { data: row } = await db().from("job_map_steps").select("id, run_id, key, state, why, ask").eq("id", stepId).maybeSingle();
   const ask = readAsk(row?.ask);
@@ -1242,7 +1242,7 @@ export async function answerStepAsk(stepId: string, raw: string, o: { remember: 
   await audit(me, "answer_job_step", runId, { step: row.key, remember: next.remember });
   const jobId = await enqueue("jobmap_step", { stepId }, `jobmap:${stepId}:answer:${Date.now()}`);
   if (jobId) await kick(origin, jobId);
-  return { ok: true, text: "Answered. The step is starting again with your words." };
+  return { ok: true, text: "Answered. The step is starting again with your words.", runId };
 }
 
 /**
@@ -1543,7 +1543,7 @@ export async function checkRecords(jobId: string, keys: readonly string[]): Prom
 /** A step waiting on a person in a running job (slice 3): their own step, or a writing step they check first. For the Inbox and Telegram. */
 export interface YourStep { stepId: string; jobId: string; job: string; runId: string; practice: boolean; n: number; of: number; title: string; kind: "you" | "check" | "compare" | "ask"; ask: YouStep["ask"] | null;
   /** A model or tool step's question to the owner (jobs unblock slice 2): its words, options and why; null otherwise. */
-  question?: { question: string; options: string[]; why: string | null; from: StepAsk["from"]; step: string } | null; options: string[]; unit: string; output: string | null; note: string | null; at: string;
+  question?: { question: string; options: string[]; why: string | null; from: StepAsk["from"]; step: string; dept: string | null } | null; options: string[]; unit: string; output: string | null; note: string | null; at: string;
   /** A pick-a-picture step's pictures, with short signed links (jobs slice 5a); empty otherwise. */
   pictures: { id: string; name: string; url: string | null }[];
   /** A compare step's two drafts, A then B, with their models' ids (jobs slice 5b); empty otherwise. */
@@ -1558,8 +1558,9 @@ export async function yourSteps(limit = 50): Promise<YourStep[]> {
   const runIds = [...new Set(data.map((r) => r.run_id as string))];
   const runs = await db().from("job_map_runs").select("id, job_id, practice, state, steps").in("id", runIds).eq("state", "running");
   const jobIds = [...new Set((runs.data ?? []).map((r) => r.job_id as string))];
-  const jobs = jobIds.length ? await db().from("job_maps").select("id, title").in("id", jobIds) : { data: [] };
+  const jobs = jobIds.length ? await db().from("job_maps").select("id, title, department").in("id", jobIds) : { data: [] };
   const titleOf = new Map((jobs.data ?? []).map((j) => [j.id as string, j.title as string]));
+  const deptOf = new Map((jobs.data ?? []).map((j) => [j.id as string, readDept((j as { department?: string | null }).department) || null]));
   // pick-a-picture steps (slice 5a): their runs' pictures with signed links, one read per such run
   const chooseRuns = [...new Set(data.filter((r) => { const run = (runs.data ?? []).find((x) => x.id === r.run_id); const s = ((run?.steps as JobStep[]) ?? []).find((x) => x.key === r.key); return s?.kind === "you" && s.ask === "choose"; }).map((r) => r.run_id as string))];
   const pics = new Map(await Promise.all(chooseRuns.map(async (id) => [id, await runFiles(id).catch(() => ({}))] as const)));
@@ -1580,7 +1581,7 @@ export async function yourSteps(limit = 50): Promise<YourStep[]> {
     if (q && s && (s.kind === "model" || s.kind === "action")) {
       out.push({ stepId: r.id as string, jobId: run.job_id as string, job: titleOf.get(run.job_id as string) ?? "A job", runId: run.id as string, practice: !!run.practice,
         n: num(r.idx) + 1, of: steps.length, title: s.title, kind: "ask", ask: null, options: [], unit: "", output: null, note: null, at: q.at, drafts: [], from: null, pictures: [],
-        question: { question: q.question, options: q.options, why: q.why, from: q.from, step: s.title } });
+        question: { question: q.question, options: q.options, why: q.why, from: q.from, step: s.title, dept: deptOf.get(run.job_id as string) ?? null } });
       continue;
     }
     if (!s || (s.kind !== "you" && s.kind !== "compare" && !(s.kind === "model" && s.check))) continue;

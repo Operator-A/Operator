@@ -11,7 +11,7 @@ const decoded = (s: string) => { try { return decodeURIComponent(s); } catch { r
 
 export default async function DeptRules({ params, searchParams }: { params: Promise<{ name: string }>; searchParams: Promise<{ edit?: string }> }) {
   const [{ name }, sp, me, tz] = await Promise.all([params, searchParams, requireSession(), getTz()]);
-  const d = await loadDeptPage(decoded(name));
+  const d = await loadDeptPage(decoded(name), tz);
   if (d === "missing") return <div className="dp rl"><p className="rl-small">{RULES_MISSING}</p></div>;
   if (!d) notFound();
   const owner = atLeast(me.role, "owner");

@@ -57,10 +57,26 @@ or `job_id` (deleted with its job), `version`, `live` (one live version per page
 `note` (what changed, shown on Versions), `made_by`, `created_at`. `org_id` with the `org_rows` policy; in `TENANT_TABLES`.
 A save adds a new version and moves `live` to it; a rule already on the page keeps where it came from (`keepSources`).
 
-## Next slices
+## Remember this, and what a run read (slice 2, migration `20270329090000_rules_read.sql`)
 
-- Slice 2: Remember this on a step's answer (this step, this job, every job in the department), what a run read in its feed,
-  and "Read in N runs" on the pages.
+- **Remember this for next time** on a step's question (owner only, the mockup's "Saving a rule from a run"): No, just this
+  once; Only for this step (a line Edit map offers, which goes in only through the owner's Save, as before); For this whole
+  job; For every <department> job (only when the job has a label). For a job or a department, the rule is shown to edit
+  before it's saved (`ruleFromAnswer`: the answer's own words, a leading "Yes." or "No." dropped, else the question with the
+  answer; its part from its first words, `partOfRule`). The answer goes first (`answerStepAsk`); then `rememberAsRule` adds the
+  line with `src.kind = "answer"` (the job's title and the run), checked like any rule (length, already there, a full page, no
+  link, address or phone number), as a new version, audited as `rules_add`. A rule that can't be saved is said; the answer stands.
+- **What a step read**: `rulesForStep(jobId, stepId)` keeps on the step which page versions it read and how many rules each
+  held (`job_map_steps.rules_read`: `{dept?: {key, name, v, n}, job?: {id, v, n}}`, `readRecord`), written by code; a failed
+  write never stops the step. The run feed opens with "Read the Handbook, 6 Marketing rules and 1 of this job's rules"
+  (`readWords`), opened in place to those versions' rules (`runRulesRead`).
+- **Read in N runs this month** under each rule on both pages (`ruleUses`, `usesByRule`): a run counts once for a rule when any
+  of its steps read a version that held it; the month starts at midnight on the 1st in the business's zone (`monthStart`).
+
+Before the slice 2 migration, steps run as before and nothing shows what they read.
+
+## Next slice
+
 - Slice 3: suggested rules (from runs, send-backs and edits) wait for the owner's Keep; import a CLAUDE.md or SKILL.md; the
   old org-chart department pages, their drafts and the department lines on agents' cards are removed.
 
@@ -68,4 +84,6 @@ A save adds a new version and moves `live` to it; a rule already on the page kee
 
 `npm run check:rules` (`scripts/check-rules.ts`): reading and writing pages as text, caps and refusals, sources, Add and
 Forget, the fenced block and its order, department tiles from labels, the preview, the phone header, and the wiring (table,
-owner-only audited actions, every words step and Claude task reads the block, picture and video steps don't, lint).
+owner-only audited actions, every words step and Claude task reads the block, picture and video steps don't, lint), and
+slice 2: Remember this (choices, the offered rule and its part, owner only, answer first), the read record and the feed's
+line, this month in the business's zone, and per-rule counts. `npm run check:job-ask` covers the answer itself.
