@@ -157,7 +157,7 @@ for (const name of ["startDeskUpload", "finishDeskUpload", "putFileOnDesk", "put
   if (name !== "startDeskUpload") assert.match(body, /await audit\(me, "desk_/, `${name} is logged on Audit`);
 }
 const jm = read("core/jobmaps.ts");
-assert.match(jm, /const desk = usesDesk \? await deskKinds\(jobId\) : null;\n  const problems = preflight\(map, \{ \.\.\.facts, \.\.\.\(usesDesk \? \{ desk: desk \?\? new Map\(\) \} : \{\}\) \}/, "every start (by hand or on schedule) checks the desk");
+assert.match(jm, /const desk = usesDesk \? await deskKinds\(jobId\) : null;[\s\S]*?const problems = preflight\(map, \{ \.\.\.facts, \.\.\.\(usesDesk \? \{ desk: desk \?\? new Map\(\) \} : \{\}\)/, "every start (by hand or on schedule) checks the desk");
 assert.match(jm, /deskFilesById\(run\.job_id, s\.desk \?\? \[\]\)/, "a picture step's desk pictures are this job's own");
 assert.match(jm, /deskFilesById\(run\.job_id, \[s\.fromDesk\]\)/);
 assert.match(read("eslint.config.mjs"), /"\*\*\/core\/job-desk", "\*\*\/core\/job-desk-rules"/, "the gateway and integrations never import the desk");

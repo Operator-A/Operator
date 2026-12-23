@@ -8,10 +8,12 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { NEED_SIGNIN, toolGaps, writeSignIns } from "../core/tool-gap-rules";
-import { FORM_SITES_HREF, preflight, readMap, withBack, type Catalog } from "../core/jobmap-rules";
+import { EDIT_MAP_HREF, FORM_SITES_HREF, RELOAD_HREF, preflight, readMap, withBack, type Catalog } from "../core/jobmap-rules";
 import { TOOL_LIST } from "../core/tools/catalog";
 import { BROWSER_SUBMIT_GRANT } from "../core/browser-form-rules";
 import { MCP_SERVERS } from "../core/mcp-rules";
+import { customToolId } from "../core/custom-mcp-rules";
+import { hostedToolId, isAddedToolId } from "../core/hosted-tool-rules";
 
 // a saved map: the owner's save gives each step its doer (preflight stops a map with none)
 const saved = <M extends { steps: readonly object[] }>(m: M): M => ({ ...m, steps: m.steps.map((s, i) => ({ ...s, doer: `s_t${i}`, doerB: `s_tb${i}` })) });
@@ -59,6 +61,25 @@ assert.deepEqual(preflight(saved(map), { ...facts, connected: new Set(["browser_
 const noSite = preflight(saved(map), { ...facts, connected: new Set(["browser_look", "browser_submit"]), formSites: 0 }, false, cat);
 assert.equal(noSite.length, 1);
 assert.equal(noSite[0].fix.href, FORM_SITES_HREF, "no site marked Can send forms: opens Web's Sites tab");
+// a tool this version has no name for (an open page answered by the version before an update): reload, not "isn't connected"
+{
+  const lost = (id: string) => preflight({ ...saved(map), steps: saved(map).steps.map((s) => ({ ...s, kind: "model", tools: [id] })) } as never, { ...facts, connected: new Set<string>(), formSites: 1 }, true, cat);
+  const old = lost("calc_new_thing");
+  assert.equal(old.length, 1);
+  assert.match(old[0].why, /may be out of date/);
+  assert.doesNotMatch(old[0].why, /calc_new_thing|isn't connected/, "no raw id, and no connection to blame");
+  assert.deepEqual(old[0].fix, { label: "Reload the page", href: RELOAD_HREF });
+  // a server's tool that was turned off or removed: the map, not a reload
+  for (const id of [customToolId("c_ab12cd34", "list_things"), hostedToolId("mercury", "getAccounts")!]) {
+    assert.ok(isAddedToolId(id), id);
+    const [p, ...rest] = lost(id);
+    assert.equal(rest.length, 0);
+    assert.match(p.why, /turned off or removed/);
+    assert.ok(!p.why.includes(id));
+    assert.equal(p.fix.href, EDIT_MAP_HREF);
+  }
+  for (const t of TOOL_LIST) assert.ok(!/^[ch]_[a-z0-9_]+?__/.test(t.id), `${t.id} never reads as a server's tool`);
+}
 // back to the job after the fix
 const id = "9f928e0b-b793-415c-9fde-3f1c0e07bb78";
 assert.equal(withBack("/connections/web?tab=signins", id), `/connections/web?tab=signins&back=${encodeURIComponent(`/jobs/${id}`)}`);
@@ -67,7 +88,9 @@ assert.equal(withBack("/connections", "not-an-id"), "/connections");
 
 // wiring: the menus and preflight use the same answer, and the dialog's buttons come back to the job
 assert.match(read("dashboard/builder.ts"), /connected: toolGaps\(t, h, SETTINGS\)\.length === 0/);
-assert.match(read("dashboard/jobmaps.ts"), /fixes: toolFixes\(h\)/);
+assert.match(read("dashboard/jobmaps.ts"), /fixes: \{ \.\.\.toolFixes\(h\), \.\.\.addedFixes\(custom\) \}/);
+assert.doesNotMatch(read("dashboard/jobmaps.ts"), /href: [^\n]*"\/connections"/, "a tool's button opens one connection, never the whole list");
+assert.match(read("dashboard/components/jobsClient.tsx"), /p\.fix\.href === RELOAD_HREF \? <button[^\n]*window\.location\.reload/, "Reload the page loads it in full, not a client navigation");
 assert.match(read("dashboard/jobmaps.ts"), /formTools: new Set\(\[BROWSER_SUBMIT_GRANT\]\)/, "preflight knows the form tool from the catalog");
 assert.match(read("dashboard/components/jobsClient.tsx"), /withBack\(p\.fix\.href, jobId\)/);
 console.log("check:preflight-tools ok");

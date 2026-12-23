@@ -78,19 +78,10 @@ export function builderMenu(crew: readonly { id: string; name: string }[] = [], 
 }
 export type BuilderMenu = ReturnType<typeof builderMenu>;
 
-type DefRow = { agent_id: unknown; spec: unknown };
-/** Agents whose saved spec reads this one's result (agent_output with it picked), for the map's Used by column. */
-const usedByOf = (agentId: string, defs: DefRow[]) => defs.filter((d) => d.agent_id !== agentId).flatMap((d) => {
-  const { spec } = readSpec(d.spec, d.agent_id as string);
-  return spec.tools.includes("agent_output") && spec.readsFrom.some((r) => r.agentId === agentId) ? [{ id: d.agent_id as string, name: spec.name }] : [];
-}).sort((x, y) => x.name.localeCompare(y.name));
-
-/** What the agent map needs from the database: the active spec and which agents use its result. Null without a saved spec. */
-export async function mapFor(agentId: string): Promise<{ spec: AgentSpec; usedBy: { id: string; name: string }[] } | null> {
-  const { data, error } = await db().from("agent_defs").select("agent_id, spec").eq("active", true);
-  if (error) return null;
-  const mine = (data ?? []).find((d) => d.agent_id === agentId);
-  return mine ? { spec: readSpec(mine.spec, agentId).spec, usedBy: usedByOf(agentId, data ?? []) } : null;
+/** What the agent map needs from the database: the active spec. Null without a saved spec. */
+export async function mapFor(agentId: string): Promise<{ spec: AgentSpec } | null> {
+  const { data, error } = await db().from("agent_defs").select("spec").eq("agent_id", agentId).eq("active", true).maybeSingle();
+  return error || !data ? null : { spec: readSpec(data.spec, agentId).spec };
 }
 
 /** One run's tool calls, for laying the run over the map. Empty for runs from before the engine (an agent's old code logged none). */

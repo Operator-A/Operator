@@ -77,7 +77,7 @@ assert.match(res, /goes on a tool step|only writes/, "a teammate goes only on a 
 const edit = core.slice(core.indexOf("export async function editTeammate"), core.indexOf("\nexport", core.indexOf("export async function editTeammate") + 10));
 assert.match(edit, /\.\.\.sp, name, directive: instructions, model/, "an edit keeps its tools: reads and action never change here");
 const jm = read("core/jobmaps.ts");
-assert.match(jm, /resolveTeammates\(map\.steps\)/, "saveJob checks teammates");
+assert.match(jm, /resolveTeammates\((map\.steps|withPages)\)/, "saveJob checks teammates");
 assert.match(jm, /if \(\(s\.kind === "model" \|\| s\.kind === "action"\) && s\.teammate && s\.doer && mates\.has\(s\.doer\)\) \{ out\.push\(s\); continue; \}/, "one job's save never rewrites a teammate");
 assert.match(jm, /!wasMate\.has\(s\.doer\)/, "a teammate's doer never goes to a plain step");
 const acts = read("dashboard/teamActions.ts");

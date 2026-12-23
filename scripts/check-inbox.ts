@@ -152,7 +152,7 @@ assert.ok(/label: "Feed"/.test(read("dashboard/nav-rules.ts")) && !/label: "(Com
 assert.ok(!existsSync("dashboard/needs-rules.ts") && !existsSync("scripts/check-interrupts.ts"), "the four-kind filter and its check are gone");
 const pkg = read("package.json");
 assert.ok(/"check:inbox"/.test(pkg) && !/"check:interrupts"/.test(pkg));
-for (const f of ["dashboard/needs.ts", "dashboard/header-rules.ts", "app/(room)/layout.tsx", "core/operator-mcp.ts", "core/brief/email.ts", "core/ops-rules.ts", "dashboard/components/setupCheck.tsx"])
+for (const f of ["dashboard/needs.ts", "dashboard/header-rules.ts", "app/(room)/layout.tsx", "core/operator-mcp.ts", "core/ops-rules.ts", "dashboard/components/setupCheck.tsx"])
   assert.ok(!/\?tab=approvals|companyHref\("approvals"\)|interruptKind|interruptCount|bellRows/.test(read(f)), `${f}: nothing points at Company › Approvals or the four kinds`);
 assert.ok(existsSync("app/(room)/inbox/page.tsx") && existsSync("app/(room)/inbox/loading.tsx"), "the Inbox has its page and its loading frame");
 assert.ok(/^\.ibx \{/m.test(read("app/globals.css")) && /\.ibx\[data-picked="1"\] \.ibx-list/.test(read("app/globals.css")), "styled, and on a phone the list and the open card are each a page");
@@ -167,7 +167,7 @@ assert.match(read("dashboard/components/inbox.tsx"), /c\.source === "question"[\
 assert.match(read("dashboard/data.ts"), /from\("questions"\)\.select\("id", \{ count: "exact", head: true \}\)\.eq\("state", "open"\)/, "the floor counts open questions");
 
 // ---- Done on an FYI (decided 2026-12-09): hidden for everyone until its words change; never on a decision
-const fy: InboxCard = { id: "fy_photos__agents_bookkeeper", kind: "fyi", source: "fyi", ref: "/agents/bookkeeper", agentId: "bookkeeper", who: "Quinn", deptId: null, dept: "Finance", title: "1 charge needs a receipt photo", createdAt: ago(1), expiresAt: null, href: "/agents/bookkeeper", line: "The bookkeeper couldn’t find a receipt.", about: "photos" };
+const fy: InboxCard = { id: "fy_photos__agents_bookkeeper", kind: "fyi", source: "fyi", ref: "/agents/bookkeeper", agentId: "bookkeeper", who: "Quinn", deptId: null, dept: "Finance", title: "1 charge needs a receipt photo", createdAt: ago(1), expiresAt: null, href: "/agents/bookkeeper", line: "The bookkeeper couldn’t find a receipt.", about: "database" };
 const k1 = doneKey(fy);
 assert.ok(isDoneKey(k1) && k1.startsWith(`${fy.id}|`), "a done key is the card id and a fingerprint, in the shape the action accepts");
 assert.equal(doneKey({ ...fy, createdAt: ago(30) }), k1, "an FYI stays done across days");

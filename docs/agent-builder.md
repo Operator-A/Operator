@@ -77,7 +77,7 @@ from the tools the spec grants, code runs them, hard limits stop it.
   6. Actions: none grantable yet (slice 5); says so.
   7. Guardrails: tool calls and cost per run (ceilings 30 and $2), daily budget (ceiling $50, saved
      straight away), the locked crew hard rules.
-  8. Output: the output name other agents will see (`outputName` in the spec, used in slice 3).
+  8. Output: the output's name (`outputName` in the spec), used in a report's title.
 - Side panel: an explore-run estimate from model prices and ticked tools (capped at the cost limit),
   a free **Tool check** of the draft, **Preview** of the draft (a real explore run, needs
   `DASHBOARD_CONTROLS=on`, logged as `preview`), and **Save as vN** with a note.
@@ -87,23 +87,15 @@ from the tools the spec grants, code runs them, hard limits stop it.
   agents row's name and model follow the active version.
 - Latest runs step by step, as on the old test page (`dashboard/components/RunSteps.tsx`).
 
-## Slice 3: outputs as sources (built)
+## Slice 3: numbers trace to a tool result (built)
 
-- **One output per run**: migration `20261113150000_agent_outputs.sql` adds `agent_outputs` (one row
-  per run: the spec's output name, the model's summary, traced numbers, finished or not). The runner
-  saves it after the run, next to its steps; a failure to save only notes itself in the summary.
-- **Numbers trace to a tool result**: every tool result the model sees ends with the numbers code
-  computed and the step they came from. `finish` takes `numbers: [{ label, step, key }]`; code
-  (`traceNumbers` in `core/runner.ts`) copies each value from that step's `numbers`. A number that
-  doesn't point at a successful tool step in the same run is left out, and the summary says how
-  many were. The model never types a value.
-- **Reading another agent's output**: Read tool `agent_output` (group "Other agents' outputs",
-  untrusted). It reads the latest *finished* output of an agent listed in the spec's `readsFrom`
-  (picked on the builder screen, never chosen by the model), returns the words as another agent's
-  and the numbers under keys `n1`, `n2`… in the tool's own `numbers`, so the reading agent can cite
-  them in turn. "Numbers are computed in code" holds down a chain of agents.
-- Builder screen: Sources shows the agents it may read from when the tool is ticked; Output shows
-  the latest output with each number and the tool it came from.
+- Every tool result the model sees ends with the numbers code computed and the step they came from.
+  `finish` takes `numbers: [{ label, step, key }]`; code (`traceNumbers` in `core/runner.ts`) copies each
+  value from that step's `numbers`. A number that doesn't point at a successful tool step in the same run
+  is left out, and the summary says how many were. The model never types a value.
+- Reading another agent's saved output (`agent_output`, `readsFrom`) and saving one row per run for it were
+  removed (decided 2026-12-23): in a job, a step reads the steps before it. The `agent_outputs` table keeps
+  its old rows, and nothing new reads or writes it; Shopify's privacy requests still redact them.
 
 ## Slice 4: playbooks (built)
 

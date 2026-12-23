@@ -4,7 +4,8 @@
 // Meta's ad accounts and cost targets, the Analytics property, Klaviyo's counted list, GitHub's repos, the setup
 // check), How it's limited, and one folded History. One banner when the vault needs re-locking. GitHub uses the same
 // shell. Server component: buttons are the shared client parts.
-import { ActionButton, KeyForm, OnOffSwitch, TargetForm } from "@/dashboard/components/client";
+import { ActionButton, KeyForm, OnOffSwitch, PageLinkForm, TargetForm } from "@/dashboard/components/client";
+import { defaultPageOf } from "@/core/job-report-rules";
 import { metaTargets } from "@/core/meta-targets";
 import { RESULT_KINDS, RESULT_LABEL, type AccountRow } from "@/core/meta-rules";
 import { shopifyAppShown } from "@/integrations/mcp";
@@ -22,7 +23,7 @@ import { TILE_BY_ID } from "@/core/tools-step-rules";
 import { markOfServer } from "@/core/connection-marks";
 import { klaviyoLists } from "@/integrations/klaviyo";
 import { mercuryOrgName } from "@/integrations/mercury";
-import { ga4PickProperty, klaviyoPickList, metaSetAccount, metaSetTarget, mcpDisconnect, mcpSaveKey, vaultReseal } from "@/dashboard/connectionActions";
+import { ga4PickProperty, klaviyoPickList, notionPickJobPage, metaSetAccount, metaSetTarget, mcpDisconnect, mcpSaveKey, vaultReseal } from "@/dashboard/connectionActions";
 import { ga4PropertyList } from "@/integrations/ga4";
 import { when } from "@/dashboard/format";
 import { emailState } from "@/integrations/email";
@@ -174,6 +175,19 @@ function settingsFor(id: McpId, v: McpView) {
       ))}
     </div>
   );
+  if (id === "notion") {
+    // the default page for job pages (every connector tool in jobs slice 2): a step that names no page writes under it
+    const def = defaultPageOf(s.settings);
+    return (
+      <div className="si-set">
+        {head("Default page for job pages", "A step with Write a Notion page adds its page here unless the step names its own page. Share pages with OPERATOR in Notion first.")}
+        {def
+          ? <span className="si-item"><span className="si-it"><b>{def.label}</b><small>{def.id}</small></span><span className="pill sm" style={{ background: "var(--mint-soft)", color: "var(--mint-ink)" }}>Default</span><ActionButton className="btn outline sm" action={notionPickJobPage.bind(null, "")}>Clear</ActionButton></span>
+          : <span className="si-sub">No default page yet.</span>}
+        <PageLinkForm label="Paste a Notion page link" has={!!def} save={notionPickJobPage} />
+      </div>
+    );
+  }
   if (id === "github") return <div className="si-set">{head("Repos jobs may read", "Every GitHub tool reads only these. A step never names a repo itself.")}<GitHubRepos g={v.github ?? null} change={slugOk(env.githubAppSlug) ? installUrl(env.githubAppSlug) : null} /></div>;
   return null;
 }

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { HARD_RULES } from "@/dashboard/crew";
 import { getCrewFloor, type CrewFloor } from "@/dashboard/data";
-import { CONNECTIONS, connHref, connOfId, isSetUp, tileChips, type Connection } from "@/dashboard/connections";
+import { CONNECTIONS, connHref, connOfId, isSetUp, jobTools, tileChips, type Connection, type Grants } from "@/dashboard/connections";
 import { LockList } from "@/dashboard/components/ui";
 import { listCustomServers, mcpStatus } from "@/integrations/mcp";
 import { ConnIcon } from "@/dashboard/components/connectionParts";
@@ -21,15 +21,7 @@ import { claudeTaskCount } from "@/core/claude-tasks";
 // (/connections/<id>). Your servers, AI models (/connections/ai/<kind>) and the add form (/connections/add) open
 // pages too; the rules in code are one line that opens the list; the database and vault are on Settings › System.
 
-/** Each saved job and the tools its steps hold (reads and the one action each tool step proposes), for "used in N jobs". */
-type JobTools = Record<string, string[]>;
-const jobTools = (uses: readonly ToolStepUse[]): JobTools => {
-  const out: JobTools = {};
-  for (const u of uses) out[u.jobId] = [...(out[u.jobId] ?? []), ...u.tools, ...(u.action ? [u.action] : [])];
-  return out;
-};
-
-function connTile(c: Connection, f: CrewFloor, jobs: JobTools): TileView {
+function connTile(c: Connection, f: CrewFloor, jobs: Grants): TileView {
   const ch = tileChips(c, jobs);
   const on = isSetUp(c, f.health);
   return { href: connHref(c.id), name: c.name, sub: c.sub, icon: <ConnIcon c={c} />, on, state: on ? (c.builtIn ? "Built in" : "Set up") : "Not set up", reads: ch.reads, asks: ch.asks, hands: ch.hands, users: ch.users };
@@ -81,8 +73,7 @@ export default async function Connections({ searchParams }: { searchParams: Prom
       <Legend />
       {grid(outside.map((c) => connTile(c, f, jobs)))}
       <span className="cg-label">Built in</span>
-      {/* "Your other agents" reads what agents saved: no job step can pick it (agents are gone, jobs decided 2026-12-12) */}
-      {grid(CONNECTIONS.filter((c) => c.builtIn && c.id !== "agents").map((c) => connTile(c, f, jobs)))}
+      {grid(CONNECTIONS.filter((c) => c.builtIn).map((c) => connTile(c, f, jobs)))}
       <span className="cg-label">Your servers</span>
       {grid(mine)}
       <span className="cg-label">AI models</span>

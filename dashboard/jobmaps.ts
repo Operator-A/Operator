@@ -37,14 +37,9 @@ import { EVENTS, type EventType } from "@/core/event-rules";
 import { EVENT_START_WORDS } from "@/core/job-start-rules";
 import { EXTRA_SERVERS, hostedToolId, isAddedToolId, offList } from "@/core/hosted-tool-rules";
 import { taskFacts } from "@/core/claude-tasks";
+import { isStepReport, type StepPage } from "@/core/job-report-rules";
+import { defaultJobPage } from "@/core/job-pages";
 
-/** The named seats a fixed action is held to, in words: "the Bookkeeper and CFO agents". */
-const SEAT_WORDS: Readonly<Record<string, string>> = { bookkeeper: "Bookkeeper", cfo: "CFO", wholesale_hunter: "lead finder" };
-const seatWords = (a: readonly string[] | string | null | undefined) => {
-  const n = (Array.isArray(a) ? a : []).map((x) => SEAT_WORDS[x] ?? x);
-  return n.length ? `the ${n.join(" and ")} agent${n.length > 1 ? "s" : ""}` : "no one";
-};
-const firstSentence = (s: string) => (s.match(/^.*?[.!?](\s|$)/)?.[0] ?? s).trim();
 
 /** What preflight checks against, read now: models with a key, tools whose connection is set up, and real runs on. */
 export async function preflightFacts(signedIn = true): Promise<PreflightFacts> {
@@ -58,7 +53,7 @@ export async function preflightFacts(signedIn = true): Promise<PreflightFacts> {
     keyOf: Object.fromEntries(MODEL_LIST.flatMap((m) => (m.provider !== "anthropic" && PROVIDER_BY_ID[m.provider] ? [[m.id, { key: keyName(PROVIDER_BY_ID[m.provider].name), label: m.label }] as const] : []))),
     connected: new Set(menu.tools.filter((t) => t.connected).map((t) => t.id)),
     realRunsOn: on && controlsOn(),
-    fixes: toolFixes(h),
+    fixes: { ...toolFixes(h), ...addedFixes(custom) },
     formSites: sites ? sites.filter((x) => x.canSend).length : 0,
     formTools: new Set([BROWSER_SUBMIT_GRANT]),
     tasks,
@@ -81,12 +76,25 @@ export function toolFixes(h: Record<IntegrationId, boolean>): Record<string, Too
     const server = gap.signIn && gap.signIn in MCP_SERVERS ? MCP_SERVERS[gap.signIn as McpId] : null;
     // a sign-in named apart from its connection says which one (the Browser sign-in on Web, Klaviyo campaign drafts on Klaviyo)
     const what = server && server.name !== c.name ? `the ${server.name} sign-in on ${c.name}` : c.name;
-    out[t.id] = { conn: c.name, what, href: c.builtIn ? "/connections" : connHref(id, "signins") };
+    out[t.id] = { conn: c.name, what, href: connHref(id, "signins") };
   }
   return out;
 }
 
-export interface MenuTool { id: string; label: string; detail: string; connected: boolean }
+/** The same for the tools the owner turned on from a server: that server's own page, when it is off or paused. */
+export function addedFixes(custom: CustomMenu): Record<string, ToolFix> {
+  const out: Record<string, ToolFix> = {};
+  for (const t of custom.tools) {
+    if (t.connected) continue;
+    const at = connOfId(t.conn);
+    const name = at ? CONN_BY_ID[at.id].name : custom.conns.find((c) => c.id === t.conn)?.name ?? "its server";
+    out[t.id] = { conn: name, what: name, href: at ? connHref(at.id, "signins") : `/connections/${t.conn}` };
+  }
+  return out;
+}
+
+/** `after`: a report tool code delivers once the step finishes (every connector tool in jobs slice 2), ticked with the reads. */
+export interface MenuTool { id: string; label: string; detail: string; connected: boolean; after?: true }
 /** A tool the connection has that a step can't pick now, and why: off on its server, or one only code may hold. */
 export interface UnusableTool { name: string; label: string; line: string; why: string }
 /**
@@ -110,6 +118,8 @@ export interface EditorMenu {
   actions: MenuTool[];
   /** reads and writes grouped by the connection they belong to; connected ones first */
   groups: ToolGroupView[];
+  /** The default page for job pages on Connections › Notion (every connector tool in jobs slice 2), or null. */
+  notionDefault: StepPage | null;
   /** department names to offer: the old departments' and the labels already on jobs */
   departments: string[];
   /** Teammates the owner may put on a step (jobs slice 3b), each with its how as it holds it now */
@@ -146,8 +156,6 @@ export function pictureChoices(keys: ModelKeys): PictureChoice[] {
 
 /** A calculation belongs to the connection it reads (calc_burn_rate is Mercury's), not to "Math". */
 const NEED_CONN: Readonly<Record<string, ConnId>> = { SHOPIFY_CONNECTED: "shopify", MERCURY_CONNECTED: "mercury", ANALYTICS_CONNECTED: "analytics", KLAVIYO_CONNECTED: "klaviyo", STRIPE_CONNECTED: "stripe", QUICKBOOKS_CONNECTED: "quickbooks", SQUARE_CONNECTED: "square", META_CONNECTED: "meta", INSTAGRAM_CONNECTED: "instagram", TIKTOK_CONNECTED: "tiktok" };
-/** Groups a step never reads from in a job: the agents' own tools (agents go in jobs slice 2). */
-const NOT_IN_JOBS = new Set(["agents"]);
 
 /** The hosted servers' saved tool lists (Mercury's, Klaviyo's own servers), read from their rows: no network. */
 async function hostedLists(): Promise<Map<McpId, HostedExtras>> {
@@ -161,12 +169,12 @@ async function hostedLists(): Promise<Map<McpId, HostedExtras>> {
  * an action any step may be given; the rest of each connection's tools show with why a step can't pick them.
  */
 export async function editorMenu(): Promise<EditorMenu> {
-  const [h, keys, departments, teammates, custom, lists, tasks, hooks, thinking] = await Promise.all([getHealth(), builderModelKeys(), deptNames().catch(() => [] as string[]), teammateChoices().catch(() => [] as TeammateChoice[]), customMenuFor().catch((): CustomMenu => ({ tools: [], conns: [] })), hostedLists().catch(() => new Map<McpId, HostedExtras>()), taskFacts().catch(() => ({})), hookStates().catch(() => []), thinkingSetting().catch(() => THINKING_START)]);
+  const [h, keys, departments, teammates, custom, lists, tasks, hooks, thinking, notionDefault] = await Promise.all([getHealth(), builderModelKeys(), deptNames().catch(() => [] as string[]), teammateChoices().catch(() => [] as TeammateChoice[]), customMenuFor().catch((): CustomMenu => ({ tools: [], conns: [] })), hostedLists().catch(() => new Map<McpId, HostedExtras>()), taskFacts().catch(() => ({})), hookStates().catch(() => []), thinkingSetting().catch(() => THINKING_START), defaultJobPage().catch(() => null)]);
   const menu = builderMenu([], h, custom, keys);
-  const tool = (t: (typeof menu.tools)[number]) => ({ id: t.id, label: t.label, detail: t.detail, connected: t.connected });
-  const readsAll = menu.tools.filter((t) => (t.kind === "read" || t.kind === "calculate") && !NOT_IN_JOBS.has(t.group));
+  const tool = (t: (typeof menu.tools)[number]): MenuTool => ({ id: t.id, label: t.label, detail: t.detail, connected: t.connected, ...(t.kind === "report" ? { after: true as const } : {}) });
+  // reads, then the report tools a step may tick: code delivers those after the step, with no approval card
+  const readsAll = menu.tools.filter((t) => t.kind === "read" || t.kind === "calculate" || (t.kind === "report" && isStepReport(t.id)));
   const acts = menu.tools.filter((t) => t.kind === "action" && t.agents === "granted");
-  const fixed = menu.tools.filter((t) => t.kind === "action" && t.agents !== "granted");
   const connFor = (t: (typeof menu.tools)[number]): string => (t.kind === "calculate" ? NEED_CONN[t.needs.find((n) => NEED_CONN[n]) ?? ""] ?? t.conn : t.conn);
   const groups = new Map<string, ToolGroupView>();
   const customConns = new Map(custom.conns.map((c) => [c.id as string, c]));
@@ -187,8 +195,6 @@ export async function editorMenu(): Promise<EditorMenu> {
   };
   for (const t of readsAll) add(t, "reads");
   for (const t of acts) add(t, "writes");
-  // a write only named seats may hold (a rule in code): shown, never pickable
-  for (const t of fixed) groupOf(connFor(t))?.cantWrite.push({ name: t.id, label: t.label, line: firstSentence(t.detail), why: `A rule in code lets only ${seatWords(t.agents)} hold it, so no job step can.` });
   // a hosted server's own tools: the read-only ones the owner may turn on, the rest never
   for (const [server, x] of lists) {
     const conn = CONNECTIONS.find((c) => c.mcp === server)?.id;
@@ -209,6 +215,7 @@ export async function editorMenu(): Promise<EditorMenu> {
     reads: readsAll.map(tool),
     actions: acts.map(tool),
     groups: [...groups.values()].sort((a, b) => Number(b.connected) - Number(a.connected)),
+    notionDefault,
     departments,
     teammates,
     pictures: pictureChoices(keys),
@@ -224,7 +231,7 @@ export async function draftInputs(): Promise<{ tools: DraftTool[]; models: strin
   const menu = await editorMenu();
   const tools: DraftTool[] = [
     // a draft holds catalog tools only (docs/job-maps.md): a turned-on server tool is picked by the owner in the editor
-    ...menu.reads.filter((t) => t.connected && !isAddedToolId(t.id)).map((t) => ({ id: t.id, label: t.label, detail: t.detail, kind: "read" as const })),
+    ...menu.reads.filter((t) => t.connected && !t.after && !isAddedToolId(t.id)).map((t) => ({ id: t.id, label: t.label, detail: t.detail, kind: "read" as const })),
     ...menu.actions.filter((t) => t.connected).map((t) => ({ id: t.id, label: t.label, detail: t.detail, kind: "action" as const })),
   ];
   // the business's thinking model first (docs/thinking-model.md), then OPERATOR's own order

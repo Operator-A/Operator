@@ -21,12 +21,8 @@ import { loadKept, saveDraft } from "@/core/handbook";
 import { listDeskFiles, readDeskFile, saveDeskFile } from "@/core/desk";
 import { cleanFileName, sizeWords, DESK_CAPS } from "@/core/desk-rules";
 
-import {
-  agentNames, agentsIn, companyBlock, deptSpent, draftCode, headOf, latestOutputs, leadCheck, liveAgentIds, loadOrg, monthSpendByAgent, runStats, seatOf, seatPath, teamBlock, teamOf,
-  type RunStats,
-} from "@/core/org";
+import { agentNames } from "@/core/org";
 import { burnRate } from "@/core/money";
-import { syncBooks } from "@/core/books/sync";
 import { collectionFacts, type CollectionFacts, type ShopifyCollectionResult } from "@/core/product-facts-rules";
 import { callMcpTool } from "@/integrations/mcp";
 import { mercuryCash, mercuryCategories, mercuryTransactions } from "@/integrations/mercury";
@@ -56,14 +52,13 @@ import { LIMITS as CAL, holdFromSlot } from "@/core/calendar-rules";
 import { CAMPAIGN_LIMITS } from "@/core/klaviyo-draft-rules";
 import { READ_ROWS, ageOf, columnNumbers, staleNote } from "@/core/export-rules";
 import { listExports, readExport } from "@/core/exports";
-import { draftsToCheck, leadReview, propose } from "@/core/gateway";
-import { sendBackLessonFor } from "@/core/memory";
-import { reactionTally } from "@/core/reactions";
+import { propose } from "@/core/gateway";
 import { domainOf } from "@/core/lead-rules";
 import { addApolloEmails, apolloLine } from "@/core/apollo-leads";
 import { hasGmail } from "@/integrations/gmail";
 import { GmailReader } from "@/integrations/gmail-read";
-import { MAIL_LIMITS, checkMailQuery, isMailId, mailView, pdfText, pdfsToRead, searchRow } from "@/core/gmail-reads-rules";
+import { MAIL_LIMITS, checkMailQuery, isMailId, mailView, pdfText, pdfsToRead, scrubMail, searchRow, senderOf } from "@/core/gmail-reads-rules";
+import { BILL_LIMITS, BILL_QUERY, billsAhead, type BillMail } from "@/core/bills-ahead-rules";
 import { klaviyoFlows, klaviyoListSize, klaviyoLists, klaviyoMetricNames, klaviyoReport } from "@/integrations/klaviyo";
 import { ga4Channels, ga4Overview, ga4Setup, ga4TopPages } from "@/integrations/ga4";
 import { THIN_DESCRIPTION, salesGap, klaviyoSetupNumbers, shopifySetupNumbers } from "@/core/setup-check-rules";
@@ -80,9 +75,8 @@ import { MAX_BOOKING_DAYS, MAX_DAYS as SQ_MAX_DAYS, MAX_ROWS as SQ_MAX_ROWS, SQU
 import { MAX_DAYS as QBO_MAX_DAYS, MAX_ROWS as QBO_MAX_ROWS, QBO_PERIODS, type QboPeriod } from "@/core/quickbooks-rules";
 import { snapshot } from "@/core/daily-numbers";
 import { shift, weekNumbers, weekOverWeek, type DayRow } from "@/core/weekly-numbers-rules";
-import { deliverBrief } from "@/core/brief";
 import { reportParts } from "@/core/run-brief-rules";
-import { openCounts } from "@/core/brief/rules";
+import { openCounts } from "@/core/shopify-rules";
 import { openOrders, recentOrders } from "@/integrations/shopify/orders";
 import { stockLevels, variantStock } from "@/integrations/shopify/stock";
 import { LOW_DAYS, STOCK_WINDOW_DAYS, daysOfStock, lowDays, soldByVariant } from "@/core/stock-rules";
@@ -172,7 +166,7 @@ const TOOLS_LIST: ToolDef[] = [
     },
   },
 
-  // ---- Daily numbers and the morning brief (docs/daily-numbers.md, docs/morning-brief.md): every
+  // ---- Daily numbers (docs/daily-numbers.md): every
   // number worked out in code from the business's own Shopify, Mercury and Settings
   {
     id: "shopify_open_orders", label: "Open orders", detail: "Open Shopify orders from the last 90 days that aren't fully shipped, by Shopify's own fulfillment status: to ship, partly shipped, on hold. Order numbers only, no customer details",
@@ -345,7 +339,7 @@ const TOOLS_LIST: ToolDef[] = [
     // an owner gives it to an agent on the Can do toggles. Checked against the shape, saved by code only after a run
     // that finishes, and it changes nothing until the owner keeps it.
     id: "handbook_draft", label: "Draft a handbook section", detail: "Saves a new version of one handbook section as a draft for the owner to keep or discard, with every field (the kept version's fields you leave as they are plus your changes). Never products or prices. Saved after a run that finishes; it changes nothing agents read until the owner keeps it. One section per run",
-    kind: "report", group: "agents", trusted: false, needs: SUPABASE, costUsd: 0,
+    kind: "report", group: "supabase", trusted: false, needs: SUPABASE, costUsd: 0,
     params: [
       { name: "section", type: "enum", options: DRAFT_IDS, description: DRAFT_WORDS },
       { name: "fields", type: "text", maxLength: 12000, description: "The whole section as JSON, with the keys the handbook tool shows for it (start from its kept_json). Use the owner's own words where you can; never product facts." },
@@ -480,19 +474,6 @@ const TOOLS_LIST: ToolDef[] = [
       const w = weekOverWeek((data ?? []) as DayRow[], visits, yesterday);
       return { data: w, numbers: weekNumbers(w) };
     },
-  },
-  {
-    id: "report_kpi_snapshot", label: "Save yesterday's numbers", detail: "Works out yesterday's daily numbers again in code and saves them, for the morning brief. Never uses the model's words",
-    kind: "report", group: "supabase", params: [], trusted: true, needs: [...SHOPIFY, ...SUPABASE], costUsd: 0, codeOnly: true,
-    deliver: async () => {
-      const s = await snapshot((await orgDate(1)));
-      return `saved ${s.date}: ${s.orders} orders, ${usd(s.revenue)} revenue${s.cost_of_goods != null ? `, ${usd(s.cost_of_goods)} cost of goods` : ""}`;
-    },
-  },
-  {
-    id: "report_morning_brief", label: "Send the morning brief", detail: "The morning brief email and Briefs row: the Focus line and watch lines from the result, every number worked out again in code from today's facts. Only to the owner email and the Briefs target on Settings",
-    kind: "report", group: "email", params: [], trusted: true, needs: EMAIL, costUsd: 0,
-    deliver: async (o, ctx) => deliverBrief(o.summary, ctx.runId ?? null),
   },
 
   // ---- Leads (slice 7): who is already on the leads list
@@ -879,136 +860,6 @@ const TOOLS_LIST: ToolDef[] = [
       return { gatewayTool: BROWSER_SUBMIT, target, args: args as unknown as Record<string, unknown>, actionType: "form_send", title: `a form on ${target}`, preview: formPreview(target, args, input.why) };
     },
   },
-  // ---- The org chart (docs/org-chart.md, slice 3). Who counts as the team comes from the chart,
-  // checked again on every call; the model never picks it. Teammates' words are untrusted; run
-  // counts and spend are added up here in code.
-  {
-    id: "team_report", label: "Your team", detail: "For an agent with live agents under its seat on the org chart: each one's latest finished result, how its runs went (failures, cost against its budget) and what the owner said about its work (Good / Not this). The team comes from the chart",
-    kind: "read", group: "agents", params: [daysParam(1, 7, "How many days of runs to look at.")], trusted: false, needs: SUPABASE, costUsd: 0, seat: "team",
-    run: async ({ days }, ctx) => {
-      const [o, live] = await Promise.all([loadOrg(), liveAgentIds()]);
-      if (!o) throw new Error("The org chart isn't set up.");
-      const why = teamBlock(o, ctx.agentId, live);
-      if (why) throw new Error(why);
-      const t = teamOf(o, ctx.agentId, live)!;
-      const since = new Date(Date.now() - Number(days) * 864e5).toISOString();
-      const [stats, outs, names, { data: budgets }, said] = await Promise.all([
-        runStats(t.agents, since), latestOutputs(t.agents), agentNames(t.agents),
-        db().from("agents").select("id, daily_budget_usd").in("id", t.agents),
-        reactionTally(t.agents, since),
-      ]);
-      const budget = new Map((budgets ?? []).map((b) => [b.id as string, Number(b.daily_budget_usd)]));
-      const numbers: Record<string, number> = {};
-      const team = t.agents.map((id, i) => {
-        const s = stats[id], out = outs[id], k = `a${i + 1}`;
-        const z = said[id];
-        numbers[`${k}_runs`] = s.runs; numbers[`${k}_failed`] = s.failed; numbers[`${k}_cost_usd`] = s.costUsd;
-        numbers[`${k}_owner_good`] = z?.good ?? 0; numbers[`${k}_owner_not`] = z?.not ?? 0;
-        out?.numbers.forEach((n, j) => { numbers[`${k}_n${j + 1}`] = n.value; });
-        return {
-          key: k, agent: names[id], seat: seatOf(o, id)?.title ?? "",
-          latest: out ? { output: out.name, at: out.at, summary: out.summary, numbers: out.numbers.map((n, j) => ({ key: `${k}_n${j + 1}`, label: n.label, value: n.value })) } : null,
-          runs: s.runs, failed: s.failed, skipped: s.skipped, costUsd: s.costUsd, budgetUsd: Math.round((budget.get(id) ?? 0) * Number(days) * 100) / 100, lastError: s.lastError,
-          // The owner's reactions to its work (Good / Not this), and their latest words, already saved as its rules
-          fromOwner: { good: z?.good ?? 0, notThis: z?.not ?? 0, said: z?.said ?? [] },
-        };
-      });
-      numbers.team_agents = team.length;
-      numbers.team_runs = team.reduce((a, x) => a + x.runs, 0);
-      numbers.team_failed = team.reduce((a, x) => a + x.failed, 0);
-      numbers.team_cost_usd = Math.round(team.reduce((a, x) => a + Math.round(x.costUsd * 100), 0)) / 100;
-      return { data: { seat: seatPath(o, t.seat), days: Number(days), team }, numbers };
-    },
-  },
-  {
-    id: "department_reports", label: "Department reports", detail: "For the company seat (Avery's): each department's head report (its latest finished result) and how the department's runs went, plus agents not in a department. Replaces reading every agent's runs",
-    kind: "read", group: "agents", params: [daysParam(1, 7, "How many days of runs to look at.")], trusted: false, needs: SUPABASE, costUsd: 0, seat: "company",
-    run: async ({ days }, ctx) => {
-      const [o, live] = await Promise.all([loadOrg(), liveAgentIds()]);
-      if (!o) throw new Error("The org chart isn't set up.");
-      const why = companyBlock(o, ctx.agentId);
-      if (why) throw new Error(why);
-      const since = new Date(Date.now() - Number(days) * 864e5).toISOString();
-      const ids = [...live].filter((id) => id !== ctx.agentId);
-      const heads = o.departments.map((d) => headOf(o, d.id)?.agentId).filter((id): id is string => !!id && live.has(id));
-      const [stats, outs, names, month] = await Promise.all([runStats(ids, since), latestOutputs(heads), agentNames(ids), monthSpendByAgent(ids)]);
-      const numbers: Record<string, number> = {};
-      const sum = (list: string[], f: (s: RunStats) => number) => list.reduce((a, id) => a + (stats[id] ? f(stats[id]) : 0), 0);
-      const departments = o.departments.map((d) => {
-        const members = agentsIn(o, d.id).filter((id) => live.has(id));
-        const head = headOf(o, d.id);
-        const headId = head?.holder === "agent" && head.agentId && live.has(head.agentId) ? head.agentId : null;
-        const out = headId ? outs[headId] : undefined;
-        const cost = Math.round(sum(members, (s) => Math.round(s.costUsd * 100))) / 100;
-        numbers[`${d.id}_runs`] = sum(members, (s) => s.runs);
-        numbers[`${d.id}_failed`] = sum(members, (s) => s.failed);
-        numbers[`${d.id}_cost_usd`] = cost;
-        numbers[`${d.id}_spent_month_usd`] = deptSpent(o, d.id, month);
-        out?.numbers.forEach((n, j) => { numbers[`${d.id}_n${j + 1}`] = n.value; });
-        return {
-          department: d.name, head: headId ? names[headId] : head?.holder === "owner" ? "a person" : "open seat",
-          headReport: out ? { output: out.name, at: out.at, summary: out.summary, numbers: out.numbers.map((n, j) => ({ key: `${d.id}_n${j + 1}`, label: n.label, value: n.value })) } : null,
-          agents: members.length, runs: numbers[`${d.id}_runs`], failed: numbers[`${d.id}_failed`], costUsd: cost,
-          failures: members.filter((id) => stats[id]?.failed).map((id) => ({ agent: names[id], error: stats[id].lastError })),
-          monthlyBudgetUsd: d.monthlyBudgetUsd, spentThisMonthUsd: numbers[`${d.id}_spent_month_usd`],
-        };
-      });
-      const loose = ids.filter((id) => !seatOf(o, id) && stats[id]?.runs);
-      const notInADepartment = loose.map((id) => ({ agent: names[id], runs: stats[id].runs, failed: stats[id].failed, lastError: stats[id].lastError }));
-      numbers.departments = departments.length;
-      numbers.failed_runs = sum(ids, (s) => s.failed);
-      return { data: { days: Number(days), departments, notInADepartment }, numbers };
-    },
-  },
-  // Slice 4 (docs/org-chart.md): a lead checks its team's drafts before the owner sees them, where the
-  // department has "Lead checks drafts first" on. Only drafts the gateway assigned to this agent
-  // come back; the draft's words are untrusted. The check is a note or one send-back, saved after
-  // the run: never an approval, a rejection or an edit.
-  {
-    id: "team_drafts", label: "Your team's drafts", detail: "Drafts from agents under its seat that wait for its check before they reach the owner (when the department has Lead checks drafts first on): who wrote each, the exact words, and whether it can still be sent back",
-    kind: "read", group: "agents", params: [], trusted: false, needs: SUPABASE, costUsd: 0, seat: "team",
-    run: async (_input, ctx) => {
-      const rows = await draftsToCheck(ctx.agentId);
-      const names = await agentNames([...new Set(rows.map((r) => r.agentId))]);
-      return {
-        data: { drafts: rows.map((r) => ({ code: draftCode(r.id), from: names[r.agentId] ?? r.agentId, title: r.title, why: r.reasoning, draft: r.preview, canSendBack: r.canSendBack, goesToZakBy: r.due })) },
-        numbers: { drafts_waiting: rows.length },
-      };
-    },
-  },
-  {
-    id: "check_team_draft", label: "Check a team draft", detail: "Hands one check per call on a draft from Your team's drafts: a note the owner sees on the card, or send it back once with the reason. Saved after a run that finishes. It can't approve, reject or change the draft",
-    kind: "report", group: "agents", trusted: false, needs: SUPABASE, costUsd: 0, seat: "team",
-    params: [
-      { name: "draft", type: "text", maxLength: 8, description: "The draft's code from Your team's drafts." },
-      { name: "verdict", type: "enum", options: ["note", "send_back"], description: "note: it goes on to the owner with your note. send_back: it goes back to the agent that wrote it, with your reason (once per draft)." },
-      { name: "note", type: "text", maxLength: 400, description: "Your note for the owner, or the reason it goes back. One or two sentences, no links." },
-    ],
-    collect: (input, held) => {
-      const code = String(input.draft).trim().toLowerCase();
-      if (!/^[0-9a-f]{8}$/.test(code)) return { problem: "draft must be a code from Your team's drafts" };
-      if (held.some((r) => r.draft === code)) return { problem: `${code} already has a check in this run` };
-      const c = leadCheck(String(input.verdict), String(input.note), true);
-      return "problem" in c ? c : { row: { draft: code, verdict: c.verdict, note: c.note } };
-    },
-    deliver: async (o, ctx) => {
-      if (!o.rows.length) return "no drafts checked";
-      // only drafts the gateway assigned to this agent and still waiting; send-back allowed once, checked again in leadReview
-      const mine = await draftsToCheck(ctx.agentId);
-      const n = { noted: 0, sent_back: 0, gone: 0 };
-      for (const r of o.rows) {
-        const d = mine.find((x) => draftCode(x.id) === r.draft);
-        if (!d) { n.gone++; continue; }
-        const c = leadCheck(String(r.verdict), String(r.note), d.canSendBack);
-        const note = "problem" in c ? String(r.note).slice(0, 400) : c.note;
-        const got = await leadReview(d.id, ctx.agentId, "problem" in c ? "note" : c.verdict, note);
-        n[got.result]++;
-        // the reason reaches the agent that wrote it as a waiting lesson (docs/learning.md), only once a person keeps it
-        if (got.result === "sent_back") await sendBackLessonFor(got.agentId, d.id, got.title, note, o.agentName).catch(() => null);
-      }
-      return `${n.noted} noted, ${n.sent_back} sent back${n.gone ? `, ${n.gone} no longer waiting` : ""}`;
-    },
-  },
   {
     id: "approvals_waiting", label: "Approvals waiting", detail: "How many approval cards are waiting for the owner and how old the oldest is",
     kind: "read", group: "supabase", params: [], trusted: true, needs: SUPABASE, costUsd: 0,
@@ -1046,34 +897,10 @@ const TOOLS_LIST: ToolDef[] = [
       return { data: { title: t.title, text: t.text, cut: t.cut } };
     },
   },
-  {
-    // outputs as sources (slice 3): the latest finished output of an agent picked in this agent's
-    // setup. Its words are another agent's (untrusted); its numbers were copied by code from that
-    // agent's tool results, so this agent may cite them in its own output in turn.
-    id: "agent_output", label: "Read another agent's output", detail: "The latest finished result of an agent picked in this agent's setup: its words and the numbers code traced",
-    kind: "read", group: "agents", trusted: false, needs: SUPABASE, costUsd: 0,
-    params: [],
-    paramsFor: (ctx) => [{ name: "agent", type: "enum", options: ctx.outputSources.map((a) => a.agentId), description: `Whose output. ${ctx.outputSources.map((a) => `${a.agentId} = ${a.label}`).join("; ")}` }],
-    run: async ({ agent }, ctx) => {
-      const src = ctx.outputSources.find((x) => x.agentId === agent);
-      if (!src) throw new Error("That agent isn't in this agent's setup.");
-      if (src.agentId === ctx.agentId) throw new Error("An agent can't read its own output this way.");
-      const { data, error } = await db().from("agent_outputs").select("name, summary, numbers, created_at").eq("agent_id", src.agentId).eq("finished", true).order("created_at", { ascending: false }).limit(1).maybeSingle();
-      if (error) throw new Error(error.message);
-      if (!data) return { data: { agent: src.label, output: null, note: "No finished output yet." } };
-      const nums = (Array.isArray(data.numbers) ? data.numbers : []) as { label: string; value: number }[];
-      const numbers: Record<string, number> = {};
-      nums.forEach((n, i) => { if (Number.isFinite(n.value)) numbers[`n${i + 1}`] = n.value; });
-      return {
-        data: { agent: src.label, output: data.name, at: data.created_at, summary: data.summary, numbers: nums.map((n, i) => ({ key: `n${i + 1}`, label: n.label, value: n.value })) },
-        numbers,
-      };
-    },
-  },
 
   // ---- Reports (slice 5): code delivers the finished result; the model never calls these
   {
-    id: "report_email_owner", label: "Email the owner the result", detail: "After a run that finishes, code emails its result and traced numbers to the owner email on Settings. No other recipient is possible",
+    id: "report_email_owner", label: "Email me the result", detail: "After the step finishes, code emails its result and traced numbers to the owner email on Settings. No other recipient is possible",
     kind: "report", group: "email", params: [], trusted: true, needs: EMAIL, costUsd: 0,
     deliver: async (o) => {
       const nums = o.numbers.map((n) => `${n.label}: ${n.value}`);
@@ -1084,24 +911,14 @@ const TOOLS_LIST: ToolDef[] = [
     },
   },
   {
-    id: "report_notion_page", label: "Write a Notion page", detail: "After a run that finishes, code writes its result and traced numbers as a new page under the Notion page picked in this agent's setup",
+    id: "report_notion_page", label: "Write a Notion page", detail: "After the step finishes, code writes its result and traced numbers as a new page under the step's own Notion page, or the default page on Connections › Notion",
     kind: "report", group: "notion", params: [], trusted: true, needs: NOTION, costUsd: 0,
     deliver: async (o, ctx) => {
-      if (!ctx.reportPage) throw new Error("No Notion page is picked to write under.");
+      if (!ctx.reportPage) throw new Error("No Notion page to write under: pick one on the step, or set a default page on Connections › Notion.");
       // the run's brief laid out by code arrives as heads and "- " lines (docs/run-briefs.md, slice 2)
       const blocks = [...reportParts(o.summary).map((x) => (x.kind === "head" ? h3(x.text) : x.kind === "item" ? li(x.text) : para(x.text))), ...o.numbers.map((n) => li(`${n.label}: ${n.value}`))];
       const url = await notionPage(reportTitle(o).slice(0, 150), blocks, ctx.reportPage.id);
       return `Notion page ${url}`;
-    },
-  },
-
-  {
-    id: "report_books_sync", label: "Sync the books and match receipts", detail: "The books sync, in code: one row per Mercury charge, receipts found in Gmail and matched in code (exact amount, date window, merchant), photo reminders, receipt approval cards, and the Notion books page. A small model only reads receipts; it never decides a match",
-    kind: "report", group: "mercury", params: [], trusted: true, needs: [...MERCURY, ...SUPABASE], costUsd: 0, codeOnly: true,
-    deliver: async (_o, ctx) => {
-      // the Notion page picked in the hands-you step, else the books page on Settings
-      const r = await syncBooks(ctx.runId ?? undefined, { notionParent: ctx.reportPage?.id ?? (await settings().then((b) => b.notionBooksParent ?? b.notionBriefParent)) ?? undefined });
-      return { note: r.summary.slice(0, 600), costUsd: r.costUsd, tokensIn: r.tokensIn, tokensOut: r.tokensOut };
     },
   },
   {
@@ -1257,6 +1074,44 @@ const TOOLS_LIST: ToolDef[] = [
         } catch { return pdfText(a.filename, null); }
       }));
       return { data: mailView(m, pdfs) };
+    },
+  },
+  // Bills ahead (every connector tool in jobs, slice 4, decided 2026-12-23): bills in mail and repeating Mercury charges,
+  // every amount, date, match and total worked out in code (core/bills-ahead-rules.ts); mail and merchant names only label rows.
+  {
+    id: "calc_bills_ahead", label: "Bills ahead", detail: `The bills coming up, worked out in code: bills found in the business's Gmail (amount and due date read in code; "amount not found" when it can't), each checked against Mercury's money out and left off once paid, plus repeating monthly Mercury charges as estimates. Totals, what's overdue and the cash left after them, for the next 7 to ${BILL_LIMITS.horizonMax} days. Bill and merchant names come from outside, so they are untrusted`,
+    kind: "calculate", group: "calculate", trusted: false, needs: [...MERCURY, ...GMAIL_READ], costUsd: 0,
+    params: [
+      daysParam(30, BILL_LIMITS.horizonMax, "How many days ahead to look."),
+      { name: "query", type: "text", maxLength: MAIL_LIMITS.queryMax, optional: true, description: "Leave it out to use the usual bills search. Only a Gmail search, for bills it misses, like from:example.com newer_than:60d." },
+    ],
+    run: async (p) => {
+      const q = checkMailQuery(p.query || BILL_QUERY);
+      if ("problem" in q) throw new Error(q.problem);
+      const gmail = await GmailReader.open();
+      const ids = (await gmail.search(q.q, BILL_LIMITS.emails)).filter(isMailId);
+      const mails: BillMail[] = [];
+      for (let i = 0; i < ids.length; i += MAIL_LIMITS.parallel) {
+        mails.push(...await Promise.all(ids.slice(i, i + MAIL_LIMITS.parallel).map(async (id) => {
+          const m = await gmail.read(id, 20000);
+          // the bill's own PDF often holds the amount and due date: its text is read in code, like Read an email's
+          const pdf = pdfsToRead(m.attachments)[0];
+          let pdfWords = "";
+          if (pdf) {
+            try {
+              const { extractText, getDocumentProxy } = await import("unpdf");
+              pdfWords = (await extractText(await getDocumentProxy(new Uint8Array(await gmail.attachment(m.id, pdf.id))), { mergePages: true })).text.slice(0, MAIL_LIMITS.pdfText);
+            } catch { /* a PDF that can't be read leaves the email's own words */ }
+          }
+          const from = senderOf(m.from);
+          return { id: m.id, from: from.name, domain: from.domain, subject: scrubMail(m.subject).slice(0, 200), date: m.date, text: scrubMail(`${m.text}\n${pdfWords}`).slice(0, 20000) };
+        })));
+      }
+      const [today, since] = await Promise.all([orgDate(0), orgDate(BILL_LIMITS.history)]);
+      const [txns, cash] = await Promise.all([mercuryTransactions(since, today), mercuryCash()]);
+      const money = txns.filter((t) => t.status !== "cancelled" && t.status !== "failed" && t.status !== "reversed" && t.status !== "blocked")
+        .map((t) => ({ date: (t.postedAt ?? t.createdAt ?? "").slice(0, 10), merchant: t.counterpartyNickname || t.counterpartyName || t.bankDescription || "", amount: t.amount }));
+      return billsAhead({ mails, txns: money, today, days: Number(p.days), cash });
     },
   },
   {

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
-import { toConnect } from "@/dashboard/connections";
+import { jobTools, toConnect } from "@/dashboard/connections";
+import { toolStepUses, type ToolStepUse } from "@/core/jobmaps";
 import { getFloor, requireSession } from "@/dashboard/data";
 import { INBOX_HREF, redOfFloor } from "@/dashboard/inbox-rules";
 import { isLive } from "@/dashboard/status";
@@ -36,9 +37,10 @@ export default async function RoomLayout({ children }: { children: React.ReactNo
   // one round for everything the frame shows (card 202, docs/speed.md); a bad session still redirects before anything is drawn
   // the thinking model switcher (docs/thinking-model.md): the pick and every model's cost, in the same round
   // department reports (slice 1): the ones started in the last 30 minutes, for the pill that follows you across pages
-  const [floor, jar, biz, me, broken, mine, thinking, reports] = await Promise.all([getFloor(), cookies(), loadBusiness().catch(() => UNKNOWN_BUSINESS), requireSession(), alertCount().catch(() => 0), requireSession().then((m) => myBusinesses(m, "")),
+  // the saved jobs' step tools, for the Connections count (the same tiles the Connections page shows as Not set up)
+  const [floor, jar, biz, me, broken, mine, thinking, reports, uses] = await Promise.all([getFloor(), cookies(), loadBusiness().catch(() => UNKNOWN_BUSINESS), requireSession(), alertCount().catch(() => 0), requireSession().then((m) => myBusinesses(m, "")),
     requireSession().then((m) => thinkingView(atLeast(m.role, "owner"))).catch(() => ({ model: null, picked: null, effort: THINKING_START.effort, canEdit: false, groups: [] })),
-    liveReports().catch(() => [])]);
+    liveReports().catch(() => []), toolStepUses().catch((): ToolStepUse[] => [])]);
   // the business menu (business switcher slice 1): every business this sign-in can open, the current one checked
   const bizRows = mine.map((b) => (b.current ? { ...b, name: biz.name, initials: initials(biz.name) } : b));
   const canAddBiz = atLeast(me.role, "owner");
@@ -58,7 +60,7 @@ export default async function RoomLayout({ children }: { children: React.ReactNo
   // count (everything to Approve or Answer) and the Handbook; Settings sits apart at the bottom
   const nav = NAV_TOP.map((it) => (it.href === INBOX_HREF ? { ...it, count: waiting ? String(waiting) : undefined, red: true } : it));
   // Activity is the Ops check and Runs on one page (docs/ops.md): a red dot only while something cheap to count is broken (failed or late jobs, paused connections)
-  const connect = toConnect(floor.health, floor.grants);
+  const connect = toConnect(floor.health, jobTools(uses));
   const more = [
     { href: ACTIVITY_HREF, match: [ACTIVITY_HREF, "/runs*"], icon: "activity", label: "Activity", dot: broken ? `${broken} need${broken === 1 ? "s" : ""} a look` : undefined },
     { href: "/connections", match: "/connections", icon: "plug", label: "Connections", count: connect ? String(connect) : undefined, hint: connect ? `${connect} to connect` : undefined },

@@ -64,6 +64,8 @@ Lowering or setting a limit applies straight away. Raising or removing one needs
 
 ## Slice 3: Leads watch, heads report up
 
+> Removed (decided 2026-12-23): the team tools, department reports, saved agent outputs and the map's "Reports to" and "Used by" columns. Jobs replaced them (docs/job-maps.md); the notes below are history.
+
 **What the owner sees.**
 
 - **Builder step 2, Agents connection: "Your team".** Each agent under its seat on the org chart, at any depth: its latest finished result and how its runs went (runs, failures, cost against its daily budget). The team is read from the chart in code on every call, never picked by the model or the page. It can be ticked only by an agent whose seat has live agents under it: a department head needs 1, a lead needs 2 (`LEAD_MIN_TEAM`, the owner's call). Otherwise the row is greyed with the reason ("A lead needs 2 live agents under its seat first (it has 1)."). The seat picked in step 1 decides it, so a new agent gets the same answer before it exists. If the chart changes later, the tool refuses at run time and the builder asks to untick it.

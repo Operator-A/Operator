@@ -58,7 +58,7 @@ function onQuestionTool(section: SectionId, held: { step: number | null }): Tool
   const n = sectionOf(section).questions.length;
   return {
     id: "brand_on_question", label: "On question", detail: "Says which of the section's questions you are asking now, by its number. Shown to the person beside the conversation",
-    kind: "report", group: "agents", trusted: true, needs: [], costUsd: 0,
+    kind: "report", group: "supabase", trusted: true, needs: [], costUsd: 0,
     params: [{ name: "n", type: "int", min: 1, max: n, default: 1, description: `The question's number, 1 to ${n}.` }],
     collect: (input) => {
       const s = readStep(section, input.n);
@@ -74,7 +74,7 @@ function onQuestionTool(section: SectionId, held: { step: number | null }): Tool
 function draftSectionTool(section: SectionId, by: string, held: { draftId: string | null }): ToolDef {
   return {
     id: "brand_draft_section", label: "Draft this section", detail: `Saves ${sectionOf(section).title} as a draft for the owner to keep, from the person's own words. Saved after you finish; code checks every field and says what it saved`,
-    kind: "report", group: "agents", trusted: true, needs: [], costUsd: 0,
+    kind: "report", group: "supabase", trusted: true, needs: [], costUsd: 0,
     params: [{ name: "fields", type: "text", maxLength: 12000, description: "The section's fields as JSON, with the keys from your job." }],
     collect: (input, had) => {
       if (had.length) return { problem: "one draft per message" };

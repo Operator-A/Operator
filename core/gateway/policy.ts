@@ -455,7 +455,7 @@ export interface CapDef {
 export const CAPS: Record<CapKey, CapDef> = {
   max_purchase_usd: { label: "Per purchase", start: 500, looser: "up", limit: 500, safest: 0, unit: "usd", about: "The most any one payment may be. Payments go only to vendors you added." },
   max_monthly_spend_usd: { label: "Per calendar month", start: 1500, looser: "up", limit: 1500, safest: 0, unit: "usd", about: "All agents together, Chicago calendar month, counted from applied payments." },
-  max_emails_per_day: { label: "Emails per day", start: 20, looser: "up", limit: 20, safest: 0, unit: "count", about: "Outbound emails from all agents together, Chicago day. Briefs and alerts to you don’t count." },
+  max_emails_per_day: { label: "Emails per day", start: 20, looser: "up", limit: 20, safest: 0, unit: "count", about: "Outbound emails from all agents together, Chicago day. Results and alerts to you don’t count." },
   undo_window_minutes: { label: "Undo window", start: 10, looser: "down", limit: 0, safest: 240, unit: "minutes", about: "How long you can undo an action set to Allow before it goes out. 0 means it goes out on the next round." },
   max_discount_percent: { label: "Discount code: percent off", start: DISCOUNT_LIMITS.percent, looser: "up", limit: DISCOUNT_LIMITS.percent, safest: 0, unit: "count", about: "The most off any discount code an agent makes. Every code covers all products, once per customer." },
   max_discount_uses: { label: "Discount code: uses", start: DISCOUNT_LIMITS.uses, looser: "up", limit: DISCOUNT_LIMITS.uses, safest: 0, unit: "count", about: "The most times one agent-made code can be used. Every code has a use limit." },

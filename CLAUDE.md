@@ -89,7 +89,7 @@ only customer emails any action causes are Shopify's own shipping and refund con
   to the address on the lead's row, never one in the proposal; right before each send the gateway reads the
   lead and suppressions again, searches Gmail for a stop reply from that address (saved as a suppression; no
   read sign-in, no send) and checks the caps (a breach pauses it back to Ask me); code adds a stop line under
-  every email, and the body holds no links. Emails to the owner (brief, alerts) are reports, not
+  every email, and the body holds no links. Emails to the owner (job results, alerts) are reports, not
   gateway actions: they go only through `integrations/email.ts`, which has no recipient
   argument and sends to the business's owner email (Settings, always one of its owners' sign-in
   addresses).
@@ -259,7 +259,9 @@ only customer emails any action causes are Shopify's own shipping and refund con
   OPERATOR runs in order; in code, job maps (`core/jobmaps.ts`, `JOBMAP_CAPS` in `core/jobmap-rules.ts`: 40 steps, a run's
   budget start $5 and at most $50, $2 a step, 3 steps at once, one retry, 10 runs at once per business). Only the owner saves
   a map, and saving is the grant: each model or tool step gets its own hidden doer (an `agents` row, `shown = false`) holding
-  only the step's read tools and its one action any agent may be given, which starts at Ask me like any new write tool. Every
+  only the step's read tools, the report tools it ticks (Write a Notion page, Email me the result, Add leads; delivered by code
+  after a real run's step, no card; the Notion page only the owner's save picks, checked with Notion, or the default on
+  Connections › Notion; decided 2026-12-23) and its one action any agent may be given, which starts at Ask me like any new write tool. Every
   step is a run of its doer through `withRun`; a tool step only proposes through the gateway and holds until its card is
   applied. A tool step's Ask me / Allow is its doer's
   level for that action, set like any other (Allow: owner only, real runs on, a confirm, with an undo window), read from the
@@ -289,6 +291,11 @@ only customer emails any action causes are Shopify's own shipping and refund con
   the agent's words and data, and nothing in a talk approves, sends or changes the draft; Revise with this sends it back with
   the approver's own lines as the note. An edited or sent-back draft is not clean for Allow. A lesson from an edit or a note
   waits for a person's Keep like any other.
+- Agent-era code removed (decided 2026-12-23, `docs/job-maps.md`): the receipt matcher (`core/books`, its proposal queue and
+  the Inbox's receipt photo card), the morning brief and its Notion rows, the daily-numbers report tool (the scheduler saves
+  them), and the team tools (a lead's team report, department reports and checking a team's drafts; no draft waits on a lead),
+  and reading another agent's saved output (`agent_output`; a job step reads an earlier step instead).
+  The `expense_docs` and `agent_outputs` tables stay, unread and unwritten by new work.
 - Skills were removed (simpler menu slice 2, decided 2026-12-22): no page, no run list or `skill_read`, no suggestions from
   `finish_run` or a member's Claude. Their tables were dropped in slice 3.
 - Saved rules (`docs/rules.md`, decided 2026-12-22): the owner's own rules, like a CLAUDE.md, on one page per department (the

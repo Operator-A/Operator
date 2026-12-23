@@ -115,12 +115,9 @@ panel without lighting the dot.
 A connection counts as used when a run called one of its tools (`run_steps`: each catalog tool's `needs`, its turned-on
 hosted tools `h_<server>__*`, or a custom server's own tool ids), a card used one of its write tools (`agent_actions`, by
 action type), or an active goal's number names it. Left out (`unusedCandidates`): Shopify and Mercury
-(code reads them every day for the daily numbers and the brief), GitHub (agents in Claude reach it through their routine),
+(code reads them every day for the daily numbers), GitHub (agents in Claude reach it through their routine),
 servers with report tools, and sign-ins with no tools a run's steps would show. Each look at `run_steps` stops at the first
 step found. These reads are skipped by the light read, so they never email.
-
-**Morning brief.** Its fixed watch list no longer has its own failed-runs line: it lists the Ops check's Fix-now rows, each
-with its fix (`core/brief/rules.ts`, the light read).
 
 **Your Claude.** `get_ops_check` on OPERATOR's MCP server (`docs/operator-mcp.md`) returns the rows as Activity shows them
 (Fix now, Worth a look, Checked and fine), each fix as a link into OPERATOR. It is read only, for any member.

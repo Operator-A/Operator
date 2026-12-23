@@ -126,8 +126,6 @@ export interface Roster {
 
 /** What waits on the owner (card 304): getCounts. */
 export interface Counts {
-  /** Charges waiting on a receipt photo (Quinn); null when expense_docs isn't there yet. */
-  photosWaiting: number | null;
   /** Approvals waiting on the owner; null when the approvals table isn't there yet. */
   approvalsPending: number | null;
   /** Card 158: the gateway tool of each approval waiting on the owner (the Inbox, docs/inbox.md). */
@@ -324,11 +322,10 @@ export const getRoster = cache(async (): Promise<Roster> => {
 /** What waits on the owner (card 304): the counts behind the Company page's list and the Approvals badge. One round. */
 export const getCounts = cache(async (): Promise<Counts> => {
   await cookies();
-  const none: Counts = { photosWaiting: null, approvalsPending: null, approvalTools: [], approvalOwners: [], questionsOpen: 0, stepsOpen: 0, lessonsWaiting: [] };
+  const none: Counts = { approvalsPending: null, approvalTools: [], approvalOwners: [], questionsOpen: 0, stepsOpen: 0, lessonsWaiting: [] };
   if (!health().supabase) { await requireSession(); return none; }
-  const [, ph, ap, lessonsWaiting, qu, st] = await Promise.all([
+  const [, ap, lessonsWaiting, qu, st] = await Promise.all([
     requireSession(),
-    db().from("expense_docs").select("id", { count: "exact", head: true }).eq("status", "needs_photo"),
     // drafts still with their lead (slice 4) aren't waiting on the owner yet; the older shape until that migration is applied
     db().from("approvals").select("id, agent_id, department_id, agent_actions(tool)", { count: "exact" }).eq("status", "pending").or("review_status.is.null,review_status.neq.waiting").limit(500)
       .then((x) => (x.error ? db().from("approvals").select("id, agent_id, department_id, agent_actions(tool)", { count: "exact" }).eq("status", "pending").limit(500) : x)),
@@ -337,7 +334,7 @@ export const getCounts = cache(async (): Promise<Counts> => {
     db().from("questions").select("id", { count: "exact", head: true }).eq("state", "open"),
     db().from("job_map_steps").select("id", { count: "exact", head: true }).eq("state", "yours"),
   ]);
-  return { photosWaiting: ph.error ? null : ph.count ?? 0, approvalsPending: ap.error ? null : ap.count ?? 0, questionsOpen: qu.error ? 0 : qu.count ?? 0, stepsOpen: st.error ? 0 : st.count ?? 0,
+  return { approvalsPending: ap.error ? null : ap.count ?? 0, questionsOpen: qu.error ? 0 : qu.count ?? 0, stepsOpen: st.error ? 0 : st.count ?? 0,
     approvalTools: ap.error ? [] : (ap.data ?? []).map((x) => toolOfCard(x.agent_actions)),
     approvalOwners: [...(ap.error ? [] : (ap.data ?? []).map((x) => { const o = x as { agent_id?: string; department_id?: string | null }; return { agent: o.agent_id ?? "", dept: o.department_id ?? null }; }))],
     lessonsWaiting };
@@ -463,33 +460,6 @@ export async function getReactionsFor(agentId: string): Promise<{ tally: Tally |
   if (!health().supabase) return { tally: undefined, latest: [] };
   const [t, latest] = await Promise.all([reactionTally([agentId], new Date(Date.now() - 30 * 864e5).toISOString()), reactionsOf(agentId, 8)]);
   return { tally: t[agentId], latest };
-}
-
-export interface Books {
-  statuses: Record<string, number>;
-  total: number;
-  proposals: number;
-  waiting: { date: string; merchant: string; amount_usd: number }[];
-  coverage: number | null;
-}
-
-/** Quinn's books: expense_docs by status, proposals waiting, and the photo asks. Null until the table exists. */
-export async function getBooks(): Promise<Books | null> {
-  await requireSession();
-  if (!health().supabase) return null;
-  const { data, error } = await db().from("expense_docs").select("status, date, merchant, amount_usd, proposal_status").order("date", { ascending: false }).limit(2000);
-  if (error) return null;
-  const statuses: Record<string, number> = {};
-  for (const d of data ?? []) statuses[d.status] = (statuses[d.status] ?? 0) + 1;
-  const counted = (data ?? []).filter((d) => d.status !== "not_needed" && d.status !== "personal");
-  const covered = counted.filter((d) => d.status === "matched" || d.status === "bank_record_only").length;
-  return {
-    statuses,
-    total: data?.length ?? 0,
-    proposals: (data ?? []).filter((d) => d.proposal_status === "proposed").length,
-    waiting: (data ?? []).filter((d) => d.status === "needs_photo").slice(0, 8).map((d) => ({ date: d.date, merchant: d.merchant, amount_usd: Number(d.amount_usd) })),
-    coverage: counted.length ? Math.round((covered / counted.length) * 1000) / 10 : null,
-  };
 }
 
 // ---- Approvals and the gateway log

@@ -105,7 +105,7 @@ export async function takeSnapshot(tile: SnapshotTile): Promise<SnapshotFact[]> 
 
 /** The fixed reads for each tool: the catalog's own read tools (numbers in code) or Shopify's orders query. */
 async function readSnapshot(tile: SnapshotTile): Promise<{ facts: SnapshotFact[] }> {
-  const ctx = { agentId: SETUP_AGENT, notionPages: [], outputSources: [] };
+  const ctx = { agentId: SETUP_AGENT, notionPages: [] };
   const { callTool } = await import("@/core/tools/call");
   const numbers = async (id: string, input: Record<string, string | number> = {}) => (await callTool(id, input, ctx)).numbers ?? {};
   if (tile === "shopify") {
@@ -129,7 +129,7 @@ async function factCount(): Promise<number> {
   return count ?? 0;
 }
 
-/** Avery, off duty in the company seat, for the morning summary and the snapshot's run. Only into an empty business. */
+/** Avery, off duty in the company seat, for setup's snapshot run and the brand interview. Only into an empty business. */
 export async function ensureAvery(): Promise<void> {
   const { data, error } = await db().from("agents").select("id").limit(1);
   if (error) throw new Error(error.message);

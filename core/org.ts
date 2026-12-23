@@ -7,7 +7,7 @@ import { spendByAgent } from "@/core/usage";
 import { localDate, startOf } from "@/core/time";
 import { orgTz } from "@/core/tz";
 import {
-  checkerOf, agentsIn, deptOf,
+  agentsIn, deptOf,
   type Department, type Holder, type Org, type Seat,
 } from "@/core/org-rules";
 
@@ -75,20 +75,6 @@ export async function runStats(agentIds: string[], since: string): Promise<Recor
   return out;
 }
 
-/** The latest finished saved output of each agent (core/runner.ts writes agent_outputs). Words are the agent's, so untrusted. */
-export async function latestOutputs(agentIds: string[]): Promise<Record<string, { name: string; summary: string; numbers: { label: string; value: number }[]; at: string }>> {
-  if (!agentIds.length) return {};
-  const { data, error } = await db().from("agent_outputs").select("agent_id, name, summary, numbers, created_at").in("agent_id", agentIds).eq("finished", true).order("created_at", { ascending: false }).limit(200);
-  if (error) throw new Error(error.message);
-  const out: Record<string, { name: string; summary: string; numbers: { label: string; value: number }[]; at: string }> = {};
-  for (const r of data ?? []) {
-    if (out[r.agent_id]) continue;
-    const nums = (Array.isArray(r.numbers) ? r.numbers : []) as { label: string; value: number }[];
-    out[r.agent_id] = { name: r.name, summary: String(r.summary ?? "").slice(0, 800), numbers: nums.filter((n) => Number.isFinite(n.value)).slice(0, 12), at: r.created_at };
-  }
-  return out;
-}
-
 // ---- Department limits (slice 2)
 
 /** AI spend this calendar month (the business's time zone) per agent, from the usage ledger (core/usage.ts). */
@@ -120,13 +106,13 @@ export async function claimBudgetAlert(deptId: string, now = new Date()): Promis
   return !error && !!data?.length;
 }
 
-/** Who checks this agent's next draft first, read fresh from the chart; null when nobody does (or the chart can't be read). */
+/**
+ * Who checks this agent's next draft first. Nobody since the team tools were removed (decided 2026-12-23): no tool can
+ * check a draft any more, so every draft goes straight to an approver. Kept so the gateway's call stays one place.
+ */
 export async function draftChecker(agentId: string): Promise<{ reviewer: string; departmentId: string } | null> {
-  const o = await loadOrg().catch(() => null);
-  if (!o) return null;
-  const live = await liveAgentIds().catch(() => new Set<string>());
-  const { data } = await db().from("agent_defs").select("agent_id").eq("active", true).contains("spec", { tools: ["check_team_draft"] });
-  return checkerOf(o, agentId, live, new Set((data ?? []).map((r) => r.agent_id as string)));
+  void agentId;
+  return null;
 }
 
 /** The department an agent's draft is tagged with on Approvals: the one its seat is in now. */

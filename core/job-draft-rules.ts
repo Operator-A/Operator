@@ -2,6 +2,7 @@
 // reading a model's reply, and cleaning any draft (one a reply in the New job chat hands back, core/job-chat-rules.ts, or one
 // a member's Claude sends through draft_job) before anyone sees it. A draft is a model's words, stored as data: it never runs, never grants a
 // tool, and becomes a job only through the owner's own Save map, which reads it again through readMap like anything else.
+import { isStepReport } from "@/core/job-report-rules";
 import { BY_HAND, JOBMAP_CAPS, readMap, type Catalog, type JobMap } from "@/core/jobmap-rules";
 
 export const JOB_DRAFT_CAPS = {
@@ -109,7 +110,9 @@ export function cleanDraft(raw: unknown, cat: Catalog, avail: ReadonlySet<string
     if (kind === "model" || kind === "action") {
       const tools = (Array.isArray(st.tools) ? st.tools : []).filter((t): t is string => typeof t === "string");
       const keep = tools.filter((t) => ["read", "calculate"].includes(cat.tools[t]?.kind ?? "") && ok(t));
-      const dropped = tools.filter((t) => !keep.includes(t));
+      // a report tool a step ticks stays the owner's pick (every connector tool in jobs slice 2): a draft never adds one, and
+      // a chat keeps the saved step's (keepReports), so one named here is dropped without a word
+      const dropped = tools.filter((t) => !keep.includes(t) && !isStepReport(t));
       for (const t of dropped) if (!cat.tools[t]) want(t, title, st.key);
       if (dropped.length) left.push(`“${title}” can’t read ${dropped.map(labelOf).join(", ")} here, so it was taken off that step.`);
       const model = typeof st.model === "string" && cat.models.has(st.model) ? st.model : fallbackModel;

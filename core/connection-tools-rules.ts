@@ -26,8 +26,7 @@ export interface ToolText {
 
 type Texts = Record<string, ToolText>;
 
-const SNAPSHOT = ["calc_daily_snapshot", "report_kpi_snapshot"] as const;
-const BRIEF = "Morning brief rows";
+const SNAPSHOT = ["calc_daily_snapshot"] as const;
 
 /** Every profile tool of every built-in server. check:conn-glance fails on a tool with no entry, or an entry with no tool. */
 export const SERVER_TOOL_TEXT: Record<McpId, Texts> = {
@@ -43,8 +42,8 @@ export const SERVER_TOOL_TEXT: Record<McpId, Texts> = {
     klaviyo_create_draft: { label: "Create a campaign draft", line: "Makes a draft campaign to one of your lists" },
   },
   mercury: {
-    getAccounts: { label: "Read balances", line: "Your accounts and what's in each", by: ["mercury_balances", "calc_burn_rate", ...SNAPSHOT] },
-    listTransactions: { label: "Read charges", line: "Money in and out, by date", by: ["mercury_charges", "calc_burn_rate", "report_books_sync"] },
+    getAccounts: { label: "Read balances", line: "Your accounts and what's in each", by: ["mercury_balances", "calc_burn_rate", "calc_bills_ahead", ...SNAPSHOT] },
+    listTransactions: { label: "Read charges", line: "Money in and out, by date", by: ["mercury_charges", "calc_burn_rate", "calc_bills_ahead"] },
     listCategories: { label: "Read categories", line: "The categories a charge can have", by: ["mercury_categories"] },
     getTransactionById: { label: "Check one charge", line: "Reads a charge again right before a change", code: "Checked before each approved change" },
     getOrganization: { label: "Read the account name", line: "Which Mercury organization is signed in", code: "Shown on Sign-ins" },
@@ -57,11 +56,11 @@ export const SERVER_TOOL_TEXT: Record<McpId, Texts> = {
   },
   notion: {
     notion_page_text: { label: "Read a page", line: "The text of a page you linked", by: ["notion_read_page"] },
-    notion_row_on: { label: "Find a day's row", line: "Looks up one dated row in a database", by: ["report_morning_brief"], code: BRIEF },
-    notion_create_page: { label: "Write a report page", line: "Adds a page under the page you picked", by: ["report_notion_page", "report_leads", "report_books_sync"] },
-    notion_create_row: { label: "Add a row", line: "Adds a brief or Build Board row", by: ["report_morning_brief"], code: BRIEF },
-    notion_update_row: { label: "Update a row", line: "Changes a row it added", by: ["report_morning_brief"], code: BRIEF },
-    notion_archive_row: { label: "Archive a row", line: "Moves an old brief row to the trash", by: ["report_morning_brief"], code: BRIEF },
+    notion_row_on: { label: "Find a day's row", line: "Looks up one dated row in a database", code: "Nothing calls it now" },
+    notion_create_page: { label: "Write a report page", line: "Adds a page under the page you picked", by: ["report_notion_page", "report_leads"] },
+    notion_create_row: { label: "Add a row", line: "Adds a Build Board row", code: "Build Board cards for tools you ask for" },
+    notion_update_row: { label: "Update a row", line: "Changes a row it added", code: "Build Board cards for tools you ask for" },
+    notion_archive_row: { label: "Archive a row", line: "Moves a row it added to the trash", code: "Nothing calls it now" },
   },
   shopify: {
     shopify_orders_between: { label: "Read orders by day", line: "Orders and sales between two dates", by: ["calc_days_of_stock", "calc_sales_gap", ...SNAPSHOT] },
@@ -84,9 +83,9 @@ export const SERVER_TOOL_TEXT: Record<McpId, Texts> = {
     shopify_refund: { label: "Refund an order", line: "Refunds to the original payment, inside caps" },
   },
   gmail_read: {
-    gmail_search: { label: "Search mail", line: "Finds emails by sender, words and date", by: ["gmail_search_mail", "report_books_sync"] },
-    gmail_message: { label: "Open a message", line: "Reads one email", by: ["gmail_search_mail", "gmail_read_mail", "report_books_sync"] },
-    gmail_attachment: { label: "Download an attachment", line: "Gets a file from one email", by: ["gmail_read_mail", "report_books_sync"] },
+    gmail_search: { label: "Search mail", line: "Finds emails by sender, words and date", by: ["gmail_search_mail", "calc_bills_ahead"] },
+    gmail_message: { label: "Open a message", line: "Reads one email", by: ["gmail_search_mail", "gmail_read_mail", "calc_bills_ahead"] },
+    gmail_attachment: { label: "Download an attachment", line: "Gets a file from one email", by: ["gmail_read_mail", "calc_bills_ahead"] },
   },
   gmail: {
     gmail_create_draft: { label: "Create a draft", line: "Puts an email in your Drafts folder" },

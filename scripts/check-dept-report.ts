@@ -347,7 +347,15 @@ assert.match(page, /\{where === "page" && again\}/, "on the page, Write again an
 assert.match(page, /<div className="dr-cols">[\s\S]*className="dr-col dr-left"[\s\S]*className="dr-col dr-right"[\s\S]*\{goals\}[\s\S]*\{past\}/, "two sides: what it means and job runs, then goals and earlier reports");
 assert.match(css, /\.dr-cols, \.dr-col \{ display: contents; \}/, "narrow screens fold the two sides back into one column");
 assert.match(css, /\.dr-res \{ order: 1; \} \.dr-goals \{ order: 2; \} \.dr-meanssec \{ order: 3; \} \.dr-runs \{ order: 4; \} \.dr-sugs \{ order: 5; \} \.dr-past \{ order: 6; \}/, "the phone keeps the report's order");
-assert.match(css, /@media \(min-width: 900px\) \{\n  \.dr-page \{ --dr-w: 1056px;/, "the wide layout starts at 900px");
+assert.match(css, /@media \(min-width: 900px\) \{\n(?:  \/\*[\s\S]*?\*\/\n)?  \.dr-page \{ --dr-w: 1056px;/, "the wide layout starts at 900px");
+// compact desktop page (decided 2026-12-23): the range picker's thumb slides to the picked range, Write again is a small secondary button
+assert.match(page, /className="dr-ranges"[^>]*"--n": ranges\.length, "--i": Math\.max\(0, ranges\.findIndex\(\(r\) => r\.range === range\)\)/, "the picker tells the thumb how many ranges there are and which is picked");
+assert.match(page, /<i className="dr-thumb" aria-hidden="true" \/>/, "the sliding thumb is decoration only");
+assert.match(css, /\.dr-page \.dr-head \.dr-thumb \{[^}]*transform: translateX\(calc\(var\(--i, 0\) \* 100%\)\);[^}]*transition: transform/, "the thumb slides to the picked range");
+assert.match(css, /\.dr-thumb, \.dr-redo \{ display: none; \}/, "phones and the Jobs panel keep their chips, without the thumb or redo mark");
+assert.match(css, /prefers-reduced-motion: reduce\) \{ \.dr-thumb, \.dr-rg \{ transition: none/, "no slide for people who turn motion off");
+assert.match(page, /label="Write again" dark=\{false\}/, "Write again is not the primary (dark) button");
+assert.match(css, /\.dr-page \.dr-head \.dr-write \{ height: 34px;/, "Write again is small on the desktop page");
 assert.match(read("app/(room)/layout.tsx"), /label: "Connections", count: connect \? String\(connect\) : undefined, hint:/, "the sidebar shows what to connect as a count badge, not words that run into the label");
 
 console.log("check:dept-report ok");

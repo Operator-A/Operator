@@ -31,6 +31,8 @@ import { deskFilesById, deskKinds } from "@/core/job-desk";
 import { READ_CAPS, deskIdsOf, deskLine, isDeskId, fenceFile, nameLine, pdfPages, readAs, readLine, readProblem, readTokens, type ReadAs } from "@/core/job-desk-rules";
 import { FILES_MISSING, fileBytes, fileLink, filesInRun, keepFile, oneFile, pickFile, runFiles, stepFiles, takeUpload, uploadSlot, type FileView } from "@/core/job-files";
 import { audit } from "@/core/audit";
+import { checkPage, defaultJobPage, reachPages } from "@/core/job-pages";
+import { NOTION_REPORT, pagesToCheck } from "@/core/job-report-rules";
 import { unstickFacts } from "@/core/unstick";
 import { cleanNote, noteFence, noteKinds, readNote, type StepNote } from "@/core/run-feed-rules";
 import { rememberLine, ANSWERED, ASK_YOU, GAP_OPTIONS, JOB_ASK_CAPS, NEEDS_YOU, NO_ANSWER, SKIPPED, answerNote, askExpired, askRules, cleanAnswer, cleanAsk, gapAsk, gapsWords, missingOf, readAsk, readGaps, type StepAsk } from "@/core/job-ask-rules";
@@ -275,15 +277,16 @@ const isUuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{
 /** The hidden doer's spec: the step's own how. Only the owner's save writes it (the save is the grant). */
 function doerSpec(s: ModelStep | ActionStep | PictureStep | CompareStep | VideoStep, side: Side = "a"): AgentSpec {
   // a video step's doer holds no tools: it only makes one clip on the business's own Runway key (jobs slice 5c)
-  if (s.kind === "video") return { name: s.title, mandate: `One step of a job: ${s.title}`.slice(0, 200), directive: s.instructions, goodResult: s.doneWhen, model: s.model, effort: "low", tools: [], notionPages: [], limits: { maxSteps: 1, maxCostUsd: VIDEO_CAPS.usd }, outputName: s.title.slice(0, 80), readsFrom: [], reportPage: null };
+  if (s.kind === "video") return { name: s.title, mandate: `One step of a job: ${s.title}`.slice(0, 200), directive: s.instructions, goodResult: s.doneWhen, model: s.model, effort: "low", tools: [], notionPages: [], limits: { maxSteps: 1, maxCostUsd: VIDEO_CAPS.usd }, outputName: s.title.slice(0, 80), reportPage: null };
   // a compare step's two doers hold no tools: each only writes one draft (jobs slice 5b)
-  if (s.kind === "compare") return { name: `${s.title} (${side === "a" ? "A" : "B"})`.slice(0, 80), mandate: `One step of a job: ${s.title}`.slice(0, 200), directive: s.instructions, goodResult: s.doneWhen, model: side === "a" ? s.model : s.modelB, effort: "low", tools: [], notionPages: [], limits: { maxSteps: 1, maxCostUsd: JOBMAP_CAPS.stepUsd }, outputName: s.title.slice(0, 80), readsFrom: [], reportPage: null };
+  if (s.kind === "compare") return { name: `${s.title} (${side === "a" ? "A" : "B"})`.slice(0, 80), mandate: `One step of a job: ${s.title}`.slice(0, 200), directive: s.instructions, goodResult: s.doneWhen, model: side === "a" ? s.model : s.modelB, effort: "low", tools: [], notionPages: [], limits: { maxSteps: 1, maxCostUsd: JOBMAP_CAPS.stepUsd }, outputName: s.title.slice(0, 80), reportPage: null };
   // a picture step's doer holds no tools: it only makes pictures, kept in OPERATOR (jobs slice 5a)
-  if (s.kind === "picture") return { name: s.title, mandate: `One step of a job: ${s.title}`.slice(0, 200), directive: s.instructions, goodResult: s.doneWhen, model: s.model, effort: "low", tools: [], notionPages: [], limits: { maxSteps: 1, maxCostUsd: JOBMAP_CAPS.stepUsd }, outputName: s.title.slice(0, 80), readsFrom: [], reportPage: null };
+  if (s.kind === "picture") return { name: s.title, mandate: `One step of a job: ${s.title}`.slice(0, 200), directive: s.instructions, goodResult: s.doneWhen, model: s.model, effort: "low", tools: [], notionPages: [], limits: { maxSteps: 1, maxCostUsd: JOBMAP_CAPS.stepUsd }, outputName: s.title.slice(0, 80), reportPage: null };
   return {
     name: s.title, mandate: `One step of a job: ${s.title}`.slice(0, 200), directive: s.instructions, goodResult: s.doneWhen, model: s.model, effort: "medium",
     tools: s.kind === "action" ? [...s.tools, s.action] : [...s.tools], notionPages: [], limits: { maxSteps: RUN_LIMITS.maxSteps.default, maxCostUsd: JOBMAP_CAPS.stepUsd },
-    outputName: s.title.slice(0, 80), readsFrom: [], reportPage: null,
+    // Write a Notion page goes under the step's own page, saved with the map; without one, the default, read when it runs
+    outputName: s.title.slice(0, 80), reportPage: s.page ? { id: s.page.id, label: s.page.label } : null,
   };
 }
 
@@ -351,6 +354,15 @@ export async function saveJob(id: string | null, raw: unknown, me: { email: stri
   const [cat, tasks] = await Promise.all([jobCatalogNow(), taskIds().catch(() => new Set<string>())]);
   const { map, problems } = readMap(raw, { ...cat, tasks });
   if (problems.length) return { ok: false, text: problems.slice(0, 6).join(" ") };
+  // a step's own Notion page is checked with Notion now, and its title read from there (never the request's words)
+  const own = pagesToCheck(map.steps.map((s) => (s.kind === "model" || s.kind === "action" ? { tools: s.tools, page: s.page } : {})), null);
+  const pages = new Map<string, { id: string; label: string }>();
+  for (const id of own) {
+    const c = await checkPage(id);
+    if (!c.ok) return { ok: false, text: `A step's Notion page: ${c.why}` };
+    pages.set(id, c.page);
+  }
+  const withPages = pages.size ? map.steps.map((s) => ((s.kind === "model" || s.kind === "action") && s.page ? { ...s, page: pages.get(s.page.id) ?? s.page } : s)) : map.steps;
   try {
     let before: JobRow | null = null;
     if (id) {
@@ -362,7 +374,7 @@ export async function saveJob(id: string | null, raw: unknown, me: { email: stri
     }
     // a step keeps its doer only when the same step had it before (never one named in the request), and a step done by a
     // teammate (slice 3b) takes the teammate's doer and how, checked in code; a teammate's doer never goes to a plain step
-    const tm = await resolveTeammates(map.steps);
+    const tm = await resolveTeammates(withPages);
     if (tm.problems.length) return { ok: false, text: tm.problems.slice(0, 6).join(" ") };
     const mates = new Set(tm.steps.flatMap((s) => ((s.kind === "model" || s.kind === "action") && s.teammate ? [s.teammate] : [])));
     const wasMate = new Set((before?.steps ?? []).flatMap((s) => ((s.kind === "model" || s.kind === "action") && s.teammate ? [s.teammate] : [])));
@@ -445,7 +457,11 @@ export async function startRun(jobId: string, practice: boolean, facts: Prefligh
   // the desk files its steps look at (picture references slice 2): read here, so every start checks them, by hand or on schedule
   const usesDesk = map.steps.some((s) => deskIdsOf(s).length > 0);
   const desk = usesDesk ? await deskKinds(jobId) : null;
-  const problems = preflight(map, { ...facts, ...(usesDesk ? { desk: desk ?? new Map() } : {}) }, practice, await jobCatalogNow());
+  // the Notion pages its steps write under (every connector tool in jobs slice 2): checked with Notion before a real start
+  const writesPages = !practice && map.steps.some((s) => (s.kind === "model" || s.kind === "action") && s.tools.includes(NOTION_REPORT));
+  const notionDefault = writesPages ? await defaultJobPage().catch(() => null) : undefined;
+  const notionReach = writesPages ? await reachPages(pagesToCheck(map.steps.map((s) => (s.kind === "model" || s.kind === "action" ? { tools: s.tools, page: s.page } : {})), notionDefault ?? null)) : undefined;
+  const problems = preflight(map, { ...facts, ...(usesDesk ? { desk: desk ?? new Map() } : {}), ...(writesPages ? { notionDefault, notionReach } : {}) }, practice, await jobCatalogNow());
   if (problems.length) return { ok: false, text: "Fix these first, then start again.", problems };
   const { count, error: ce } = await db().from("job_map_runs").select("id", { count: "exact", head: true }).eq("state", "running");
   if (ce) return { ok: false, text: missing(ce.message) };
@@ -599,7 +615,10 @@ export async function runJobStep(stepId: string, origin: string): Promise<{ fail
   const tz = await orgTz();
   const d = localDate(tz, 0);
   if (s.kind === "compare") return runCompareStep(run, row, s as CompareStep & { doer: string; doerB: string }, { n: idx + 1, today: `${dayTitle(d)}, ${d} (${tz} time)` }, attempts, cap, inputs, block, origin);
-  const spec: AgentSpec = { ...doerSpec(s), limits: { maxSteps: RUN_LIMITS.maxSteps.default, maxCostUsd: cap } };
+  const own = doerSpec(s);
+  // a step that writes a Notion page and names none writes under the default on Connections › Notion, read now
+  const reportPage = own.reportPage ?? (own.tools.includes(NOTION_REPORT) ? await defaultJobPage().catch(() => null) : null);
+  const spec: AgentSpec = { ...own, reportPage, limits: { maxSteps: RUN_LIMITS.maxSteps.default, maxCostUsd: cap } };
   // files it reads (picture references slice 3): read, counted and priced in code before the run
   const reading = s.kind === "model" && s.reads?.length ? await readsFor(run, s, idx + 1, files) : null;
   if (typeof reading === "string") return block(reading);

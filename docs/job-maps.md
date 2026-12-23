@@ -44,7 +44,10 @@ comes back with one fix link, and nothing starts until all are fixed. A cost und
 tool needs (the Browser's own key for Look at web pages), and for an action the gateway's write sign-in that applies it
 (Klaviyo campaign drafts, Stripe invoice drafts…). Tools behind the same missing sign-in fold into one row whose button
 opens that connection's Sign-ins tab with a Back to the job link; a step that sends a form also needs a site marked Can
-send forms (Web's Sites tab). `check:preflight-tools`.
+send forms (Web's Sites tab). The button always opens one connection, a server's own page for a tool turned on from it,
+never the whole list. A tool this version has no name for (a page left open across an update is answered by the version it
+was loaded from) says the page may be out of date with Reload the page, and a server tool that was turned off or removed
+says so with Edit the map; neither ever shows the tool's id. `check:preflight-tools`.
 
 Then `advance` moves the run: a step starts once every step it waits on is done. Your steps wait for you; code steps work
 out their number at once; model and tool steps are queued as `jobmap_step` work (at most 3 at once per run), each a run of
@@ -95,6 +98,20 @@ The editor builds each step from what the business's connections can actually do
   (owner, real runs on, the same `hostedToolUse`); the writes no step may pick show folded, with why. Save and preflight
   check against `jobCatalogNow()`, so a tool turned off since stops the save or the start; a draft from words holds
   catalog tools only.
+- **After it's done** (every connector tool in jobs slice 2, decided 2026-12-23): three report tools sit in their
+  connection's box with the reads, marked "after it’s done": Write a Notion page (Notion), Email me the result (Email to
+  you) and Add leads to the leads list (Control Room). No other report tool may be ticked (`STEP_REPORTS`,
+  `core/job-report-rules.ts`). Code delivers them once a real run's step finishes, from its result, with no approval card,
+  because each only reaches the owner, the business's own Notion or its own leads list; a practice run delivers nothing.
+  Write a Notion page goes under **Goes under**: the default page (Connections › Notion, Sign-ins tab, owner only, checked
+  with Notion; `notionPickJobPage`) or a page for this step, pasted on the step. `saveJob` checks a step's page with Notion
+  and keeps Notion's title; a real start checks every page again (`reachPages`) and preflight stops a step with no page
+  or one OPERATOR can't reach. A draft from words never holds a report tool, and a chat about a saved job keeps the step's
+  (`keepReports`). Add leads still proposes first emails through the gateway only when the step's action is Draft an email
+  to a lead.
+- **No agent-era leftovers** (every connector tool in jobs slice 3, decided 2026-12-23): the receipt matcher, its Inbox
+  photo card, the morning brief, the daily-numbers report tool and the team tools are gone. Every write in the menu is one
+  any agent may be given, so no write is shown as held to a named seat.
 - **What it does** (a tool step) is one pick from the connected tools' writes any agent may be given. Its Done when
   defaults to "Every card it proposes is applied".
 - **Tell the model** holds the step's instructions.

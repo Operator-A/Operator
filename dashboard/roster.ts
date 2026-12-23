@@ -47,7 +47,7 @@ export function memberOf(row: RosterRow, spec: RosterSpec | null, o: { tools: Re
     tier, mandate: job, job,
     since: sinceLabel(row.created_at),
     estCostLabel: costLabel(o.cost, spec?.maxCostUsd),
-    writes: hands.length ? hands.join(", ") : "its result, saved for other agents to read",
+    writes: hands.length ? hands.join(", ") : "its result, kept on its run",
     // agents no longer run on their own (chains removed, jobs slice 2): only as job steps or by hand
     schedule: { kind: "manual" },
     manualOnly: row.manual_only !== false,

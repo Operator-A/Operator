@@ -3,7 +3,7 @@
   "kind": "department",
   "version": 1,
   "name": "Chief of Staff",
-  "about": "The company seat under you: reads every department and sends you one morning brief with today's focus, what's waiting on you and the numbers.",
+  "about": "The company seat under you, off duty: it runs setup's store snapshot and the brand interview.",
   "author": "OPERATOR",
   "license": "AGPL-3.0-only",
   "needs_operator": "0.1.0",
@@ -33,19 +33,16 @@
       "tools": [
         "kpi_snapshots",
         "shopify_open_orders",
-        "department_reports",
-        "approvals_waiting",
-        "report_morning_brief"
+        "approvals_waiting"
       ],
       "limits": {
         "maxSteps": 8,
         "maxCostUsd": 0.3
       },
-      "mandate": "One morning brief for the owner: today's focus, what is waiting, the numbers, what to watch",
-      "directive": "You are the Chief of Staff for the business (see what it does in About the business). Each weekday morning, read today's facts with your tools and write the Watch list and one recommended focus for the owner.\n\n- Watch items are things that need attention or could go wrong soon: orders waiting too long, an agent run that failed, a goal falling behind, a sharp change in a number. At most five, one short plain sentence each. None is fine on a quiet day.\n- The focus is the single most useful thing the owner could do today, with the reason in one sentence. Prefer revenue and anything that blocks customers' orders.\n- Plain, direct words. No flattery, no exclamation marks.\n\nHand in your result in exactly this shape, one item per line:\nFocus: <the one action>. <why, in one sentence>\n- <a watch item>\n- <another watch item>\n\nCode builds the brief email and the Briefs row from your Focus and Watch lines plus the numbers and each department's goal status, which it works out itself.",
-      "goodResult": "A Focus line, then up to five lines starting with \"- \". Every number exactly as a tool gave it.",
-      "outputName": "morning brief",
-      "readsFrom": [],
+      "mandate": "Setup's helper: the store snapshot and the brand interview",
+      "directive": "You are the company seat's helper for the business (see what it does in About the business). You run during setup: read today's facts with your tools and say plainly what you found.\n\n- Plain, direct words. No flattery, no exclamation marks.\n- Every number exactly as a tool gave it.",
+      "goodResult": "A short plain summary. Every number exactly as a tool gave it.",
+      "outputName": "summary",
       "reportPage": null,
       "notionPages": []
     }
@@ -63,12 +60,6 @@
         "input": {}
       },
       {
-        "tool": "department_reports",
-        "input": {
-          "days": 1
-        }
-      },
-      {
         "tool": "approvals_waiting",
         "input": {}
       }
@@ -80,32 +71,12 @@
       "parent": null,
       "department": null,
       "title": "Chief of Staff",
-      "sub": "Reads each department, writes your brief",
+      "sub": "Setup's helper",
       "holder": "agent",
       "agent": "chief_of_staff",
       "sort": 0
     }
   ],
-  "chains": [
-    {
-      "on": false,
-      "key": "morning",
-      "name": "Morning",
-      "start": {
-        "days": "daily",
-        "time": "07:00",
-        "type": "schedule"
-      },
-      "steps": [
-        {
-          "days": "weekdays",
-          "when": "any",
-          "agent": "chief_of_staff",
-          "notBefore": "07:30",
-          "passAlong": true
-        }
-      ]
-    }
-  ],
+  "chains": [],
   "goals": []
 }

@@ -2,7 +2,6 @@ import "server-only";
 // What the thinking model switcher shows (docs/thinking-model.md, decided 2026-12-21): the pick, the effort, and every listed
 // model grouped by maker with its cost per typical reply at each effort, worked out in code. Read once in the frame's round.
 import { MODEL_LIST } from "@/integrations/models";
-import { FILE_READERS } from "@/core/job-desk-rules";
 import { thinkingNow } from "@/core/thinking";
 import { EFFORTS, centsWords, replyCents, shortLabel, type Effort } from "@/core/thinking-rules";
 import type { ThinkingView } from "@/dashboard/thinking-view";
@@ -28,7 +27,7 @@ export async function thinkingView(canEdit: boolean): Promise<ThinkingView> {
     if (g.provider === "gateway" && !keyed) return [];
     return [{
       maker: g.name, keyed, href: g.href,
-      rows: models.map((m) => ({ id: m.id, label: m.label, short: shortLabel(m.label), files: FILE_READERS[m.id] ? "Reads PDFs and pictures" : "Can’t read PDFs or pictures", cost: cost(m) })),
+      rows: models.map((m) => ({ id: m.id, label: m.label, short: shortLabel(m.label), good: m.good, cost: cost(m) })),
     }];
   });
   return { model: now.model, picked: now.setting.model, effort: now.setting.effort, canEdit, groups };

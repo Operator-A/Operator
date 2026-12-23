@@ -10,6 +10,7 @@ import { CLAUDE_KEY_HREF, CLAUDE_KEY_REFUSED, OUT_OF_CREDITS, billingWho, readFi
 export { CLAUDE_KEY_HREF, CLAUDE_KEY_REFUSED };
 import { LINK_WORDS, eventStartWords, readEventStart, readWhenBusy, type EventStart, type WhenBusy } from "@/core/job-start-rules";
 import { JOB_ASK_CAPS, NO_ANSWER, cleanGaps, keepMissing } from "@/core/job-ask-rules";
+import { NOTION_REPORT, isStepReport, pageProblem, readStepPage, type StepPage } from "@/core/job-report-rules";
 // Jobs (docs/job-maps.md, slice 1, decided 2026-12-12): a job is a map of steps the business would otherwise do by hand,
 // and OPERATOR runs it. Pure rules, so `npm run check:jobmaps` can test them without a database: what a map may hold, which
 // steps may start, how done is checked in code, the code steps' calculations, preflight, and the prompt a model step gets.
@@ -74,13 +75,16 @@ export interface ModelStep extends Base { kind: "model"; model: string; instruct
   missing?: "carry" | "ask";
   /** Files it reads (picture references slice 3): desk ids and keys of earlier steps it waits on that hand files on, at most
    *  READ_CAPS.perStep, picked only by the owner's save. */
-  reads?: string[] }
+  reads?: string[];
+  /** The Notion page Write a Notion page goes under (every connector tool in jobs slice 2): only the owner's save picks it,
+   *  checked with Notion then; without one the default page on Connections › Notion. */
+  page?: StepPage }
 /** A model proposes one gateway action (an approval card at Ask me); the step holds until it is applied. */
 /**
  * `teammate` (slice 3b): the step is done by a teammate (its doer id); its how, model, reads and action are the teammate's,
  * copied in by code when the owner saves, never taken from the request. `brief` is the owner's own words for this job.
  */
-export interface ActionStep extends Base { kind: "action"; model: string; instructions: string; tools: string[]; action: string; doer?: string; teammate?: string; brief?: string; missing?: "carry" | "ask" }
+export interface ActionStep extends Base { kind: "action"; model: string; instructions: string; tools: string[]; action: string; doer?: string; teammate?: string; brief?: string; missing?: "carry" | "ask"; page?: StepPage }
 /** A calculation from a menu in code over earlier numbers; no model. */
 export interface CodeStep extends Base { kind: "code"; op: CalcOp; a: Operand; b: Operand; unit: string }
 /**
@@ -368,28 +372,30 @@ export function readMap(raw: unknown, cat: Catalog): { map: JobMap; problems: st
       if (kind === "action" && !base.doneWhen) base.doneWhen = ACTION_DONE;
       if (!base.doneWhen) problems.push(`Step ${n}: say when it's done.`);
       const tools = [...new Set((Array.isArray(s.tools) ? s.tools : []).filter((t): t is string => typeof t === "string"))];
-      for (const t of tools) {
-        const k = cat.tools[t]?.kind;
-        if (k !== "read" && k !== "calculate") problems.push(`Step ${n}: ${cat.tools[t]?.label ?? t} isn't a tool that only reads.`);
-      }
+      // reads, and the three report tools code delivers after the step (every connector tool in jobs slice 2)
+      const usable = (t: string) => { const k = cat.tools[t]?.kind; return k === "read" || k === "calculate" || (k === "report" && isStepReport(t)); };
+      for (const t of tools) if (!usable(t)) problems.push(`Step ${n}: ${cat.tools[t]?.label ?? t} isn't a tool a step can use.`);
       const doer = typeof s.doer === "string" && isDoerId(s.doer) && /^[a-z0-9_]{3,60}$/.test(s.doer) ? s.doer : undefined;
       // a teammate's id is only a pick: saveJob checks it is a teammate here and copies its how over these fields
       const teammate = typeof s.teammate === "string" && isDoerId(s.teammate) && /^[a-z0-9_]{3,60}$/.test(s.teammate) ? s.teammate : undefined;
       const brief = teammate ? readBrief(s.brief) : "";
       const tm = { ...(teammate ? { teammate } : {}), ...(brief ? { brief } : {}) };
-      const readTools = tools.filter((t) => ["read", "calculate"].includes(cat.tools[t]?.kind ?? ""));
+      const readTools = tools.filter(usable);
+      // the page Write a Notion page goes under: kept only on a step that writes one (the save checks it with Notion)
+      const sp = readTools.includes(NOTION_REPORT) ? readStepPage(s.page) : undefined;
+      const pg = sp ? { page: sp } : {};
       if (kind === "model") {
         // files it reads: desk ids, or earlier steps it waits on that hand files on (picture references slice 3)
         const want = [...new Set((Array.isArray(s.reads) ? s.reads : []).filter((r): r is string => typeof r === "string"))];
         const reads = want.filter((r) => isDeskId(r) || (above.has(r) && steps.some((x) => x.key === r && givesPictures(x))));
         if (reads.length > READ_CAPS.perStep) problems.push(`Step ${n} reads ${READ_CAPS.perStep} files at most.`);
         const fromSteps = reads.filter((r) => !isDeskId(r));
-        steps.push({ ...base, waitsOn: [...new Set([...base.waitsOn, ...fromSteps])], kind, model, instructions, tools: readTools, shape: SHAPES.includes(s.shape as Shape) ? (s.shape as Shape) : "text", ...(s.check === true ? { check: true } : {}), ...keepMissing(kind, s.missing), ...(doer ? { doer } : {}), ...tm, ...(reads.length ? { reads: reads.slice(0, READ_CAPS.perStep) } : {}) });
+        steps.push({ ...base, waitsOn: [...new Set([...base.waitsOn, ...fromSteps])], kind, model, instructions, tools: readTools, shape: SHAPES.includes(s.shape as Shape) ? (s.shape as Shape) : "text", ...(s.check === true ? { check: true } : {}), ...keepMissing(kind, s.missing), ...(doer ? { doer } : {}), ...tm, ...(reads.length ? { reads: reads.slice(0, READ_CAPS.perStep) } : {}), ...pg });
         return;
       }
       const action = str(s.action, 80);
       if (cat.tools[action]?.kind !== "action") problems.push(`Step ${n}: pick the one action it proposes.`);
-      steps.push({ ...base, kind, model, instructions, tools: readTools, action, ...keepMissing(kind, s.missing), ...(doer ? { doer } : {}), ...tm });
+      steps.push({ ...base, kind, model, instructions, tools: readTools, action, ...keepMissing(kind, s.missing), ...(doer ? { doer } : {}), ...tm, ...pg });
       return;
     }
     if (kind === "picture") {
@@ -506,13 +512,17 @@ export interface PreflightFacts {
   realRunsOn: boolean;
   /**
    * For a tool that isn't ready: what is missing and the page that fixes it (the connection's Sign-ins tab), worked out
-   * from the connections in code. A tool without one falls back to the Connections list.
+   * from the connections in code, so a button always opens one connection, never the whole list.
    */
   fixes?: Readonly<Record<string, ToolFix>>;
   /** Sites the owner marked Can send forms (docs/browser.md). A step whose action is in `formTools` needs one. */
   formSites?: number;
   /** The actions that send a form (the Browser's Fill and send a form), named by the caller from the catalog. */
   formTools?: ReadonlySet<string>;
+  /** The default page for job pages on Connections › Notion, or null (every connector tool in jobs slice 2). */
+  notionDefault?: StepPage | null;
+  /** Each Notion page the map writes under, checked with Notion before the start: true when OPERATOR can write under it. */
+  notionReach?: ReadonlyMap<string, boolean>;
 }
 /** What stops one tool, and where to fix it: `what` finishes "… isn't connected" style sentences, e.g. "Web's Browser key". */
 export interface ToolFix { conn: string; what: string; href: string }
@@ -554,18 +564,26 @@ export function preflight(map: JobMap, facts: PreflightFacts, practice: boolean,
     if (!facts.modelsReady.has(s.model)) out.push({ ...at, why: "Its model's provider has no key saved.", ...keyFix(facts, s.model) });
     // one row per thing to fix: two tools behind the same missing sign-in are one problem, with one button
     const byFix = new Map<string, { labels: string[]; fix?: ToolFix }>();
+    let unknown = false, off = false;
     for (const t of s.kind === "action" ? [...s.tools, s.action] : s.tools) {
       if (facts.connected.has(t)) continue;
+      // a tool this version has no name for: never its raw id, and never "isn't connected", which no connection fixes
+      if (!cat.tools[t]) { if (ADDED_TOOL.test(t)) off = true; else unknown = true; continue; }
       const fix = facts.fixes?.[t];
       const key = fix?.href ?? CONNECTIONS_HREF;
       const row = byFix.get(key) ?? { labels: [], fix };
-      row.labels.push(cat.tools[t]?.label ?? t);
+      row.labels.push(cat.tools[t].label);
       byFix.set(key, row);
     }
     for (const [href, { labels, fix }] of byFix) {
       const tools = listWords(labels);
       out.push({ ...at, why: fix ? `${tools} ${labels.length > 1 ? "need" : "needs"} ${fix.what}, and it isn't connected.` : `${tools} ${labels.length > 1 ? "aren't" : "isn't"} connected.`, fix: { label: fix ? `Connect ${fix.conn}` : "Connect it", href } });
     }
+    if (unknown) out.push({ ...at, why: "This page may be out of date: the step uses a tool this version of OPERATOR doesn't have. Reload the page and start again. If this comes back, edit the map and pick another tool.", fix: { label: "Reload the page", href: RELOAD_HREF } });
+    if (off) out.push({ ...at, why: "It uses a tool from a connected server that was turned off or removed. Turn it on again on that connection's Tools tab, or pick another on Edit map.", fix: { label: "Edit the map", href: EDIT_MAP_HREF } });
+    // a step that writes a Notion page needs a page OPERATOR can reach (its own, or the default); only a real run writes
+    const page = !practice && facts.connected.has(NOTION_REPORT) && facts.notionDefault !== undefined ? pageProblem(s, facts.notionDefault, facts.notionReach) : null;
+    if (page) out.push({ ...at, why: page, fix: s.page ? { label: "Edit the map", href: EDIT_MAP_HREF } : { label: "Pick a default page", href: NOTION_HREF } });
     if (s.kind === "action" && facts.formTools?.has(s.action) && facts.connected.has(s.action) && !facts.formSites) {
       out.push({ ...at, why: `${cat.tools[s.action]?.label ?? "Sending a form"} only sends on a site you marked Can send forms, and none is.`, fix: { label: "Pick a site", href: FORM_SITES_HREF } });
     }
@@ -578,6 +596,8 @@ export function preflight(map: JobMap, facts: PreflightFacts, practice: boolean,
 }
 /** Where the owner adds, re-keys or forgets a Claude task (decided 2026-12-14). */
 export const TASKS_HREF = "/connections/claude-tasks";
+/** Where the owner sets the default page for job pages (every connector tool in jobs slice 2). */
+export const NOTION_HREF = "/connections/notion?tab=signins";
 /** Where the owner marks a site Can send forms (docs/browser.md slice 3). */
 export const FORM_SITES_HREF = "/connections/web?tab=sites";
 const keyWords = (key: string) => (key === "AI Gateway" ? "the AI Gateway key" : `${/^[AEIOUX]/i.test(key) ? "an" : "a"} ${key} key`);
@@ -589,6 +609,10 @@ function keyFix(facts: PreflightFacts, model: string): Pick<Problem, "fix" | "ke
 
 /** Where a preflight fix opens the job's own map editor; the box turns it into /jobs/<id>/edit (withBack). */
 export const EDIT_MAP_HREF = "edit";
+/** The fix for a page left open across an update: the box loads the page again in full, which brings the current version. */
+export const RELOAD_HREF = "reload";
+/** An id of a tool the owner turned on from a server (core/hosted-tool-rules.ts `isAddedToolId`), which leaves the catalog when it is off. */
+const ADDED_TOOL = /^[ch]_[a-z0-9_]+?__/;
 /** Steps the engine can't run yet: a model, tool, picture, compare or video step with no doer, so the owner's save never set it up. */
 export function unsetSteps(map: JobMap): number[] {
   const out: number[] = [];
