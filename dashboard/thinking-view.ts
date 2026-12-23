@@ -1,7 +1,7 @@
 // The thinking model switcher's view (docs/thinking-model.md): plain data the server works out and the client draws.
 import type { Effort } from "@/core/thinking-rules";
 
-export interface ThinkingRow { id: string; label: string; short: string; files: string; cost: Record<Effort, string> }
+export interface ThinkingRow { id: string; label: string; short: string; good: string; cost: Record<Effort, string> }
 export interface ThinkingGroup { maker: string; keyed: boolean; href: string; rows: ThinkingRow[] }
 export interface ThinkingView {
   /** The model OPERATOR thinks with now (the pick when ready, else its own order); null when no model is ready. */
