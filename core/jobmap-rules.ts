@@ -609,7 +609,7 @@ function keyFix(facts: PreflightFacts, model: string): Pick<Problem, "fix" | "ke
 
 /** Where a preflight fix opens the job's own map editor; the box turns it into /jobs/<id>/edit (withBack). */
 export const EDIT_MAP_HREF = "edit";
-/** The fix for a page left open across an update: the box loads the job's page again in full, which brings the current version. */
+/** The fix for a page left open across an update: the box loads the page again in full, which brings the current version. */
 export const RELOAD_HREF = "reload";
 /** An id of a tool the owner turned on from a server (core/hosted-tool-rules.ts `isAddedToolId`), which leaves the catalog when it is off. */
 const ADDED_TOOL = /^[ch]_[a-z0-9_]+?__/;

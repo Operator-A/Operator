@@ -90,7 +90,7 @@ assert.equal(withBack("/connections", "not-an-id"), "/connections");
 assert.match(read("dashboard/builder.ts"), /connected: toolGaps\(t, h, SETTINGS\)\.length === 0/);
 assert.match(read("dashboard/jobmaps.ts"), /fixes: \{ \.\.\.toolFixes\(h\), \.\.\.addedFixes\(custom\) \}/);
 assert.doesNotMatch(read("dashboard/jobmaps.ts"), /href: [^\n]*"\/connections"/, "a tool's button opens one connection, never the whole list");
-assert.match(read("dashboard/components/jobsClient.tsx"), /p\.fix\.href === RELOAD_HREF \? <button[^\n]*window\.location\.assign/, "Reload the page loads it in full, not a client navigation");
+assert.match(read("dashboard/components/jobsClient.tsx"), /p\.fix\.href === RELOAD_HREF \? <button[^\n]*window\.location\.reload/, "Reload the page loads it in full, not a client navigation");
 assert.match(read("dashboard/jobmaps.ts"), /formTools: new Set\(\[BROWSER_SUBMIT_GRANT\]\)/, "preflight knows the form tool from the catalog");
 assert.match(read("dashboard/components/jobsClient.tsx"), /withBack\(p\.fix\.href, jobId\)/);
 console.log("check:preflight-tools ok");

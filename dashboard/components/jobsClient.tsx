@@ -89,7 +89,7 @@ export function PreflightBox({ jobId, problems, onClose }: { jobId: string; prob
               <div key={i} className="jb-wait">
                 <span className="jb-dot" style={{ background: "#E5484D" }} />
                 <div className="jb-grow"><b>{p.title}</b><span>{p.why}</span></div>
-                {p.fix.href === RELOAD_HREF ? <button type="button" className="jb-btn" onClick={() => window.location.assign(`/jobs/${jobId}`)}>{p.fix.label}</button> : p.fix.href.startsWith("?") ? <Link className="jb-btn" href={`/jobs/${jobId}`} onClick={() => onClose()}>Close</Link> : <Link className="jb-btn" href={withBack(p.fix.href, jobId)}>{p.fix.label}</Link>}
+                {p.fix.href === RELOAD_HREF ? <button type="button" className="jb-btn" onClick={() => window.location.reload()}>{p.fix.label}</button> : p.fix.href.startsWith("?") ? <Link className="jb-btn" href={`/jobs/${jobId}`} onClick={() => onClose()}>Close</Link> : <Link className="jb-btn" href={withBack(p.fix.href, jobId)}>{p.fix.label}</Link>}
               </div>
             ))}
             <span className="jb-sub">Preflight lists every missing key before a run starts, with one button each.</span>
