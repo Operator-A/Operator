@@ -75,10 +75,32 @@ A save adds a new version and moves `live` to it; a rule already on the page kee
 
 Before the slice 2 migration, steps run as before and nothing shows what they read.
 
-## Next slice
+## Suggested rules and import (slice 3, migration `20270330090000_rule_suggestions.sql`)
 
-- Slice 3: suggested rules (from runs, send-backs and edits) wait for the owner's Keep; import a CLAUDE.md or SKILL.md; the
-  old org-chart department pages, their drafts and the department lines on agents' cards are removed.
+- **Waiting for you** on a rules page (the mockup's yellow box): each suggested rule with code's why ("From Weekly email
+  draft, Dec 21: …") and, owner only, **Keep for <department>**, **Only for <job>** (a department's suggestion from one job)
+  and **Not this**; on a phone Keep, Only that job and ×. `decideSuggestion` claims the row first (two taps keep it once),
+  adds the rule like any other with the run, note or import as its source chip, saves a new version ("kept a suggestion")
+  and puts the row back if the rule can't be saved. The Handbook's department tiles show "N wait".
+- **Where one comes from**: a finished model step of a real run (never a practice run) may call `suggest_rule` once
+  (`SUGGEST_RULE_WORDS`): held during the run and saved by code only after the step's done write; a send-back note (a
+  step's Send back, or a card's Send back in the Inbox) with **Make this a rule?** ticked, owner only; or **Import a
+  CLAUDE.md or SKILL.md** (paste or pick the file, read in the browser as text): front matter and code blocks left out,
+  headings sort the part as Edit as text does, bullets and numbered lines taken (and plain lines under a known heading),
+  each line checked like a rule; a line with a link, address or phone number, too long, or already on the page or waiting is
+  left out and counted (`readImport`).
+- **Where it waits**: a job's run or note waits on its department's page when the job has a label, else on the job's own
+  page; an import on the page it was imported on (`suggestRule`, `importRules`).
+- **Caps** (`SUGGEST_CAPS`): 3 waiting a page and 20 a business from runs and notes; an import up to 30 a page on its own
+  cap; 14 days, then the scheduler marks it expired (`expireSuggestions` in `/api/dispatch`). A suggestion is never read by a
+  step; it grants nothing and never picks a recipient, URL, product or category.
+- **Removed**: the old org-chart department pages' code (`DEPT_SECTION`, `DEPT_FIELDS`, `checkDeptPage`, the department
+  lines on an agent's Handbook card, `loadDeptPages`, `saveDeptDraft`, `handbook` and `handbook_draft` with `dept`), and a
+  lesson's Keep as a Handbook draft (`docs/learning.md`). Old `handbook_sections` rows with a `department_id` stay and are
+  never read.
+
+Before the slice 3 migration, nothing is suggested (the tool's answer says so), Import says it needs a database update, and
+the pages show no Waiting box.
 
 ## Tests
 
@@ -86,4 +108,6 @@ Before the slice 2 migration, steps run as before and nothing shows what they re
 Forget, the fenced block and its order, department tiles from labels, the preview, the phone header, and the wiring (table,
 owner-only audited actions, every words step and Claude task reads the block, picture and video steps don't, lint), and
 slice 2: Remember this (choices, the offered rule and its part, owner only, answer first), the read record and the feed's
-line, this month in the business's zone, and per-rule counts. `npm run check:job-ask` covers the answer itself.
+line, this month in the business's zone, and per-rule counts; and slice 3: suggestion caps, words and why, Keep choices and
+the kept rule's source, import of a CLAUDE.md or SKILL.md, and the wiring (table, owner-only actions, `suggest_rule` only on
+a real model step after done, Make this a rule? owner only, the scheduler's expiry, the old department pages gone). `npm run check:job-ask` covers the answer itself.

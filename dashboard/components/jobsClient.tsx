@@ -443,12 +443,13 @@ export function UploadFile({ jobId, stepId, label }: { jobId: string; stepId: st
 }
 
 /** A checked writing step: its words, then Looks good or Send back with a note (the note goes to the model as data). */
-export function CheckStep({ jobId, stepId, output, note }: { jobId: string; stepId: string; output: string; note: string | null }) {
+export function CheckStep({ jobId, stepId, output, note, owner = false }: { jobId: string; stepId: string; output: string; note: string | null; owner?: boolean }) {
   const [busy, start] = useTransition();
   const [toast, setToast] = useState<ActionResult | null>(null);
   const [back, setBack] = useState(false);
-  const send = (v: string) => start(async () => setToast(await run(() => answerJobStep(jobId, stepId, v))));
-  const submit = (e: React.FormEvent<HTMLFormElement>) => { e.preventDefault(); send(String(new FormData(e.currentTarget).get("v") ?? "")); };
+  const send = (v: string, rule = false) => start(async () => setToast(await run(() => answerJobStep(jobId, stepId, v, rule))));
+  // Make this a rule? (saved rules slice 3, owner only): the note also waits as a suggested rule for the owner's Keep
+  const submit = (e: React.FormEvent<HTMLFormElement>) => { e.preventDefault(); const f = new FormData(e.currentTarget); send(String(f.get("v") ?? ""), owner && f.get("rule") === "on"); };
   return (
     <div className="jb-inner you">
       <span className="jb-lab">Check it first · the model’s words</span>
@@ -457,6 +458,7 @@ export function CheckStep({ jobId, stepId, output, note }: { jobId: string; step
       {back
         ? <form className="jb-row wrap" onSubmit={submit}>
             <textarea name="v" required maxLength={600} rows={3} className="jb-in" placeholder="What should it change?" aria-label="What to change" />
+            {owner && <label className="jb-mkrule"><input type="checkbox" name="rule" /> Make this a rule? <span className="jb-sub">It waits on the rules page for your Keep.</span></label>}
             <button type="submit" className="jb-btn dark" disabled={busy}>{busy ? "Sending…" : "Send back"}</button>
             <button type="button" className="jb-btn ghost" onClick={() => setBack(false)}>Cancel</button>
           </form>

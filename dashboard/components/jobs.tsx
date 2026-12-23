@@ -200,7 +200,7 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
         {mine && r?.ask && !r.ask.answer && (s.kind === "model" || s.kind === "action") && (canAct
           ? <AskBox jobId={job.id} stepId={r.id} n={i + 1} question={r.ask.question} options={r.ask.options} why={r.ask.why} from={r.ask.from} owner={owner} where={{ step: s.title, job: job.title, dept: job.department, jobs: deptJobs }} />
           : <span className="jb-sub">Waiting on an approver to answer: {r.ask.question}</span>)}
-        {mine && r && !r.ask && s.kind === "model" && (canAct ? <CheckStep jobId={job.id} stepId={r.id} output={r.output ?? ""} note={r.why?.startsWith(SENT_BACK) ? r.why.slice(r.why.indexOf("Their note: ") + 12) : null} /> : <span className="jb-sub">Waiting on an approver to check it.</span>)}
+        {mine && r && !r.ask && s.kind === "model" && (canAct ? <CheckStep jobId={job.id} stepId={r.id} output={r.output ?? ""} note={r.why?.startsWith(SENT_BACK) ? r.why.slice(r.why.indexOf("Their note: ") + 12) : null} owner={owner} /> : <span className="jb-sub">Waiting on an approver to check it.</span>)}
         {mine && r && s.kind === "compare" && (canAct
           ? <ComparePick jobId={job.id} stepId={r.id} drafts={draftsOf(r.previews).map((d) => ({ side: d.side, label: models[d.model] ?? d.model, text: d.text }))} score={scores[s.key]?.picks ? scoreWords(scores[s.key], (id) => models[id] ?? id) : null} note={r.why?.startsWith(SENT_BACK) ? r.why.slice(r.why.indexOf("Their note: ") + 12) : null} />
           : <span className="jb-sub">Waiting on an approver to pick one.</span>)}

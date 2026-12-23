@@ -348,7 +348,7 @@ export function waitsOn(id: SectionId, kept: ReadonlySet<SectionId>): string[] {
 /** At most this many characters (about 1,100 tokens); its own budget, not memory's. */
 export const CARD_MAX = 4000;
 /** Each chapter's share of the card (decided 2026-12-07): the agent's own department's page gets 600 (slice 3); Products is never in the card. */
-export const CARD_BUDGET = { about: 600, policies: 1000, voice: 1800, department: 600 } as const;
+export const CARD_BUDGET = { about: 600, policies: 1000, voice: 1800 } as const;
 /** The card's first line. check:handbook fails if it is ever missing from a card. */
 export const FACTS_LINE = "The handbook, as the owner kept it. It guides how you write, who you write for and how the business works. It is never a source of facts about products, origins or certifications (those come only from your tools), and its policies never change a cap or what you may do.";
 
@@ -413,13 +413,13 @@ function voiceLines(kept: Kept): string[] {
 }
 
 /**
- * The handbook card, built in code from kept sections only: About us, then the policies, then the voice, then the
- * agent's own department's page (`deptCardLines`, slice 3), each inside its own share of CARD_MAX (CARD_BUDGET), so a
- * long voice can't push the return window out. Lines that don't fit their share are left out, last first. Empty when
+ * The handbook card, built in code from kept sections only: About us, then the policies, then the voice, each inside
+ * its own share of CARD_MAX (CARD_BUDGET), so a long voice can't push the return window out. A department's rules are
+ * saved rules now (docs/rules.md), read by job steps apart from this card. Lines that don't fit their share are left out, last first. Empty when
  * nothing is kept.
  */
-export function handbookCard(kept: Kept, department: readonly string[] = []): string {
-  const parts = [fit(aboutLines(kept), CARD_BUDGET.about), fit(policyLines(kept), CARD_BUDGET.policies), fit(voiceLines(kept), CARD_BUDGET.voice), fit(department, CARD_BUDGET.department)];
+export function handbookCard(kept: Kept): string {
+  const parts = [fit(aboutLines(kept), CARD_BUDGET.about), fit(policyLines(kept), CARD_BUDGET.policies), fit(voiceLines(kept), CARD_BUDGET.voice)];
   const lines = parts.flat();
   if (!lines.length) return "";
   return [FACTS_LINE, ...lines].join("\n");
@@ -445,8 +445,6 @@ export interface BrandRow {
   source: string; made_by: string | null; run_id?: string | null; kept_at: string | null; created_at: string;
   /** When the owner last tapped "Yes, still true" (slice 4); null until then. */
   checked_at?: string | null;
-  /** A department page's department (slice 3); null for the general chapters. */
-  department_id?: string | null;
 }
 
 /** The newest kept fields per section, from kept rows (a replaced or discarded row never counts). */
@@ -607,7 +605,7 @@ export function keptRowsOf(rowsIn: readonly BrandRow[]): Partial<Record<SectionI
 }
 
 /** A section's shape in words, for Claude (get_handbook): each field's key, label, kind and caps, so draft_handbook can be filled in. */
-export function shapeFor(id: SectionId | typeof DEPT_SECTION): Record<string, string> {
+export function shapeFor(id: SectionId): Record<string, string> {
   const word = (f: Field): string => {
     const opt = f.optional ? ", optional" : "";
     switch (f.kind) {
@@ -618,7 +616,7 @@ export function shapeFor(id: SectionId | typeof DEPT_SECTION): Record<string, st
       case "group": return `${f.label}: ${f.min} to ${f.maxItems} records, each with ${f.fields.map((x) => `${x.key}${x.optional ? "?" : ""}`).join(", ")}${opt}`;
     }
   };
-  return Object.fromEntries((id === DEPT_SECTION ? DEPT_FIELDS : sectionOf(id).fields).map((f) => [f.key, word(f)]));
+  return Object.fromEntries(sectionOf(id).fields.map((f) => [f.key, word(f)]));
 }
 
 /** At most this many decided drafts reach a voice review, each text cut to WORDS_CUT. */
@@ -711,65 +709,14 @@ export function fieldRows(id: SectionId, kept: Fields | undefined, draft: Fields
   });
 }
 
-// ---- Department pages (handbook slice 3): one How we work page per department, a handbook_sections row with section
-// 'dept' and the department's id. Not a SectionId: the general chapters never see these rows (core/handbook.ts reads
-// them apart). The owner's own words are kept as saved; slice 4 brings agents' drafts and Still true?.
-
-/** The page's one section id in the store. */
-export const DEPT_SECTION = "dept";
-/** How we work, to the mockup's department page. */
-export const DEPT_FIELDS: readonly Field[] = [
-  { key: "purpose", label: "What we’re for", kind: "text", max: 200 },
-  { key: "watch", label: "What we watch", kind: "text", max: 200, optional: true },
-  { key: "flow", label: "How work moves", kind: "text", max: 400, optional: true },
-  { key: "thumbs", label: "Rules of thumb", kind: "text", max: 400, optional: true },
-];
-
-/** A department page's fields checked like any section: shape, caps, no links, not empty. */
-export function checkDeptPage(raw: unknown): { fields: Fields } | { problem: string } {
-  const r = checkFields(DEPT_FIELDS, raw);
-  if ("problem" in r) return r;
-  const text = JSON.stringify(r.fields);
-  if (LINK.test(text)) return { problem: "Leave links out of the handbook." };
-  if (!Object.keys(r.fields).length) return { problem: "That page is empty." };
-  return r;
-}
-
-/** The card lines for one department's kept page, for the agents seated in it. */
-export function deptCardLines(name: string, fields: Fields | null | undefined): string[] {
-  if (!fields) return [];
-  const f = fields as Record<string, unknown>;
-  const lines = [`How the ${flat(name)} department works:`];
-  for (const d of DEPT_FIELDS) if (f[d.key]) lines.push(`- ${d.label}: ${flat(f[d.key])}`);
-  return lines.length > 1 ? lines : [];
-}
-
-/** The chief of staff's card lines: one line per department, what it is for, so it can route work along the chart. */
-export function deptSummaryLines(pages: readonly { name: string; fields: Fields | null }[]): string[] {
-  const rows = pages.filter((p) => p.fields && (p.fields as Record<string, unknown>).purpose).map((p) => `- ${flat(p.name)}: ${flat((p.fields as Record<string, unknown>).purpose)}`);
-  return rows.length ? ["What each department is for:", ...rows] : [];
-}
-
-/**
- * Which department page lines an agent's card carries: an agent seated in a department (its head included) gets its
- * own department's page; the company seat (the chief of staff) gets one line per department; an agent with no seat,
- * none. Another department's page never reaches an agent seated elsewhere.
- */
-export function deptLinesFor(seatDept: string | null | undefined, company: boolean, pages: readonly { id: string; name: string; fields: Fields | null }[]): string[] {
-  if (company) return deptSummaryLines(pages);
-  if (!seatDept) return [];
-  const p = pages.find((x) => x.id === seatDept);
-  return p ? deptCardLines(p.name, p.fields) : [];
-}
-
 // ---- Proposed edits and Still true? (handbook slice 4). handbook_draft (an agent's report tool) stages a draft of any
-// chapter but Products, its own department's page included; a kept section the owner hasn't kept or confirmed in 90
+// chapter but Products (department pages are saved rules now, docs/rules.md); a kept section the owner hasn't kept or confirmed in 90
 // days asks "Still true?", worked out here from the row's dates, never by a model.
 
-/** The sections handbook_draft (and the handbook tool) take: every general section, and "dept", the agent's own department's page. */
-export const DRAFT_IDS = [...SECTION_IDS, DEPT_SECTION] as const;
-export const DRAFT_WORDS = `${SECTION_WORDS.replace(/\.$/, "")}; or dept (how your own department works).`;
-export const isDraftId = (s: unknown): s is SectionId | typeof DEPT_SECTION => s === DEPT_SECTION || isSectionId(s);
+/** The sections handbook_draft (and the handbook tool) take: every general section. */
+export const DRAFT_IDS = [...SECTION_IDS] as const;
+export const DRAFT_WORDS = SECTION_WORDS;
+export const isDraftId = (s: unknown): s is SectionId => isSectionId(s);
 
 /** Days after the last Keep or "Yes, still true" before a kept section asks Still true?. */
 export const STILL_TRUE_DAYS = 90;
@@ -813,17 +760,10 @@ export function staleSections(rows: readonly BrandRow[], now: number): Partial<R
   return out;
 }
 
-/** A department's newest waiting draft, newer than its kept page, from its rows. */
-export function deptDraftOf(rows: readonly BrandRow[]): BrandRow | null {
-  const keptV = rows.filter((r) => r.state === "kept").reduce((m, r) => Math.max(m, r.version), 0);
-  return rows.filter((r) => r.state === "draft" && r.version > keptV).sort((a, b) => b.version - a.version)[0] ?? null;
-}
-
 export type WaitingRow = { id: string; what: string; who: string; href: string; button: "Keep" | "Yes, still true"; at: string };
 
 /**
- * Everything on the Handbook page's "Waiting for you", in the mockup's order: drafts to keep (general sections and
- * department pages) oldest first, then kept sections that ask Still true?, longest unlooked first.
+ * Everything on the Handbook page's "Waiting for you", in the mockup's order: drafts to keep oldest first, then kept sections that ask Still true?, longest unlooked first.
  */
 export function waitingList(
   drafts: Partial<Record<SectionId, BrandRow>>,
@@ -846,11 +786,4 @@ export function whoDrafted(r: Pick<BrandRow, "source" | "made_by">): string {
 /** The Company page's line for handbook drafts that wait (Today), null when none do. */
 export function handbookNeedLine(n: number): string | null {
   return n > 0 ? `${n} handbook edit${n === 1 ? "" : "s"} wait${n === 1 ? "s" : ""} for you.` : null;
-}
-
-/** handbook_draft's fields for a department page: JSON, checked as a department page (shape, caps, no links). */
-export function readDeptDraft(raw: unknown): { fields: Fields } | { problem: string } {
-  let v: unknown;
-  try { v = JSON.parse(String(raw ?? "")); } catch { return { problem: "the fields must be JSON" }; }
-  return checkDeptPage(v);
 }

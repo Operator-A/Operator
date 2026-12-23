@@ -207,7 +207,7 @@ only customer emails any action causes are Shopify's own shipping and refund con
 - Handbook (`docs/handbook.md`; the brand book is its Voice chapter): only kept sections reach agents (the handbook card
   in every run, the `handbook` tool, `get_handbook`); every draft waits for the owner's Keep. Its interview is runs of the
   company seat agent through `withRun`, at most $0.25 a message, whose only tools save a draft; an agent an owner gives
-  `handbook_draft` stages a draft (never of Products, and a department page only for its own seat) and never keeps one. It guides voice, audience and how the business works, is never a
+  `handbook_draft` stages a draft (never of Products) and never keeps one. It guides voice, audience and how the business works, is never a
   source of product facts (the card says so), and a policy in it never changes a cap or what an agent may do; the gateway
   and integrations never read it (lint).
 - Desk (`docs/desk.md`): each agent's notes and files stay between runs, in its org, read and written only through
@@ -272,7 +272,7 @@ only customer emails any action causes are Shopify's own shipping and refund con
   citing evidence code handed it (its drafts' outcomes, the owner's ratings, its number, failed runs); code refuses one with
   no evidence or holding an address, phone number or link, and stores it as data. Caps in code (`LESSON_CAPS` in
   `core/learning-rules.ts`: 3 waiting per agent, 20 per business, 14 days). A lesson loads only after a person keeps it (the
-  agent's own: an approver; a department, everyone or the Handbook: the owner), and then it is a note that never changes a
+  agent's own: an approver; a department or everyone: the owner), and then it is a note that never changes a
   cap or what an agent may do. Before → after numbers are worked out in code; OPERATOR never keeps or forgets a lesson by
   itself. The gateway and integrations never read lessons or evidence (lint).
 - Revisions (`docs/trust.md`, approval cards slices 1 to 3): an approver may edit a draft's words on its card, send it
@@ -293,7 +293,12 @@ only customer emails any action causes are Shopify's own shipping and refund con
   phone number. Every model, tool, compare and Claude task step reads its department's and job's rules fenced as the owner's
   words before its own directions, which win; a rule never grants a tool, changes a cap or what a step may do, or picks a
   recipient, URL, product or category, and the gateway and integrations never read rules (lint). Each step keeps which page
-  versions it read (`job_map_steps.rules_read`, slice 2), written by code, for the run feed and the pages' counts.
+  versions it read (`job_map_steps.rules_read`, slice 2), written by code, for the run feed and the pages' counts. A suggested
+  rule (slice 3, `rule_suggestions`) is data that no step reads until the owner's Keep (Keep for the department, Only for the
+  job it came from, or Not this): a finished model step of a real run may suggest one (`suggest_rule`, saved by code after the
+  step is done), the owner may turn a send-back note into one, or import a CLAUDE.md or SKILL.md as words only (each line
+  checked like a rule); within `SUGGEST_CAPS` (3 waiting a page and 20 a business from runs and notes, 30 an import a page,
+  14 days, then the scheduler drops it).
 - Ops check (`docs/ops.md`): OPERATOR checking on itself for the owner is code only (no model, no agent, no run): fixed
   rules over the business's own rows, read through `db()`, every number worked out in code. It changes nothing by itself:
   each fix is a link, and it never grants a tool, raises a budget or cap, moves a Can do level or turns the org on. Error text it quotes is the run's words and never picks a

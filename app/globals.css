@@ -4949,5 +4949,48 @@ a.rl-src:hover { text-decoration: none; }
 .rf-readbox p { margin: 0; } .rf-readbox b { color: var(--ink); }
 @media (max-width: 760px) { .rf-read summary { min-height: 40px; white-space: normal; text-align: left; padding: 6px 14px; border-radius: 16px; } }
 /* a rule's foot (saved rules slice 2): where it came from, then how many runs read it this month */
+/* saved rules slice 3: what waits for the owner's Keep, Import, and Make this a rule? (the mockup's yellow box) */
+.rl-pills { display: inline-flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.rl-pill.wait { background: #FDF5D6; color: #7A5D00; }
+.rl-wait { background: #FDF5D6; color: #111114; border-radius: 20px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }
+.rl-wait-h { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.rl-wait-h b { font-size: 15px; }
+.rl-wait-h span { font-size: 12px; color: #7A5D00; }
+.rl-wait-i { background: #fff; border-radius: 16px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+.rl-wait-t { font-size: 15px; font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; }
+.rl-wait-y { font-size: 13px; color: #4A4A52; line-height: 1.45; }
+.rl-wait-b { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+.rl-wait-b .rl-btn, .rl-wait-b .rl-btn2 { height: 36px; }
+.rl-wait-b .rl-btn { background: #111114; }
+.rl-wait-b .rl-btn2 { background: #fff; color: #111114; border-color: #DCDCE2; }
+.rl-not { font: inherit; height: 36px; padding: 0 14px; border: 0; background: transparent; color: #4A4A52; font-weight: 600; font-size: 14px; border-radius: 999px; cursor: pointer; }
+.rl-not:disabled { opacity: .5; }
+.rl-sm { display: none; }
+.rl-import summary { list-style: none; display: flex; flex-direction: column; gap: 2px; cursor: pointer; }
+.rl-import summary::-webkit-details-marker { display: none; }
+.rl-import summary b { font-size: 15px; }
+.rl-imp-t { min-height: 160px; }
+.rl-import .rl-btns { justify-content: flex-end; }
+.rl-file { position: relative; overflow: hidden; }
+.rl-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.jb-mkrule, .ce-rule { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink2); min-height: 36px; cursor: pointer; }
+.jb-mkrule, .ce-rule { flex-wrap: wrap; }
+.jb-mkrule > span, .ce-rule > span { font-size: 12px; color: var(--mut); }
+.jb-mkrule input, .ce-rule input { width: 18px; height: 18px; accent-color: var(--dark); }
+@media (max-width: 760px) {
+  .rl-wait { border-radius: 18px; padding: 14px; gap: 8px; }
+  .rl-wait-h span { display: none; }
+  .rl-wait-h b { font-size: 12px; font-weight: 700; color: #7A5D00; }
+  .rl-wait-i { padding: 0; background: transparent; border-radius: 0; }
+  .rl-wait-i + .rl-wait-i { border-top: 1px solid #EADFAE; padding-top: 10px; }
+  .rl-wait-y { font-size: 12px; }
+  .rl-wait-b { flex-wrap: nowrap; }
+  .rl-wait-b .rl-btn, .rl-wait-b .rl-btn2 { flex: 1; height: 44px; padding: 0 10px; min-width: 0; }
+  .rl-not { flex: none; width: 44px; height: 44px; padding: 0; border: 1px solid #DCDCE2; background: #fff; border-radius: 50%; font-size: 16px; color: #111114; }
+  .rl-lg { display: none; }
+  .rl-sm { display: inline; }
+  .rl-imp-t { min-height: 140px; }
+  .rl-import .rl-btns > * { flex: 1; height: 44px; }
+}
 .rl-foot { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .rl-used { font-size: 12px; color: var(--mut); }

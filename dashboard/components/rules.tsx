@@ -2,7 +2,7 @@ import Link from "next/link";
 import { PARTS, RULE_CAPS, deptRulesHref, hasRules, jobRulesHref, jobsLine, readsPreview, ruleCount, rulesPill, rulesText, rulesWords, srcWords, usedWords, versionLine, READS_RULES, type RuleLine, type RulePage } from "@/core/rule-page-rules";
 import type { DeptPage, JobRules, Version } from "@/core/rule-pages";
 import { ActionButton } from "@/dashboard/components/client";
-import { AddRule, RuleMenu, RulesText } from "@/dashboard/components/rulesClient";
+import { AddRule, ImportRules, RuleMenu, RulesText, WaitingRules, type WaitingView } from "@/dashboard/components/rulesClient";
 import { goBackRules } from "@/dashboard/ruleActions";
 
 // Saved rules for departments and jobs (docs/rules.md, saved rules slice 1, decided 2026-12-22): the Handbook's
@@ -12,7 +12,7 @@ import { goBackRules } from "@/dashboard/ruleActions";
 const STEP_KIND: Readonly<Record<string, string>> = { model: "Reads these", action: "Reads these", compare: "Reads these", claude: "Reads these" };
 
 /** The Handbook's Departments section: one tile per job label, its rule count and first rule, and the jobs that read it. */
-export function DeptTiles({ tiles, missing }: { tiles: { key: string; name: string; jobs: string[]; page: RulePage | null }[]; missing: boolean }) {
+export function DeptTiles({ tiles, missing, waiting = {} }: { tiles: { key: string; name: string; jobs: string[]; page: RulePage | null }[]; missing: boolean; waiting?: Readonly<Record<string, number>> }) {
   return (
     <section className="rl-depts" aria-label="Departments">
       <div className="rl-dh">
@@ -27,7 +27,7 @@ export function DeptTiles({ tiles, missing }: { tiles: { key: string; name: stri
             const first = t.page?.lines[0]?.text ?? t.page?.purpose ?? "";
             return (
               <Link key={t.key} href={deptRulesHref(t.name)} className={`rl-dt${n || t.page?.purpose ? "" : " none"}`}>
-                <span className="rl-dt-top"><b>{t.name}</b><span className={`rl-pill${n ? " on" : ""}`}>{rulesPill(n)}</span></span>
+                <span className="rl-dt-top"><b>{t.name}</b><span className="rl-pills">{waiting[t.key] ? <span className="rl-pill wait">{waiting[t.key]} wait</span> : null}<span className={`rl-pill${n ? " on" : ""}`}>{rulesPill(n)}</span></span></span>
                 <span className="rl-dt-q">{first ? `“${first}”` : "Write the first rule, or paste a CLAUDE.md. Its jobs will read it from their next run."}</span>
                 <span className="rl-dt-f">{jobsLine(t.jobs)}</span>
               </Link>
@@ -96,7 +96,7 @@ function ReadOrder({ dept, n }: { dept: string; n: number }) {
 const EMPTY: RulePage = { purpose: "", lines: [] };
 
 /** A department's rules page (/handbook/dept/<label>). */
-export function DeptRulesView({ d, owner, editing, tz }: { d: DeptPage; owner: boolean; editing: boolean; tz: string }) {
+export function DeptRulesView({ d, owner, editing, tz, waiting = [] }: { d: DeptPage; owner: boolean; editing: boolean; tz: string; waiting?: readonly WaitingView[] }) {
   const page = d.live?.page ?? EMPTY;
   const href = deptRulesHref(d.name);
   return (
@@ -111,6 +111,7 @@ export function DeptRulesView({ d, owner, editing, tz }: { d: DeptPage; owner: b
       </div>
       <div className="rl-cols">
         <div className="rl-main">
+          {!editing && <WaitingRules items={waiting} owner={owner} />}
           {editing && owner ? (
             <RulesText scope="dept" refId={d.name} text={rulesText(page, d.name)} back={href} max={RULE_CAPS.pageChars} label="Write it like a CLAUDE.md: a heading per part, one rule per line. Lines you add here show as “You wrote”." />
           ) : (
@@ -133,6 +134,7 @@ export function DeptRulesView({ d, owner, editing, tz }: { d: DeptPage; owner: b
             <p className="rl-small">Any job labelled {d.name} reads them. Change a job&apos;s department on Edit map.</p>
           </section>
           <ReadOrder dept={d.name} n={page.lines.length} />
+          {owner && <ImportRules scope="dept" refId={d.name} />}
           <Versions versions={d.versions} scope="dept" refId={d.name} owner={owner} tz={tz} />
         </aside>
       </div>
@@ -141,7 +143,7 @@ export function DeptRulesView({ d, owner, editing, tz }: { d: DeptPage; owner: b
 }
 
 /** A job's rules page (/jobs/<id>/rules). */
-export function JobRulesView({ r, owner, editing, tz }: { r: JobRules; owner: boolean; editing: boolean; tz: string }) {
+export function JobRulesView({ r, owner, editing, tz, waiting = [] }: { r: JobRules; owner: boolean; editing: boolean; tz: string; waiting?: readonly WaitingView[] }) {
   const page = r.live?.page ?? EMPTY;
   const href = jobRulesHref(r.job.id);
   const dept = r.dept;
@@ -162,6 +164,7 @@ export function JobRulesView({ r, owner, editing, tz }: { r: JobRules; owner: bo
       <nav className="rl-tabs" aria-label="Job"><Link href={`/jobs/${r.job.id}`}>Map</Link><span className="on" aria-current="page">Rules · {page.lines.length}</span></nav>
       <div className="rl-cols">
         <div className="rl-main">
+          {!editing && <WaitingRules items={waiting} owner={owner} />}
           {editing && owner ? (
             <RulesText scope="job" refId={r.job.id} text={rulesText(page, null)} back={href} max={RULE_CAPS.pageChars} label="One rule per line. The headings ## Always, ## Never and ## Good to know sort them; lines you add here show as “You wrote”." />
           ) : (
@@ -196,6 +199,7 @@ export function JobRulesView({ r, owner, editing, tz }: { r: JobRules; owner: bo
             <pre className="rl-pre">{readsPreview({ dept, job: page, step: firstReader })}</pre>
             <p>About {words} words of rules. Rules never pick who it goes to, a list, a link or a product, and never change a cap.</p>
           </section>
+          {owner && <ImportRules scope="job" refId={r.job.id} />}
           <Versions versions={r.versions} scope="job" refId={r.job.id} owner={owner} tz={tz} />
         </aside>
       </div>

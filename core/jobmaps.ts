@@ -48,7 +48,8 @@ import { notMadeOf } from "@/core/step-changes-rules";
 import { lookAt } from "@/core/coordinator";
 import { COORD_START, againNote, againWhy, lookable, readAgain, readCoordSetting, type CoordCase, type CoordSetting, type Move } from "@/core/coordinator-rules";
 import { practiceStepWords, stepFireNote } from "@/core/routine-rules";
-import { rulesForStep } from "@/core/rule-pages";
+import { rulesForStep, suggestRule } from "@/core/rule-pages";
+import { RULE_CAPS, SUGGEST_RULE, SUGGEST_RULE_WORDS } from "@/core/rule-page-rules";
 import { acceptOffer, declineOffer, listTrust, setLevel, standingsOf } from "@/core/trust";
 import { LEVEL_WORDS, TRUST, effectiveLevel, levelFor, type Level } from "@/core/trust-rules";
 import type { ToolName } from "@/core/gateway/policy";
@@ -637,6 +638,26 @@ export async function runJobStep(stepId: string, origin: string): Promise<{ fail
     },
     deliver: async () => "held for the owner",
   };
+  // a finished model step of a real run may suggest one rule (saved rules slice 3): held here, saved by code only once the step
+  // is done, on the job's department page (or its own) for the owner's Keep. Words only: it changes nothing until kept.
+  const canSuggest = s.kind === "model" && !run.practice;
+  let suggested: { text: string; why: string } | null = null;
+  const suggestTool: ToolDef = {
+    id: SUGGEST_RULE, label: "Suggest a rule for next time", kind: "report", group: "desk", trusted: true, needs: [], costUsd: 0,
+    detail: SUGGEST_RULE_WORDS,
+    params: [
+      { name: "rule", type: "text", maxLength: RULE_CAPS.ruleChars, description: "The rule, one short line in the owner's voice." },
+      { name: "why", type: "text", maxLength: 200, description: "What in this run showed it, in a sentence." },
+    ],
+    collect: (input, held) => {
+      if (held.length || suggested) return { problem: "one suggestion a run" };
+      const text = String(input.rule ?? "").trim();
+      if (!text) return { problem: "say the rule" };
+      suggested = { text, why: String(input.why ?? "") };
+      return { row: { rule: text.slice(0, RULE_CAPS.ruleChars) } };
+    },
+    deliver: async () => "held for the owner's Keep",
+  };
   const askingRules = askRules({ missing: missingOf(s), canAsk });
   // what started the run (job starts slice 1): the event's named fields, read from its kept row, fenced as data
   const started = run.start_event ? await startedOf(run.start_event) : null;
@@ -646,7 +667,8 @@ export async function runJobStep(stepId: string, origin: string): Promise<{ fail
     const res = await withRun(s.doer, run.practice ? PRACTICE_TRIGGER : JOBMAP_TRIGGER, async (runId) => {
       await db().from("job_map_steps").update({ agent_run_id: runId }).eq("id", stepId);
       // a practice run delivers nothing (its actions stay staged, shown as previews); a real one proposes at the gateway
-      const r = await runExplore(canAsk ? { ...spec, tools: [...new Set([...spec.tools, ASK_YOU])] } : spec, { agentId: s.doer!, runId, prompt, deliver: !run.practice, trying: run.practice, chat: true, brief: false, ...(canAsk ? { tools: { ...TOOLS, [ASK_YOU]: askTool } } : {}), ...(already.size ? { already } : {}), ...(reading?.attach.length ? { attach: reading.attach } : {}) });
+      const extra = [...(canAsk ? [ASK_YOU] : []), ...(canSuggest ? [SUGGEST_RULE] : [])];
+      const r = await runExplore(extra.length ? { ...spec, tools: [...new Set([...spec.tools, ...extra])] } : spec, { agentId: s.doer!, runId, prompt, deliver: !run.practice, trying: run.practice, chat: true, brief: false, ...(extra.length ? { tools: { ...TOOLS, ...(canAsk ? { [ASK_YOU]: askTool } : {}), ...(canSuggest ? { [SUGGEST_RULE]: suggestTool } : {}) } } : {}), ...(already.size ? { already } : {}), ...(reading?.attach.length ? { attach: reading.attach } : {}) });
       // no brief here: a brief rewrites finish's result into one summary line, so the DONE line and the list the next
       // step needs would be lost (found in the first real practice run, 2026-12-13)
       out = r;
@@ -803,6 +825,9 @@ ${r?.result ?? ""}`, { canAsk: false, canGaps: false }) : null;
     }
     // Done, with gaps: kept apart for the page and the Recap; before the migration they are only in the output
     if (gaps.length) await db().from("job_map_steps").update({ gaps }).eq("id", stepId).then(() => null, () => null);
+    // its one suggested rule, saved only now the step is done; a refusal stops nothing
+    const sug = suggested as { text: string; why: string } | null;
+    if (canSuggest && sug) await suggestRule({ jobId: run.job_id, from: "run", text: sug.text, reason: sug.why, runId: res.runId, by: `${jobName} · ${s.title}`, tz });
     await advance(run.id, origin);
     return { outcome: res.summary.slice(0, 900), runId: res.runId };
   } catch (e) {

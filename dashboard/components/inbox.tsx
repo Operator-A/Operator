@@ -222,7 +222,7 @@ function Detail({ r, f, d, now, approver, owner, rules, show, dept }: { r: Inbox
     return <>{head}{st.kind === "compare"
       ? <ComparePick key={c.id} jobId={st.jobId} stepId={st.stepId} drafts={st.drafts.map((x) => ({ side: x.side, label: x.label ?? x.model, text: x.text }))} score={null} note={st.note} />
       : st.kind === "check"
-      ? <CheckStep key={c.id} jobId={st.jobId} stepId={st.stepId} output={st.output ?? ""} note={st.note} />
+      ? <CheckStep key={c.id} jobId={st.jobId} stepId={st.stepId} output={st.output ?? ""} note={st.note} owner={owner} />
       : <AnswerStep key={c.id} jobId={st.jobId} stepId={st.stepId} ask={st.ask ?? "done"} options={st.options} from={st.from ? st.from.replace(". ", ", ") : null} unit={st.unit} title={st.title} pictures={st.pictures ?? []} />}
       <div className="ibx-foot"><span className="ibx-sp" />{open}</div></>;
   }
@@ -241,7 +241,7 @@ function Detail({ r, f, d, now, approver, owner, rules, show, dept }: { r: Inbox
   if (editable) return (
     <>
       {head}
-      <CardEdit key={c.id} kit="inbox" id={editable.id} agentName={c.who} deptName={(rules[editable.agentId] ?? NO_RULES).deptName} edit={editable.edit} {...editable.extras}
+      <CardEdit key={c.id} kit="inbox" id={editable.id} agentName={c.who} owner={owner} deptName={(rules[editable.agentId] ?? NO_RULES).deptName} edit={editable.edit} {...editable.extras}
         draft={<div className="ibx-dbody">{body}</div>} middle={<>{note && <span className="ibx-note">{note}</span>}<span className="ibx-sp" /></>}
         lead={lead} tail={buttons} />
       {line}

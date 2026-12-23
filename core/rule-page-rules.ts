@@ -372,3 +372,111 @@ export const usedWords = (uses: Readonly<Record<string, number>> | undefined, te
   const n = uses?.[flat(text).toLowerCase()] ?? 0;
   return n ? `Read in ${n} run${n === 1 ? "" : "s"} this month` : null;
 };
+
+// ---- Suggested rules wait for your Keep (saved rules slice 3)
+// A finished model step may suggest one rule, a send-back note the owner ticks Make this a rule? becomes one, and an imported
+// CLAUDE.md or SKILL.md becomes one per line. Each waits on its page and does nothing until the owner's Keep: a step never reads
+// a suggestion. Its words are a model's or a file's (data) until then; the why is code's words around them.
+
+export const SUGGEST_CAPS = {
+  /** Waiting suggestions from runs and notes on one page. */
+  perPage: 3,
+  /** Waiting suggestions from runs and notes in the business. */
+  business: 20,
+  /** Days a suggestion waits before it drops off. */
+  days: 14,
+  /** Lines one import may suggest on a page (imports wait apart from runs' and notes'). */
+  importMax: 30,
+  /** Characters in a suggestion's why. */
+  whyChars: 300,
+  /** Characters a pasted CLAUDE.md or SKILL.md may hold. */
+  importChars: 20000,
+} as const;
+
+export type SuggestFrom = "run" | "send_back" | "import";
+export const isSuggestFrom = (v: unknown): v is SuggestFrom => v === "run" || v === "send_back" || v === "import";
+
+/** One suggestion's words, checked like a rule (one line, the cap, no link, address or phone number); its part from the words when none is given. */
+export function readSuggestion(raw: unknown, part?: unknown): { part: RulePart; text: string } | { problem: string } {
+  const r = readRule(raw);
+  if ("problem" in r) return r;
+  return { part: isPart(part) ? part : partOfRule(r.text), text: r.text };
+}
+
+/** Whether one more suggestion may wait: an import counts only against its own cap on the page, a run's or a note's against both of theirs. */
+export function suggestRoom(from: SuggestFrom, waiting: { page: number; business: number; pageImports: number }): boolean {
+  if (from === "import") return waiting.pageImports < SUGGEST_CAPS.importMax;
+  return waiting.page < SUGGEST_CAPS.perPage && waiting.business < SUGGEST_CAPS.business;
+}
+
+/** True once a suggestion made at `createdAt` has waited SUGGEST_CAPS.days. */
+export const suggestionGone = (createdAt: string, nowMs: number): boolean => {
+  const t = Date.parse(createdAt);
+  return !Number.isFinite(t) || nowMs - t >= SUGGEST_CAPS.days * 864e5;
+};
+
+/** A suggestion's why, in code's words: "From Weekly email draft, Dec 21: <the run's reason>". The reason is cut and has no link. */
+export function suggestWhy(from: SuggestFrom, o: { job?: string | null; at: string; tz: string; reason?: string | null; file?: string | null }): string {
+  const day = (() => { try { return new Date(o.at).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: o.tz }); } catch { return ""; } })();
+  // each word that looks like a link, address or phone number goes, whole (a run's reason is a model's words)
+  const reason = flat(o.reason ?? "").split(" ").map((w) => (OUTSIDE_POINTER.test(w) || /[\w-]\.[a-z]{2,}\S*\//i.test(w) || /:\/\//.test(w) ? "…" : w)).join(" ").slice(0, 200);
+  const head = from === "import" ? `Imported from ${flat(o.file || "a pasted file").slice(0, 60)}`
+    : from === "send_back" ? `Your send-back note${o.job ? ` on ${flat(o.job).slice(0, 60)}` : ""}${day ? `, ${day}` : ""}`
+    : `From ${o.job ? flat(o.job).slice(0, 60) : "a run"}${day ? `, ${day}` : ""}`;
+  return (reason ? `${head}: ${reason}` : `${head}.`).slice(0, SUGGEST_CAPS.whyChars);
+}
+
+/**
+ * A pasted CLAUDE.md or SKILL.md read as rule lines, words only: YAML front matter and code blocks left out, headings choose the
+ * part as Edit as text does (a heading it doesn't know: the part is guessed from each line's words), bullets and numbered lines
+ * taken, and under a known heading plain lines too. A line with a link, address or phone number, or too long for a rule, is
+ * skipped and counted; the same line twice is kept once. At most SUGGEST_CAPS.importMax lines.
+ */
+export function readImport(raw: unknown): { lines: { part: RulePart; text: string }[]; skipped: number } | { problem: string } {
+  let text = String(raw ?? "").replace(/\r\n?/g, "\n");
+  if (!text.trim()) return { problem: "Paste a CLAUDE.md or SKILL.md first." };
+  if (text.length > SUGGEST_CAPS.importChars) return { problem: `That's too long: paste at most ${SUGGEST_CAPS.importChars.toLocaleString("en-US")} characters.` };
+  text = text.replace(/^---\n[\s\S]*?\n---\n/, "").replace(/```[\s\S]*?(```|$)/g, "");
+  let at: RulePart | null = null;
+  const lines: { part: RulePart; text: string }[] = [];
+  let skipped = 0;
+  for (const rawLine of text.split("\n")) {
+    const line = rawLine.trim();
+    if (!line || /^[>|]/.test(line)) continue;
+    const h = line.match(HEAD);
+    if (h) { const to = partOf(h[1]); at = to === "purpose" ? null : to; continue; }
+    const b = line.match(BULLET);
+    if (!b && !at) continue;
+    const words = flat((b ? b[1] : line).replace(/\*\*|__|`/g, ""));
+    if (!words) continue;
+    const r = readRule(words);
+    if ("problem" in r) { skipped++; continue; }
+    if (lines.some((l) => same(l.text, r.text))) continue;
+    if (lines.length >= SUGGEST_CAPS.importMax) { skipped++; continue; }
+    lines.push({ part: at ?? partOfRule(r.text), text: r.text });
+  }
+  if (!lines.length) return { problem: skipped ? "Every line had a link, an address or a phone number, or was too long for a rule." : "No rules found: put each one on its own line starting with -." };
+  return { lines, skipped };
+}
+
+/** The Waiting for you box's title, to the mockup. */
+export const waitingTitle = (n: number): string => (n === 1 ? "1 rule waits for you" : `${n} rules wait for you`);
+
+/** Where a suggestion's Keep can put it: its own page, or (a department's suggestion from one job's run or note) only that job's page. */
+export function keepChoicesFor(s: { scope: RuleScope; dept_name: string | null; from_job: { id: string; title: string } | null }): { to: "page" | "job"; label: string; short: string }[] {
+  if (s.scope === "job") return [{ to: "page", label: "Keep", short: "Keep" }];
+  const out: { to: "page" | "job"; label: string; short: string }[] = [{ to: "page", label: `Keep for ${flat(s.dept_name ?? "the department")}`, short: "Keep" }];
+  if (s.from_job) out.push({ to: "job", label: `Only for ${flat(s.from_job.title).slice(0, 60)}`, short: "Only that job" });
+  return out;
+}
+
+/** The kept rule's source chip: a run's, a note's or an import's, with the job it came from. */
+export function keptSrc(from: SuggestFrom, at: string, job: string | null): RuleSrc {
+  const kind: RuleSrcKind = from === "run" ? "run" : from === "send_back" ? "send_back" : "import";
+  return { kind, at, ...(job ? { label: flat(job).slice(0, 60) } : {}) };
+}
+
+/** The tool a finished model step suggests a rule with. */
+export const SUGGEST_RULE = "suggest_rule";
+/** What the tool tells a model step about suggest_rule. */
+export const SUGGEST_RULE_WORDS = "Optional: when this run showed something every run of this job should follow next time, suggest it once with suggest_rule: one short line in the owner's voice, and why (what in this run showed it). It waits for the owner's Keep and changes nothing until then. Never a link, address or phone number, and never a fact about a product.";
