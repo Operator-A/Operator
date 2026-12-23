@@ -11,7 +11,7 @@ import { dropDeptGoal, setDeptGoal, writeReport } from "@/dashboard/reportAction
 import { Select } from "@/dashboard/components/select";
 import { GOAL_CAPS, type GoalPick, type GoalView } from "@/core/dept-goal-rules";
 import { setPhoneTitle } from "@/dashboard/phone-title-store";
-import { REPORT_CAPS, changeWay, feedCardState, newRunsWords, reportLead, splitHeadline, tileLabel, youAct, rangeWords, reportAt, reportHref, stageWords, type PageReport, type PastReport, type RangeChip, type ReportBody, type ReportRange, type ReportState, type FeedCardReport } from "@/core/dept-report-rules";
+import { REPORT_CAPS, changeWay, feedCardState, newRunsWords, reportLead, tileLabel, youAct, rangeWords, reportAt, reportHref, stageWords, type PageReport, type PastReport, type RangeChip, type ReportBody, type ReportRange, type ReportState, type FeedCardReport } from "@/core/dept-report-rules";
 
 const POLL_MS = 2500;
 const START_EVENT = "dr:start";
@@ -440,7 +440,7 @@ const ReportArt = () => (
 export function DeptReportCard({ dept, last, canWrite }: { dept: string; last: FeedCardReport | null; canWrite: boolean }) {
   const kind = feedCardState(last);
   const href = reportHref(dept);
-  const h = (kind === "fresh" || kind === "older") && last?.headline ? splitHeadline(last.headline) : null;
+  const h = (kind === "fresh" || kind === "older") && last?.headline ? reportLead(last.headline) : null;
   const lead = h ? h.lead : kind === "writing" ? `Writing the ${dept} report.` : "No report yet.";
   const rest = h ? h.rest : kind === "writing" ? "It goes on if you leave this page." : `What ${dept}’s jobs achieved in the last ${REPORT_CAPS.start} days, how the runs went, and what to change.`;
   const write = canWrite && (kind === "none" || kind === "older");
