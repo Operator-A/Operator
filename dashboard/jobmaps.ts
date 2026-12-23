@@ -53,7 +53,7 @@ export async function preflightFacts(signedIn = true): Promise<PreflightFacts> {
     keyOf: Object.fromEntries(MODEL_LIST.flatMap((m) => (m.provider !== "anthropic" && PROVIDER_BY_ID[m.provider] ? [[m.id, { key: keyName(PROVIDER_BY_ID[m.provider].name), label: m.label }] as const] : []))),
     connected: new Set(menu.tools.filter((t) => t.connected).map((t) => t.id)),
     realRunsOn: on && controlsOn(),
-    fixes: toolFixes(h),
+    fixes: { ...toolFixes(h), ...addedFixes(custom) },
     formSites: sites ? sites.filter((x) => x.canSend).length : 0,
     formTools: new Set([BROWSER_SUBMIT_GRANT]),
     tasks,
@@ -76,7 +76,19 @@ export function toolFixes(h: Record<IntegrationId, boolean>): Record<string, Too
     const server = gap.signIn && gap.signIn in MCP_SERVERS ? MCP_SERVERS[gap.signIn as McpId] : null;
     // a sign-in named apart from its connection says which one (the Browser sign-in on Web, Klaviyo campaign drafts on Klaviyo)
     const what = server && server.name !== c.name ? `the ${server.name} sign-in on ${c.name}` : c.name;
-    out[t.id] = { conn: c.name, what, href: c.builtIn ? "/connections" : connHref(id, "signins") };
+    out[t.id] = { conn: c.name, what, href: connHref(id, "signins") };
+  }
+  return out;
+}
+
+/** The same for the tools the owner turned on from a server: that server's own page, when it is off or paused. */
+export function addedFixes(custom: CustomMenu): Record<string, ToolFix> {
+  const out: Record<string, ToolFix> = {};
+  for (const t of custom.tools) {
+    if (t.connected) continue;
+    const at = connOfId(t.conn);
+    const name = at ? CONN_BY_ID[at.id].name : custom.conns.find((c) => c.id === t.conn)?.name ?? "its server";
+    out[t.id] = { conn: name, what: name, href: at ? connHref(at.id, "signins") : `/connections/${t.conn}` };
   }
   return out;
 }
