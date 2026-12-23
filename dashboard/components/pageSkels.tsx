@@ -41,18 +41,28 @@ const BACK = <Sk w={36} h={36} r={999} />;
 /** Jobs (the map of departments' jobs as step squares) or Home, the Feed of job runs (simpler menu, decided 2026-12-22). */
 /** A department's report (department reports slice 1): the title, then the Results card's headline and four tiles. */
 export function ReportSkel() {
+  // the report page's frame (desktop report page, decided 2026-12-23): title row with the ranges, Results, then the two sides
   return (
-    <Status className="dp jb of dr">
+    <Status className="dp jb of dr dr-page">
       <div className="jb-head dr-head">
-        <div className="jb-title"><Sk w={200} h={30} /><div style={{ marginTop: 6 }}><Sk w={120} /></div></div>
+        <div className="jb-title"><Sk w={200} h={30} /><div style={{ marginTop: 6 }}><Sk w={220} /></div></div>
+        <div className="dr-bar"><Sk w={280} h={48} r={18} /><Sk w={150} h={48} r={999} /></div>
       </div>
       <div className="dr-report">
-        <section className="dr-sec" aria-hidden="true">
+        <section className="dr-sec dr-res" aria-hidden="true">
           <Sk w={70} h={13} />
-          <Sk w="90%" h={22} /><Sk w="70%" h={22} />
-          <div className="dr-tiles">{[0, 1, 2, 3].map((i) => <div key={i} className="dr-tile"><Sk w={60} h={22} /><Sk w="80%" h={11} /></div>)}</div>
+          <Sk w="70%" h={28} /><Sk w="55%" h={16} />
+          <div className="dr-tiles">{[0, 1, 2, 3].map((i) => <div key={i} className="dr-tile"><Sk w="60%" h={11} /><Sk w={80} h={26} /><Sk w={90} h={18} r={99} /></div>)}</div>
         </section>
-        <section className="dr-sec" aria-hidden="true"><Sk w={140} h={13} /><Sk w="60%" h={15} /><Sk w="40%" h={14} /></section>
+        <div className="dr-cols">
+          <div className="dr-col dr-left">
+            <section className="dr-sec dr-meanssec" aria-hidden="true"><Sk w={140} h={18} /><Sk w="90%" h={15} /><Sk w="80%" h={15} /><Sk w="85%" h={15} /></section>
+            <section className="dr-sec dr-runs" aria-hidden="true"><Sk w={120} h={18} /><Sk w="70%" h={15} /><Sk w="60%" h={15} /></section>
+          </div>
+          <div className="dr-col dr-right">
+            <section className="dr-sec dr-goals" aria-hidden="true"><Sk w={110} h={18} /><Sk w="90%" h={8} r={99} /><Sk w="90%" h={8} r={99} /></section>
+          </div>
+        </div>
       </div>
     </Status>
   );

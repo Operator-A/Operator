@@ -58,9 +58,10 @@ export default async function RoomLayout({ children }: { children: React.ReactNo
   // count (everything to Approve or Answer) and the Handbook; Settings sits apart at the bottom
   const nav = NAV_TOP.map((it) => (it.href === INBOX_HREF ? { ...it, count: waiting ? String(waiting) : undefined, red: true } : it));
   // Activity is the Ops check and Runs on one page (docs/ops.md): a red dot only while something cheap to count is broken (failed or late jobs, paused connections)
+  const connect = toConnect(floor.health, floor.grants);
   const more = [
     { href: ACTIVITY_HREF, match: [ACTIVITY_HREF, "/runs*"], icon: "activity", label: "Activity", dot: broken ? `${broken} need${broken === 1 ? "s" : ""} a look` : undefined },
-    { href: "/connections", match: "/connections", icon: "plug", label: "Connections", note: toConnect(floor.health, floor.grants), noteColor: "var(--ink2)" },
+    { href: "/connections", match: "/connections", icon: "plug", label: "Connections", count: connect ? String(connect) : undefined, hint: connect ? `${connect} to connect` : undefined },
   ];
   const moreList = <><span className="side-h6">More</span>{more.map((it) => <SideLink key={it.label} {...it} />)}</>;
   return (

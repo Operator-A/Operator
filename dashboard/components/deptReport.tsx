@@ -11,7 +11,7 @@ import { dropDeptGoal, setDeptGoal, writeReport } from "@/dashboard/reportAction
 import { Select } from "@/dashboard/components/select";
 import { GOAL_CAPS, type GoalPick, type GoalView } from "@/core/dept-goal-rules";
 import { setPhoneTitle } from "@/dashboard/phone-title-store";
-import { REPORT_CAPS, feedCardState, newRunsWords, splitHeadline, youAct, rangeWords, reportAt, reportHref, stageWords, type PageReport, type PastReport, type RangeChip, type ReportBody, type ReportRange, type ReportState, type FeedCardReport } from "@/core/dept-report-rules";
+import { REPORT_CAPS, changeWay, feedCardState, newRunsWords, reportLead, splitHeadline, tileLabel, youAct, rangeWords, reportAt, reportHref, stageWords, type PageReport, type PastReport, type RangeChip, type ReportBody, type ReportRange, type ReportState, type FeedCardReport } from "@/core/dept-report-rules";
 
 const POLL_MS = 2500;
 const START_EVENT = "dr:start";
@@ -50,7 +50,7 @@ function WriteBar({ dept, ranges, range, pick, to, label, dark = true }: { dept:
           </button>
         ))}
       </div>
-      <WriteReport dept={dept} range={range} to={to} label={label} className={dark ? "dr-pill dark" : "dr-pill"} />
+      <WriteReport dept={dept} range={range} to={to} label={label} className={`dr-pill dr-write${dark ? " dark" : ""}`} />
     </div>
   );
 }
@@ -93,37 +93,41 @@ export function ReportPage({ dept, view, canWrite, owner, where }: { dept: strin
   const [toast, setToast] = useState(false);
   const writing = report?.state === "writing";
   const chip = view.ranges.find((r) => r.range === range) ?? view.ranges[0];
-  const sub = writing ? "Writing…" : report?.body ? rangeWords(report.body.from, report.body.to) : `Last ${REPORT_CAPS.start} days`;
+  const sub = writing ? "Writing…" : report?.body ? `${rangeWords(report.body.from, report.body.to)} · written ${report.written}` : `Last ${REPORT_CAPS.start} days`;
   const to = reportAt(dept, where);
   useOnScreen(report?.id ?? null);
   useEffect(() => { if (where !== "page") return; setPhoneTitle({ title: `${dept} report`, sub }); return () => setPhoneTitle(null); }, [dept, sub, where]);
   const done = () => { if (where === "panel" && report) { markSeen(report.id); setToast(true); } };
   const Title = where === "page" ? "h1" : "h2";
+  const again = report?.state === "ready" && view.newest && canWrite ? <WriteBar dept={dept} ranges={view.ranges} range={range} pick={setRange} to={to} label="Write again" dark={false} /> : null;
+  const past = view.past.length > 0 ? (
+    <section className="dr-sec dr-past" aria-label="Earlier reports">
+      <h3 className="dr-st">Earlier reports</h3>
+      {view.past.map((p) => (
+        <Link key={p.id} href={reportAt(dept, where, p.id)} scroll={false} className="dr-prow">
+          <span className="dr-small">{p.range} · written {p.written}</span>
+          <span className="dr-ph">{p.headline}</span>
+        </Link>
+      ))}
+    </section>
+  ) : null;
+  const ready = report?.state === "ready" && report.body ? report.body : null;
   return (
-    <div className={where === "page" ? "dp jb of dr" : "dr dr-panel"}>
+    <div className={where === "page" ? "dp jb of dr dr-page" : "dr dr-panel"}>
+      {/* desktop report page (decided 2026-12-23): the title and the range picker with Write again share one row, on the report's column */}
       <div className="jb-head dr-head">
         <div className="jb-title"><Title>{dept} report</Title><p>{sub}</p></div>
+        {where === "page" && again}
         {where === "panel" && <Link href="/jobs" scroll={false} className="dr-x" aria-label="Close the report"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></Link>}
       </div>
       {view.missing && <p className="jb-note">{view.missing}</p>}
       {!view.newest && <p className="dr-older">An earlier report. <Link href={to} scroll={false}>See the newest</Link></p>}
-      {report?.state === "ready" && view.newest && canWrite && <WriteBar dept={dept} ranges={view.ranges} range={range} pick={setRange} to={to} label="Write again" dark={false} />}
-      {writing ? <Writing dept={dept} report={report} titles={view.titles} where={where} onDone={done} />
-        : report?.state === "ready" && report.body ? <Report body={report.body} meta={`Written ${report.written} · ${report.model} · ${report.cents} · every number counted in code`} owner={owner} waiting={view.waiting}
+      {where === "panel" && again}
+      {writing ? <><Writing dept={dept} report={report} titles={view.titles} where={where} onDone={done} />{past}</>
+        : ready ? <Report body={ready} meta={`${report?.model} · ${report?.cents} · every number counted in code`} owner={owner} waiting={view.waiting} past={past}
             goals={view.newest ? <Goals dept={dept} goals={view.goals} numbers={view.numbers} owner={owner} /> : null} />
-        : <Start dept={dept} jobs={view.jobs} runs={chip?.runs ?? 0} canWrite={canWrite} stopped={report?.state === "failed" ? report.error : null}
-            bar={<WriteBar dept={dept} ranges={view.ranges} range={range} pick={setRange} to={to} label={report?.state === "failed" ? "Try again" : "Write a report"} />} />}
-      {view.past.length > 0 && (
-        <section className="dr-sec dr-past" aria-label="Earlier reports">
-          <span className="dr-lab">Earlier reports</span>
-          {view.past.map((p) => (
-            <Link key={p.id} href={reportAt(dept, where, p.id)} scroll={false} className="dr-prow">
-              <span className="dr-small">{p.range} · written {p.written}</span>
-              <span className="dr-ph">{p.headline}</span>
-            </Link>
-          ))}
-        </section>
-      )}
+        : <><Start dept={dept} jobs={view.jobs} runs={chip?.runs ?? 0} canWrite={canWrite} stopped={report?.state === "failed" ? report.error : null}
+            bar={<WriteBar dept={dept} ranges={view.ranges} range={range} pick={setRange} to={to} label={report?.state === "failed" ? "Try again" : "Write a report"} />} />{past}</>}
       {toast && (
         <div className="dr-toast" role="status">
           <span className="dr-ready" aria-hidden="true" /><b>{dept} report is ready</b>
@@ -213,8 +217,8 @@ function Goals({ dept, goals, numbers, owner }: { dept: string; goals: readonly 
   const drop = (id: string) => start(async () => { setErr(null); const r = await dropDeptGoal(dept, id).catch(() => ({ ok: false, text: "Something went wrong." })); if (!r.ok) setErr(r.text); });
   const picked = numbers.find((n) => n.value === f.number);
   return (
-    <div className="dr-goals">
-      <h3 className="dr-h4">Your goals</h3>
+    <section className="dr-sec dr-goals" aria-label="Your goals">
+      <h3 className="dr-st">Your goals</h3>
       {goals.map((g) => (
         <div key={g.id} className={`dr-goal ${GOAL_CLS[g.state]}`}>
           <div className="dr-gtop"><span>{g.title}</span><b>{g.now == null ? "not measured" : `${g.now} of ${g.target}`}</b></div>
@@ -244,63 +248,94 @@ function Goals({ dept, goals, numbers, owner }: { dept: string; goals: readonly 
         </form>
       )}
       {err && <span className="dr-err" role="alert">{err}</span>}
-    </div>
+    </section>
   );
 }
 const KIND_WORDS: Readonly<Record<string, string>> = { you: "For you", change: "Change a job", new: "New job" };
 
-/** The report: Results, then Job runs, then Suggestions (the order decided 2026-12-22). */
-export function Report({ body, meta, owner, goals, waiting = 0 }: { body: ReportBody; meta: string; owner: boolean; goals?: ReactNode; waiting?: number }) {
+const WAY_ICON: Readonly<Record<"up" | "down" | "flat", string>> = { up: "M12 19V5M6 11l6-6 6 6", down: "M12 5v14M6 13l6 6 6-6", flat: "M5 12h14M13 6l6 6-6 6" };
+
+/**
+ * The report: Results, then Job runs, then Suggestions (the order decided 2026-12-22). On a wide report page (decided
+ * 2026-12-23) Results spans the column, What it means and Job runs sit left of Your goals and Earlier reports, and
+ * Suggestions close it, two by two; narrower, the same cards stack in that order (`.dr-cols` and its two `.dr-col`s fold away).
+ */
+export function Report({ body, meta, owner, goals, past, waiting = 0 }: { body: ReportBody; meta: string; owner: boolean; goals?: ReactNode; past?: ReactNode; waiting?: number }) {
   const inbox = youAct(waiting);
+  const h = reportLead(body.headline);
   return (
     <div className="dr-report">
-      <span className="dr-meta">{meta}</span>
-      <section className="dr-sec" aria-label="Results">
-        <span className="dr-lab res">Results</span>
-        <h2 className="dr-headline" title="Written by AI from these runs; numbers checked in code">{body.headline}</h2>
+      <section className="dr-sec dr-res" aria-label="Results">
+        <div className="dr-rtop"><span className="dr-lab res">Results</span><span className="dr-meta">{meta}</span></div>
+        <div className="dr-hl" title="Written by AI from these runs; numbers checked in code">
+          <h2 className="dr-headline">{h.lead}</h2>
+          {h.rest && <p className="dr-hrest">{h.rest}</p>}
+        </div>
         {body.tiles.length > 0 && (
           <div className="dr-tiles">
-            {body.tiles.map((t) => <div key={t.label + t.job} className="dr-tile" title={t.job}><b>{t.value}</b><span>{t.label}</span><span className={`dr-chg ${TONE_CLS[t.tone]}`}>{t.change}</span></div>)}
+            {body.tiles.map((t) => {
+              const way = changeWay(t.change);
+              return (
+                <div key={t.label + t.job} className="dr-tile" title={t.job}>
+                  <span className="dr-tl">{tileLabel(t.label)}</span>
+                  <b>{t.value}</b>
+                  <span className={`dr-chg ${TONE_CLS[t.tone]}`}>{way && <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={WAY_ICON[way]} /></svg>}{t.change}</span>
+                </div>
+              );
+            })}
           </div>
         )}
-        {goals}
-        {body.means.length > 0 && <>
-          <h3 className="dr-h4">What it means</h3>
-          <ul className="dr-means">
-            {body.means.map((m) => <li key={m.text}>{m.text}{m.href && m.job && <> <Link href={m.href} className="dr-src">{m.job} ›</Link></>}</li>)}
-          </ul>
-        </>}
       </section>
-      <section className="dr-sec" aria-label="Job runs">
-        <span className="dr-lab">Job runs · {body.runSum}</span>
-        {body.jobs.map((j) => (
-          <div key={j.id} className="dr-job">
-            <div className="dr-jtop"><Link href={`/jobs/${j.id}`} className="dr-jt">{j.title}</Link><span className="dr-small">{j.runs} {j.runs === 1 ? "run" : "runs"} · {j.done} finished</span></div>
-            <div className="dr-dots" aria-label={`${j.done} finished, ${j.runs - j.done} stopped`}>{j.dots.map((d, i) => <i key={i} className={d} />)}</div>
-            {j.note && <span className="dr-note">{j.note}</span>}
-          </div>
-        ))}
-        {body.idle.length > 0 && (
-          <div className="dr-job">
-            <div className="dr-jtop"><b className="dr-jt">{body.idle.length} {body.idle.length === 1 ? "job" : "jobs"} didn’t run</b></div>
-            <span className="dr-note">{body.idle.join(", ")}</span>
-          </div>
-        )}
-        <div className="dr-key"><span><i className="f" /> finished</span><span><i className="s" /> stopped</span></div>
-      </section>
+      <div className="dr-cols">
+        <div className="dr-col dr-left">
+          {body.means.length > 0 && (
+            <section className="dr-sec dr-meanssec" aria-label="What it means">
+              <h3 className="dr-st">What it means</h3>
+              <ol className="dr-means">
+                {body.means.map((m) => <li key={m.text}><span>{m.text}</span>{m.href && m.job && <Link href={m.href} className="dr-src">{m.job} ›</Link>}</li>)}
+              </ol>
+            </section>
+          )}
+          <section className="dr-sec dr-runs" aria-label="Job runs">
+            <div className="dr-shead"><h3 className="dr-st">Job runs</h3><span className="dr-small">{body.runSum}</span><div className="dr-key"><span><i className="f" /> finished</span><span><i className="s" /> stopped</span></div></div>
+            {body.jobs.map((j) => (
+              <div key={j.id} className="dr-job">
+                <div className="dr-jtop">
+                  <Link href={`/jobs/${j.id}`} className="dr-jt">{j.title}</Link>
+                  <div className="dr-dots" aria-label={`${j.done} finished, ${j.runs - j.done} stopped`}>{j.dots.map((d, i) => <i key={i} className={d} />)}</div>
+                  <span className="dr-small dr-jn">{j.done} of {j.runs} finished</span>
+                </div>
+                {j.note && <span className="dr-note">{j.note}</span>}
+              </div>
+            ))}
+            {body.idle.length > 0 && (
+              <div className="dr-job">
+                <div className="dr-jtop"><b className="dr-jt">{body.idle.length} {body.idle.length === 1 ? "job" : "jobs"} didn’t run</b></div>
+                <span className="dr-note">{body.idle.join(", ")}</span>
+              </div>
+            )}
+          </section>
+        </div>
+        <div className="dr-col dr-right">
+          {goals}
+          {past}
+        </div>
+      </div>
       {body.sugs.length > 0 && (
-        <section className="dr-sec" aria-label="Suggestions">
-          <span className="dr-lab sug">Suggestions · nothing changes until you save</span>
-          {body.sugs.map((s) => (
-            <article key={s.title} className="dr-sug">
-              <div className="dr-stop"><span className={`dr-kind ${s.kind}`}>{KIND_WORDS[s.kind]}</span><span className="dr-small dr-where">{s.kind === "you" ? "To-do" : s.where}</span></div>
-              <b>{s.title}</b>
-              {s.why && <span className="dr-note">{s.why}</span>}
-              {s.kind === "you"
-                ? inbox ? <Link href={inbox.href} className="dr-pill dark dr-act">{inbox.label}</Link> : null
-                : owner ? <Link href={s.href} className="dr-pill dark dr-act">{s.act}</Link> : <span className="dr-small">An owner can make this change.</span>}
-            </article>
-          ))}
+        <section className="dr-sec dr-sugs" aria-label="Suggestions">
+          <div className="dr-shead"><h3 className="dr-st sug">Suggestions</h3><span className="dr-small">Nothing changes until you save</span></div>
+          <div className="dr-sgrid">
+            {body.sugs.map((s) => (
+              <article key={s.title} className="dr-sug">
+                <div className="dr-stop"><span className={`dr-kind ${s.kind}`}>{KIND_WORDS[s.kind]}</span><span className="dr-small dr-where">{s.kind === "you" ? "To-do" : s.where}</span></div>
+                <b>{s.title}</b>
+                {s.why && <span className="dr-note">{s.why}</span>}
+                {s.kind === "you"
+                  ? inbox ? <Link href={inbox.href} className="dr-pill dark dr-act">{inbox.label}</Link> : null
+                  : owner ? <Link href={s.href} className="dr-pill dark dr-act">{s.act}</Link> : <span className="dr-small">An owner can make this change.</span>}
+              </article>
+            ))}
+          </div>
         </section>
       )}
     </div>
