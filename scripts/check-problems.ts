@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { NO_TOOL, PRIORITY_RULES, PROBLEM_CAPS, daysOf, problemsAnswer, problemsOf, sampleOf, toolKey, type BlockedStep, type ProblemFacts, type WantedAsk } from "../core/problem-rules";
-import { WANTED_CAPS, cleanDraft, mergeWanted, wantedName } from "../core/job-draft-rules";
+import { WANTED_CAPS, cleanDraft, mergeWanted, wantedAfter, wantedName } from "../core/job-draft-rules";
 import type { Catalog } from "../core/jobmap-rules";
 import { OWNER_CHOICE_WHYS } from "../core/jobmap-rules";
 import { TOOL_BY_NAME, toolsFor } from "../core/operator-mcp-rules";
@@ -124,6 +124,17 @@ const merged = mergeWanted([{ name: "Post to Instagram", step: "Post" }], [{ nam
 assert.equal(merged[0].step, "Post", "each name once, the earlier kept");
 assert.equal(merged.length, WANTED_CAPS.perDraft);
 assert.deepEqual(mergeWanted("junk", []), []);
+// a talk's replies each write the whole map again: one need worded three ways is one ask, not three
+const talk = (steps: { key: string; title: string; needs?: string }[], had: unknown) => {
+  const c = cleanDraft({ title: "Bills", steps: steps.map((x) => ({ ...x, kind: "you", ask: "done", waitsOn: [] })) }, { tools: {}, models: new Set(["m1"]) } as unknown as Catalog, null, "m1");
+  return wantedAfter(had, c.wanted, c.map.steps);
+};
+const t1 = talk([{ key: "gather", title: "Upload the bills", needs: "read your email inbox" }, { key: "pay", title: "Pay bills and update the sheet", needs: "pay bills" }, { key: "sheet", title: "Put bills in one sheet", needs: "read paper bills" }], []);
+assert.equal(t1.length, 3);
+const t2 = talk([{ key: "gather", title: "Check email and paper", needs: "read email inbox" }, { key: "pay", title: "Pay bills", needs: "make payments" }], t1);
+assert.deepEqual(t2.map((w) => [w.name, w.step]), [["read email inbox", "Check email and paper"], ["make payments", "Pay bills"]], "a step's new words replace its old ones, and a need goes with its step");
+assert.deepEqual(talk([{ key: "gather", title: "Check email", }, { key: "pay", title: "Pay bills" }], t2).map((w) => w.name), ["read email inbox", "make payments"], "a step the reply said nothing new about keeps its need");
+assert.deepEqual(wantedAfter([{ name: "print labels", step: "Print" }], [], [{ key: "p", title: "Print" }]).map((w) => w.name), ["print labels"], "a need kept before steps had keys matches by title");
 
 // cleanDraft keeps the name of a tool, action or kind OPERATOR doesn't have, and a "you" step's needs; a known tool that's only not connected isn't one
 const cat = { tools: { shopify_orders: { kind: "read", label: "Shopify orders" }, klaviyo_campaign_draft: { kind: "action", label: "Klaviyo draft" } }, models: new Set(["m1"]) } as unknown as Catalog;
@@ -138,7 +149,7 @@ assert.deepEqual(draft.wanted.map((w) => w.name).sort(), ["instagram post", "pho
 assert.ok(!draft.wanted.some((w) => /klaviyo/.test(w.name)), "a tool OPERATOR has but isn't connected is not a tool it lacks");
 assert.ok(!draft.map.steps.some((st) => "needs" in st), "needs never reaches the map");
 assert.match(read("core/job-chat-rules.ts"), /naming the tool or service it would take/, "the chat asks a reply to name what an owner's step would need");
-assert.match(read("core/job-chat.ts"), /await addWanted\(id, cleaned\.wanted\)\.catch\(/, "a reply's wanted tools are kept on its draft, never stopping the reply");
+assert.match(read("core/job-chat.ts"), /if \(reply\.map\) await keepWanted\(id, cleaned\.wanted, map\.steps\)\.catch\(/, "a reply's wanted tools are kept on its draft, never stopping the reply");
 assert.match(read("core/job-drafts.ts"), /keep\("claude", "", map, left, by, wanted\)/, "draft_job keeps them too");
 assert.match(read("core/job-drafts.ts"), /\/wanted\/\.test\(error\.message\)/, "before the migration a draft is kept without them");
 const mig = read("supabase/migrations/20270315090000_job_draft_wanted.sql");
