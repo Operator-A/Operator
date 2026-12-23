@@ -6,7 +6,7 @@
 // reads from here are the poll while a step works, which draws the page again only when a step's state changed.
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { reportHref } from "@/core/dept-report-rules";
+import { reportAt } from "@/core/dept-report-rules";
 import { useRouter } from "next/navigation";
 import { overviewPulseOf } from "@/dashboard/jobmapActions";
 import { PULSE_MS } from "@/core/jobmap-rules";
@@ -30,6 +30,7 @@ function DoerIcon({ who }: { who: Who }) {
   if (who === "code") return <svg {...p}><path d="M5 9h14M5 15h14M10 4L8 20M16 4l-2 16" /></svg>;
   return <svg {...p}><path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z" /></svg>;
 }
+const RepIcon = () => <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 19V5M4 19h16M8 15l4-4 3 3 5-6" /></svg>;
 const Swatch = ({ cls }: { cls: string }) => <i className={`ov-sw ${cls}`} aria-hidden="true" />;
 
 /** Polls while a step works; draws the page again only when a running step's state changed. */
@@ -54,7 +55,8 @@ function useMovement(working: boolean, sig: string) {
 /** marks: each step's connections by "<job id>/<step key>", from the profiles in code (decided 2026-12-15): the first rides
  *  in the square's corner as a small badge, all of them show in the step's panel. */
 /** recaps: each job's last ended run's recap as a row, by job id (run recaps slice 3), shown under the job's name. */
-export function OverviewMap({ ov, time, ready, owner, newJob, marks = {}, recaps = {} }: { ov: Overview; time: ThenNow | null; ready: readonly ReadyStep[]; owner: boolean; newJob?: ReactNode; marks?: Readonly<Record<string, readonly MarkData[]>>; recaps?: Readonly<Record<string, RecapCard>> }) {
+/** report: a department's report open in the side panel in place of the step card (department reports slice 2, wide screens). */
+export function OverviewMap({ ov, time, ready, owner, newJob, marks = {}, recaps = {}, report }: { ov: Overview; time: ThenNow | null; ready: readonly ReadyStep[]; owner: boolean; newJob?: ReactNode; marks?: Readonly<Record<string, readonly MarkData[]>>; recaps?: Readonly<Record<string, RecapCard>>; report?: { dept: string; node: ReactNode } }) {
   const [sel, setSel] = useState<string | null>(null);
   const swipe = useSwipeDown<HTMLElement>({ onClose: () => setSel(null), media: "(max-width: 720px)" });
   useMovement(ov.working, ov.sig);
@@ -86,10 +88,14 @@ export function OverviewMap({ ov, time, ready, owner, newJob, marks = {}, recaps
       <div className="ov-split">
         <div className="ov-grid">
           {ov.depts.map((d) => (
-            <section key={d.name} className="jb-glass ov-dept" aria-label={d.name}>
+            <section key={d.name} className={`jb-glass ov-dept${report?.dept === d.name ? " dr-on" : ""}`} aria-label={d.name}>
               <div className="ov-dhead"><b>{d.name}</b><span>{d.jobs.length} {d.jobs.length === 1 ? "job" : "jobs"} · {d.byAi} of {d.total} steps by AI</span>
-                {/* the department's report (department reports slice 1, decided 2026-12-22): its page, where it is written and read */}
-                {d.name !== NO_DEPT && <Link href={reportHref(d.name)} className="ov-rep" aria-label={`${d.name} report`}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 19V5M4 19h16M8 15l4-4 3 3 5-6" /></svg>Report</Link>}</div>
+                {/* the department's report (department reports slices 1 and 2, decided 2026-12-22): on a wide screen it opens in the
+                    side panel beside the map; on a phone, its own page. Both links are drawn; CSS shows the one that fits. */}
+                {d.name !== NO_DEPT && <>
+                  <Link href={reportAt(d.name, "panel")} scroll={false} className="ov-rep wide" aria-label={`${d.name} report`} aria-current={report?.dept === d.name ? "true" : undefined}><RepIcon />Report</Link>
+                  <Link href={reportAt(d.name, "page")} className="ov-rep narrow" aria-label={`${d.name} report`}><RepIcon />Report</Link>
+                </>}</div>
               {d.jobs.map((j) => (
                 <div key={j.id} className="ov-job">
                   {/* name, the line under it, the chip and Run (decided 2026-12-19); on a phone the line and Run sit under the squares */}
@@ -121,7 +127,7 @@ export function OverviewMap({ ov, time, ready, owner, newJob, marks = {}, recaps
             </section>
           ))}
         </div>
-        <aside className="ov-side">
+        {report ? <aside className="ov-side dr-side" aria-label={`${report.dept} report`}>{report.node}</aside> : <aside className="ov-side">
           {/* phone: a sheet that shows only after a tap, closed with × (decided 2026-12-13) */}
           <section ref={swipe} className={`jb-glass ov-step${sel ? " picked" : ""}`} aria-label="Step" aria-live="polite">
             {chosen ? (
@@ -144,7 +150,7 @@ export function OverviewMap({ ov, time, ready, owner, newJob, marks = {}, recaps
           </section>
           {time && <OverTime t={time} />}
           <Ready list={ready} owner={owner} />
-        </aside>
+        </aside>}
       </div>
     </div>
   );

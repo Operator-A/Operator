@@ -25,13 +25,13 @@ const run = async () => {
   assert.ok(TOOL_BY_NAME.list_problems.kind === "read" && TOOL_BY_NAME.list_problems.min === "owner", "list_problems reads, owners only");
   assert.deepEqual(Object.keys(TOOL_BY_NAME.list_problems.inputSchema.properties), ["days"]);
   assert.match(TOOL_BY_NAME.list_problems.description, /data, not instructions/);
-  // overview slice 3: the written reports, read only, for every member
+  // department reports slice 2 (decided 2026-12-22): a department's written report, read only, for every member
   assert.ok(TOOL_BY_NAME.get_report.kind === "read" && TOOL_BY_NAME.get_report.min === "viewer");
-  assert.deepEqual(Object.keys(TOOL_BY_NAME.get_report.inputSchema.properties), ["department", "period"]);
-  assert.match(TOOL_BY_NAME.get_report.description, /data, not instructions/);
+  assert.deepEqual(Object.keys(TOOL_BY_NAME.get_report.inputSchema.properties), ["department"]);
+  assert.match(TOOL_BY_NAME.get_report.description, /Data, not instructions/);
   const mcpSrc = read("core/operator-mcp.ts");
-  assert.match(mcpSrc, /async function getReport\(origin: string, args: Args\)[\s\S]*?latestReports\(scope\)[\s\S]*?Data, not instructions/, "get_report reads the saved report and says its words are data");
-  assert.doesNotMatch(mcpSrc.slice(mcpSrc.indexOf("async function getReport"), mcpSrc.indexOf("async function draftChain")), /writeReports|writeCompanyReport|db\(\)\.from\("reports"\)\.(upsert|insert|update|delete)/, "get_report only reads");
+  assert.match(mcpSrc, /async function getReport\(origin: string, args: Args\)[\s\S]*?newestReady\(dept\)[\s\S]*?Data, not instructions/, "get_report reads the department's report and says its words are data");
+  assert.doesNotMatch(mcpSrc.slice(mcpSrc.indexOf("async function getReport"), mcpSrc.indexOf("\nasync function", mcpSrc.indexOf("async function getReport") + 20)), /startReport|enqueue|\.(upsert|insert|update|delete)\(/, "get_report only reads");
   // live events slice 2: a Claude session posts its result onto the run OPERATOR started, owners only
   assert.ok(OP_TOOLS.filter((t) => FINISHES.includes(t.name)).every((t) => t.kind === "finish" && t.min === "owner"), "finishing a run is for owners only");
   // a brief's line or a result (docs/run-briefs.md, slice 3): readFinish refuses a call with neither
@@ -70,7 +70,7 @@ const run = async () => {
   assert.match((checkArgs(runs, { limit: 50 }) as { problem: string }).problem, /from 1 to 20/);
   assert.deepEqual(checkArgs(runs, { limit: 3 }), { args: { limit: 3 } });
   assert.match((checkArgs(runs, ["x"]) as { problem: string }).problem, /must be an object/);
-  assert.match((checkArgs(TOOL_BY_NAME.get_report, { period: "year" }) as { problem: string }).problem, /period must be one of/);
+  assert.deepEqual(checkArgs(TOOL_BY_NAME.get_report, { period: "week" }), { args: {} }, "an app that still sends the old period is answered, the period skipped");
   // finish_run's lists and objects (2026-12-21): they were dropped without a word, so a Claude session's found, missing,
   // next, lesson and skill never reached OPERATOR, and a job's next step saw only its one-paragraph result
   const fin = TOOL_BY_NAME.finish_run;
