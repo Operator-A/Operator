@@ -7,6 +7,7 @@ const TITLES: [string, string][] = [
   ["/jobs/teammates/", "Teammate"],
   ["/jobs/", "Job"],
   ["/jobs", "Jobs"],
+  ["/reports/", "Report"],
   ["/inbox", "Inbox"],
   ["/approvals", "Inbox"],
   ["/handbook", "Handbook"],
@@ -46,6 +47,7 @@ const PARENTS: [RegExp, string | ((m: RegExpMatchArray) => string)][] = [
   [/^\/jobs\/teammates\/[^/]+$/, "/jobs"], // a teammate: they're listed on Jobs
   [/^\/jobs\/[^/]+$/, "/jobs"], // a job or New job: back to Jobs
   [/^\/runs\/[^/]+$/, "/activity"], // a run opens from Activity
+  [/^\/reports\/[^/]+$/, "/"], // a department's report opens from the Feed (and Jobs)
   [/^\/handbook\/interview\/([^/]+)$/, (m) => `/handbook/${m[1]}`], // the interview opens from its section
   [/^\/handbook\/walk\/[^/]+$/, "/handbook/walk"],
 ];

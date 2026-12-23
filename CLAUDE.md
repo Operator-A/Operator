@@ -243,7 +243,14 @@ only customer emails any action causes are Shopify's own shipping and refund con
   only that run's own steps fenced as data; code keeps a line only when every number in it is in the run and it holds no
   link, email address or phone number, keeps it once on the run, and the card keeps code's words when it fails. It is the
   model's words and data, labelled so, never an approval; it changes nothing, starts nothing and never picks a recipient, URL,
-  product or category, and the gateway and integrations never read it (lint).
+  product or category, and the gateway and integrations never read it (lint). An approver may ask for one department's report
+  (`docs/dept-reports.md`, department reports slice 1, decided 2026-12-22; `REPORT_CAPS` in `core/dept-report-rules.ts`: $0.10 a
+  report, 20 a day per business, one writing per department, 60 runs): one `report` job, one run of the business's hidden
+  Department reports agent through `withRun`, one model turn with no tools, reading only that department's runs and its jobs'
+  titles and aims fenced as data. Every number is worked out in code; the model picks tiles only by reference, a line holding a
+  number the runs don't hold, a link, an email address or a phone number is dropped (the headline drops the report), and every
+  link is built in code from the department's own job ids. It is the model's words and data; it changes nothing, starts nothing
+  and never picks a recipient, URL, product or category, and the gateway and integrations never read it (lint).
 - Jobs (`docs/job-maps.md`, decided 2026-12-12): a job is a map of steps (a model, a tool action, code or the owner) that
   OPERATOR runs in order; in code, job maps (`core/jobmaps.ts`, `JOBMAP_CAPS` in `core/jobmap-rules.ts`: 40 steps, a run's
   budget start $5 and at most $50, $2 a step, 3 steps at once, one retry, 10 runs at once per business). Only the owner saves

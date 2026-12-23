@@ -6,6 +6,7 @@
 // reads from here are the poll while a step works, which draws the page again only when a step's state changed.
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { reportHref } from "@/core/dept-report-rules";
 import { useRouter } from "next/navigation";
 import { overviewPulseOf } from "@/dashboard/jobmapActions";
 import { PULSE_MS } from "@/core/jobmap-rules";
@@ -17,7 +18,7 @@ import { useSwipeDown } from "@/dashboard/components/sheetTouch";
 import type { MarkData } from "@/core/connection-marks";
 import type { RecapCard } from "@/core/recap-rules";
 import { RecapLine } from "@/dashboard/components/recapThumb";
-import { CHIP_WORDS, KEY_NOW, KEY_WORDS, type JobLine, NOW_WORDS, WHO_LONG, WHO_ORDER, WHO_WORDS, keyWho, type JobChip, type ReadyStep, type ThenNow, type TimeBar, type Now, type Overview, type OvStep, type Who } from "@/core/overview-rules";
+import { CHIP_WORDS, NO_DEPT, KEY_NOW, KEY_WORDS, type JobLine, NOW_WORDS, WHO_LONG, WHO_ORDER, WHO_WORDS, keyWho, type JobChip, type ReadyStep, type ThenNow, type TimeBar, type Now, type Overview, type OvStep, type Who } from "@/core/overview-rules";
 
 const CHIP_CLS: Readonly<Record<JobChip, string>> = { running: "blue", practice: "blue", yours: "you", blocked: "red", done: "green", stopped: "grey", new: "grey" };
 
@@ -86,7 +87,9 @@ export function OverviewMap({ ov, time, ready, owner, newJob, marks = {}, recaps
         <div className="ov-grid">
           {ov.depts.map((d) => (
             <section key={d.name} className="jb-glass ov-dept" aria-label={d.name}>
-              <div className="ov-dhead"><b>{d.name}</b><span>{d.jobs.length} {d.jobs.length === 1 ? "job" : "jobs"} · {d.byAi} of {d.total} steps by AI</span></div>
+              <div className="ov-dhead"><b>{d.name}</b><span>{d.jobs.length} {d.jobs.length === 1 ? "job" : "jobs"} · {d.byAi} of {d.total} steps by AI</span>
+                {/* the department's report (department reports slice 1, decided 2026-12-22): its page, where it is written and read */}
+                {d.name !== NO_DEPT && <Link href={reportHref(d.name)} className="ov-rep" aria-label={`${d.name} report`}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 19V5M4 19h16M8 15l4-4 3 3 5-6" /></svg>Report</Link>}</div>
               {d.jobs.map((j) => (
                 <div key={j.id} className="ov-job">
                   {/* name, the line under it, the chip and Run (decided 2026-12-19); on a phone the line and Run sit under the squares */}

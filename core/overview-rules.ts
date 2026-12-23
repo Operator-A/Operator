@@ -160,6 +160,9 @@ export function changedSince(j: Pick<JobIn, "steps" | "version">, run: Pick<RunI
   return keys(j.steps) !== keys(run.steps);
 }
 
+/** The group of jobs saved with no department (it has no report). */
+export const NO_DEPT = "No department";
+
 /** Every department's jobs and their steps as squares, with the counts the legend shows. */
 /** `clock`, `mayRun` and `waiting` (starts in line per job) work out each job's line (when it last ran, Run): the business's time zone, and whether the member may start runs. */
 export function overviewOf(jobs: readonly JobIn[], runs: ReadonlyMap<string, RunIn>, steps: ReadonlyMap<string, readonly StepIn[]>, allow: ReadonlySet<string> = new Set(), clock: Clock = { now: Date.now(), tz: DEFAULT_TZ }, mayRun = false, waiting: ReadonlyMap<string, number> = new Map()): Overview {
@@ -195,7 +198,7 @@ export function overviewOf(jobs: readonly JobIn[], runs: ReadonlyMap<string, Run
         : run.state === "done" || (ns.length > 0 && ns.every((n) => n === "done")) ? "done" : run.practice ? "practice" : "running";
       return { id: j.id, title: j.title, chip, href, steps: sq, line: jobLine(j, run, clock, mayRun, waiting.get(j.id) ?? 0) };
     });
-    return { name: g.name ?? "No department", jobs: out, byAi, total };
+    return { name: g.name ?? NO_DEPT, jobs: out, byAi, total };
   }).filter((d) => d.jobs.length > 0);
   return { depts, who, now, working, sig: overviewSig(live) };
 }

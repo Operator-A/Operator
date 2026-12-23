@@ -60,7 +60,8 @@ const CHIP: Readonly<Record<RunState | "new", { label: string; cls: string }>> =
 
 /** cards: each job's last run's recap as a row, by run id (run recaps slice 3); only ended runs have one. */
 export function JobsHome({ jobs, runs, steps, tz, owner, approver = false, now: nowMs = 0, me = "", waiting = new Map(), missing, view, more, cards = {}, feed, mates }: { jobs: JobRow[]; runs: Map<string, RunRow>; steps: Map<string, StepRow[]>; tz: string; owner: boolean; /** may start runs and ask about them */ approver?: boolean; /** the page's clock, for when each job last ran */ now?: number; /** the member looking ("by you") */ me?: string; /** starts waiting in line per job */ waiting?: ReadonlyMap<string, number>; missing?: string; view: "map" | "feed"; more?: { allow: ReadonlySet<string>; time: ThenNow; ready: ReadyStep[] }; cards?: Readonly<Record<string, RecapCard>>;
-  /** the Feed (Overview feed slice 2), worked out on the page from the last 7 days' runs */ feed?: { days: FeedDay[]; filters: { key: string; label: string; n: number }[]; week: FeedWeek | null };
+  /** the Feed (Overview feed slice 2), worked out on the page from the last 7 days' runs */ feed?: { days: FeedDay[]; filters: { key: string; label: string; n: number }[]; week: FeedWeek | null;
+    /** each department's newest report (department reports slice 1) */ reports?: Readonly<Record<string, { state: "writing" | "ready" | "failed"; headline: string | null }>> };
   /** the named teammates, under the map (simpler menu, decided 2026-12-22) */ mates?: readonly TeamCard[] }) {
   const recaps = Object.fromEntries(jobs.flatMap((j) => { const r = runs.get(j.id); return r && cards[r.id] ? [[j.id, cards[r.id]]] : []; }));
   return (
@@ -75,7 +76,7 @@ export function JobsHome({ jobs, runs, steps, tz, owner, approver = false, now: 
       {!jobs.length && !missing && <div className="jb-glass jb-empty"><b>No jobs yet.</b><span>Map one job you do by hand: each step, what goes in, who does it, what comes out and when it’s done. Then try a practice run: nothing is sent.</span>{owner && <Link href="/jobs/new" className="jb-btn dark">New job</Link>}</div>}
       {view === "map" && jobs.length > 0 && <OverviewMap ov={overviewOf(jobs, runs, steps, more?.allow, { now: nowMs, tz, me }, approver, waiting)} time={more?.time ?? null} ready={more?.ready ?? []} owner={owner} newJob={owner ? <NewJobPlus /> : null} marks={overviewMarks(jobs, runs)} recaps={recaps} />}
       {view === "map" && mates && <TeammateList mates={mates} />}
-      {view === "feed" && jobs.length > 0 && feed && <OverviewFeed days={feed.days} filters={feed.filters} week={feed.week} canAsk={approver} />}
+      {view === "feed" && jobs.length > 0 && feed && <OverviewFeed days={feed.days} filters={feed.filters} week={feed.week} canAsk={approver} reports={feed.reports ?? {}} />}
     </div>
   );
 }

@@ -4722,6 +4722,88 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
 .jc-boxw .tk-boxrow { padding: 0 4px; }
 .rf-by { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 32px; font-size: 12px; color: var(--mut); }
 
+/* Department reports (department reports slice 1, the approved mockup's phone board, decided 2026-12-22): the report page
+   (Results, Job runs, Suggestions), its writing screen, the Feed's department card and the pill that follows you across
+   pages. dr- classes only; inside .of they take the Feed's card and tile colours, light and dark. */
+.dr { --dr-good: #1F7A52; --dr-bad: #B4361C; --dr-blue: #3B4CC0; --dr-fin: #3FB27F; --dr-stop: #B9B9C6; }
+:root[data-theme="dark"] .dr, :root[data-theme="dark"] .dr-dock, :root[data-theme="dark"] .dr-feedcard { --dr-good: #7FE0B0; --dr-bad: #FFB596; --dr-blue: #AEB8FF; --dr-fin: #7FE0B0; --dr-stop: #5A5A66; }
+.dr-head .jb-title p { color: var(--dr-blue, #3B4CC0); font-weight: 600; font-size: 14px; }
+.dr-pill { all: unset; cursor: pointer; box-sizing: border-box; height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--jb-line); display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-size: 14px; font-weight: 600; white-space: nowrap; color: var(--jb-ink, var(--ink)); }
+.dr-pill.dark { background: var(--jb-dark); color: var(--jb-on-dark); border-color: var(--jb-dark); }
+.dr-pill:disabled { opacity: .6; cursor: default; }
+.dr-pill:focus-visible, .dr-lk:focus-visible, .dr-x:focus-visible, .ov-rep:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.dr-lab { font-size: 13px; font-weight: 600; color: var(--of-mut, var(--mut)); } .dr-lab.res { color: var(--dr-good); } .dr-lab.sug { color: var(--dr-blue); }
+.dr-small { font-size: 12.5px; color: var(--of-mut, var(--mut)); line-height: 1.4; }
+.dr-err { margin: 0; font-size: 13px; color: #C2410C; } :root[data-theme="dark"] .dr-err { color: #FFB596; }
+.dr-note { font-size: 13.5px; line-height: 1.45; color: var(--jb-ink2, var(--ink2)); }
+.dr-card, .dr-sec, .dr-feedcard { border-radius: 24px; background: var(--of-card, var(--jb-solid)); padding: 18px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 10px 40px rgba(20, 20, 26, .06); }
+.dr-card, .dr-feedcard { align-items: flex-start; animation: of-rise .35s ease-out; }
+.dr-feedcard { margin: 12px 0 0; --of-card: var(--jb-solid); box-shadow: inset 0 0 0 1px rgba(124, 140, 248, .35), 0 10px 40px rgba(20, 20, 26, .06); }
+:root[data-theme="dark"] .dr-feedcard { background: #1A1A2E; box-shadow: inset 0 0 0 1px rgba(174, 184, 255, .28); }
+.dr-teaser { font-size: 16px; line-height: 1.35; }
+.dr-lk { all: unset; cursor: pointer; font-size: 13.5px; font-weight: 600; color: var(--dr-blue, #3B4CC0); }
+.of-hint { margin: 10px 6px 0; font-size: 13px; color: var(--of-mut); }
+.dr .jb-head, .dr-card, .dr-report, .dr-writing { width: 100%; max-width: 680px; align-self: center; box-sizing: border-box; }
+.dr-report { display: flex; flex-direction: column; gap: 12px; }
+.dr-meta { margin: 0 6px; font-size: 12px; color: var(--of-mut, var(--mut)); }
+.dr-headline { margin: 0; font-size: 20px; line-height: 1.3; font-weight: 700; letter-spacing: -.01em; }
+.dr-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.dr-tile { border-radius: 14px; background: var(--of-tile, var(--jb-grey)); padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.dr-tile b { font-size: 22px; overflow-wrap: anywhere; } .dr-tile span { font-size: 12px; color: var(--of-mut, var(--mut)); }
+.dr-tile .dr-chg { font-weight: 600; } .dr-chg.good { color: var(--dr-good); } .dr-chg.bad { color: var(--dr-bad); }
+.dr-h4 { margin: 4px 0 0; font-size: 13px; font-weight: 600; color: var(--of-mut, var(--mut)); }
+.dr-means { margin: 0; padding: 0 0 0 18px; display: flex; flex-direction: column; gap: 9px; font-size: 14.5px; line-height: 1.45; color: var(--jb-ink2, var(--ink2)); }
+.jb .dr-src, .jb .dr-lk { color: var(--dr-blue); }
+.dr-src { font-size: 12.5px; font-weight: 600; text-decoration: none; white-space: nowrap; color: var(--dr-blue); }
+.dr-job { display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px solid var(--jb-line); }
+.dr-jtop { display: flex; gap: 8px; align-items: center; } .dr-jt { flex: 1; min-width: 0; font-size: 14px; font-weight: 700; color: inherit; text-decoration: none; }
+.dr-jtop .dr-small { white-space: nowrap; }
+.dr-dots, .dr-key { display: flex; gap: 3px; } .dr-dots i { width: 14px; height: 14px; border-radius: 4px; }
+.dr-dots i.f, .dr-key i.f { background: var(--dr-fin); } .dr-dots i.s, .dr-key i.s { background: var(--dr-stop); }
+.dr-key { gap: 12px; font-size: 11.5px; color: var(--of-mut, var(--mut)); } .dr-key i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; }
+.dr-sug { border-radius: 18px; background: color-mix(in srgb, var(--jb-ink, var(--ink)) 3%, transparent); border: 1px solid var(--jb-line); padding: 14px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.dr-sug b { font-size: 15.5px; line-height: 1.35; }
+.dr-stop { display: flex; gap: 6px; align-items: center; max-width: 100%; } .dr-where { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dr-kind { flex: none; font-size: 12px; font-weight: 700; border-radius: 999px; padding: 3px 9px; }
+.dr-kind.you { background: rgba(255, 138, 91, .16); color: var(--dr-bad); } .dr-kind.change { background: rgba(124, 140, 248, .16); color: var(--dr-blue); } .dr-kind.new { background: rgba(63, 178, 127, .16); color: var(--dr-good); }
+.dr-act { height: 40px; font-size: 13.5px; }
+/* writing: runs fly into a page that writes itself; the stages tick as the worker reaches them */
+.dr-writing { display: flex; flex-direction: column; gap: 20px; padding: 8px 8px 32px; }
+.dr-anim { position: relative; height: 230px; border-radius: 24px; background: var(--of-card, var(--jb-solid)); overflow: hidden; box-shadow: 0 10px 40px rgba(20, 20, 26, .06); }
+.dr-fly { position: absolute; left: 18px; font-size: 11.5px; font-weight: 600; padding: 5px 10px; border-radius: 999px; background: var(--of-tile, var(--jb-grey)); color: var(--jb-ink2, var(--ink2)); white-space: nowrap; animation: dr-fly 3.2s ease-in-out infinite; }
+.dr-doc { position: absolute; right: 18px; top: 28px; width: 150px; height: 174px; border-radius: 16px; background: #fff; padding: 16px 14px; box-sizing: border-box; display: flex; flex-direction: column; gap: 9px; box-shadow: 0 0 0 1px rgba(20, 20, 26, .08); animation: dr-glow 2s ease-in-out infinite; }
+:root[data-theme="dark"] .dr-doc { background: #F2F2F7; }
+.dr-doc-h { height: 10px; width: 70%; border-radius: 4px; background: #0B0B12; }
+.dr-doc-t { display: flex; gap: 6px; } .dr-doc-t span { flex: 1; height: 30px; border-radius: 6px; background: #DADDFB; }
+.dr-wr { height: 7px; border-radius: 4px; background: #B9B9C6; animation: dr-write 2.4s ease-out infinite; }
+.dr-wtext { display: flex; flex-direction: column; gap: 4px; } .dr-wtext b { font-size: 20px; line-height: 1.3; } .dr-wtext span { font-size: 14px; line-height: 1.45; color: var(--of-mut, var(--mut)); }
+.dr-stages { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 12px; }
+.dr-stages li { display: flex; align-items: center; gap: 12px; font-size: 14.5px; color: var(--of-mut, var(--mut)); opacity: .7; }
+.dr-stages li.done, .dr-stages li.now { color: inherit; opacity: 1; }
+.dr-sdot { flex: none; width: 22px; height: 22px; border-radius: 99px; display: grid; place-items: center; box-sizing: border-box; border: 2px solid var(--jb-line); }
+.dr-stages li.done .dr-sdot { background: var(--dr-fin); border-color: var(--dr-fin); color: #0B0B12; } .dr-stages li.now .dr-sdot { border: 0; }
+.dr-spin { flex: none; width: 14px; height: 14px; border-radius: 99px; border: 2px solid rgba(124, 140, 248, .3); border-top-color: var(--dr-blue, #3B4CC0); animation: dr-spin .9s linear infinite; box-sizing: border-box; }
+.dr-keep { align-self: stretch; }
+@keyframes dr-fly { 0% { opacity: 0; transform: translate(-40px, 0) scale(.9); } 20% { opacity: 1; transform: none; } 80% { opacity: 1; transform: translate(120px, 40px) scale(.6); } 100% { opacity: 0; transform: translate(130px, 46px) scale(.5); } }
+@keyframes dr-write { 0% { width: 8%; } 100% { width: var(--w); } }
+@keyframes dr-spin { to { transform: rotate(360deg); } }
+@keyframes dr-rise { from { opacity: 0; transform: translate(-50%, 8px); } }
+@keyframes dr-glow { 50% { box-shadow: 0 0 0 6px rgba(124, 140, 248, .14); } }
+/* the pill that follows you across pages while a report writes, then says it is ready */
+.dr-dock { --dr-blue: #3B4CC0; position: fixed; z-index: 60; left: 50%; transform: translateX(-50%); bottom: 16px; width: min(560px, calc(100vw - 24px)); box-sizing: border-box; border-radius: 999px; padding: 8px 8px 8px 18px; display: flex; align-items: center; gap: 10px;
+  background: var(--jb-solid, #fff); color: var(--ink); box-shadow: 0 10px 30px rgba(20, 20, 26, .18), inset 0 0 0 1px rgba(124, 140, 248, .35); animation: dr-rise .3s ease-out;
+  --jb-dark: #14141A; --jb-on-dark: #fff; --jb-line: rgba(20, 20, 26, .12); }
+:root[data-theme="dark"] .dr-dock { background: #23233A; color: #F2F2F7; box-shadow: 0 10px 30px rgba(0, 0, 0, .5), inset 0 0 0 1px rgba(174, 184, 255, .3); --jb-dark: #F2F2F4; --jb-on-dark: #14141A; --jb-line: rgba(255, 255, 255, .2); }
+.dr-ready { width: 10px; height: 10px; border-radius: 99px; background: #3FB27F; flex: none; } :root[data-theme="dark"] .dr-ready { background: #7FE0B0; }
+.dr-dtext { flex: 1; min-width: 0; font-size: 13.5px; line-height: 1.3; display: flex; flex-direction: column; } .dr-dtext span { color: var(--mut); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dr-dock .dr-pill { height: 40px; font-size: 13.5px; }
+.dr-x { all: unset; cursor: pointer; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 999px; color: var(--mut); flex: none; }
+/* phones: the floating pill names the report (setPhoneTitle), so the page's own title hides and Write again sits at the right */
+@media (max-width: 720px) { .dr-head .jb-title { display: none; } .dr-head { justify-content: flex-end; } .dr-head .dr-pill { height: 40px; } }
+/* the Report link on each department of the Jobs map */
+.ov-rep { margin-left: auto; align-self: center; display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--jb-line); font-size: 13px; font-weight: 600; color: inherit; text-decoration: none; }
+@media (prefers-reduced-motion: reduce) { .dr-fly, .dr-wr, .dr-spin, .dr-doc, .dr-card, .dr-feedcard, .dr-dock { animation: none !important; } }
+
 /* Saved rules for departments and jobs (saved rules slice 1, docs/rules.md), to the approved mockup: the Handbook's
    Departments tiles, a department's rules page and a job's rules page, desktop and phone. */
 .jb-chip.acc { background: var(--acc-soft); color: var(--acc-ink); }

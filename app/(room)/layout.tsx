@@ -24,6 +24,8 @@ import { ThinkingRoot } from "@/dashboard/components/thinking";
 import { thinkingView } from "@/dashboard/thinking";
 import { THINKING_START } from "@/core/thinking-rules";
 import { NAV_TOP } from "@/dashboard/nav-rules";
+import { ReportDock } from "@/dashboard/components/deptReport";
+import { liveReports } from "@/core/dept-reports";
 
 // a message to Avery (the Company page) or to a head (a department page) is a run on that page. Every Control Room page
 // has the same limit (click-speed slice 5): Vercel groups pages with the same settings into one function, so a click
@@ -33,8 +35,10 @@ export const maxDuration = 300;
 export default async function RoomLayout({ children }: { children: React.ReactNode }) {
   // one round for everything the frame shows (card 202, docs/speed.md); a bad session still redirects before anything is drawn
   // the thinking model switcher (docs/thinking-model.md): the pick and every model's cost, in the same round
-  const [floor, jar, biz, me, broken, mine, thinking] = await Promise.all([getFloor(), cookies(), loadBusiness().catch(() => UNKNOWN_BUSINESS), requireSession(), alertCount().catch(() => 0), requireSession().then((m) => myBusinesses(m, "")),
-    requireSession().then((m) => thinkingView(atLeast(m.role, "owner"))).catch(() => ({ model: null, picked: null, effort: THINKING_START.effort, canEdit: false, groups: [] }))]);
+  // department reports (slice 1): the ones started in the last 30 minutes, for the pill that follows you across pages
+  const [floor, jar, biz, me, broken, mine, thinking, reports] = await Promise.all([getFloor(), cookies(), loadBusiness().catch(() => UNKNOWN_BUSINESS), requireSession(), alertCount().catch(() => 0), requireSession().then((m) => myBusinesses(m, "")),
+    requireSession().then((m) => thinkingView(atLeast(m.role, "owner"))).catch(() => ({ model: null, picked: null, effort: THINKING_START.effort, canEdit: false, groups: [] })),
+    liveReports().catch(() => [])]);
   // the business menu (business switcher slice 1): every business this sign-in can open, the current one checked
   const bizRows = mine.map((b) => (b.current ? { ...b, name: biz.name, initials: initials(biz.name) } : b));
   const canAddBiz = atLeast(me.role, "owner");
@@ -126,6 +130,7 @@ export default async function RoomLayout({ children }: { children: React.ReactNo
           </SideMenu>
           <main className="main"><CompactWatch />{children}</main>
           <LiveRefresher runs={recent} />
+          <ReportDock initial={reports} />
         </div>
         </ThinkingRoot>
         </MenuRoot>
