@@ -26,7 +26,11 @@ job saved with that department label (`job_maps.department`) and is laid out in 
   (`/jobs?report=<department>`), the map still usable; a toast says when a report written there is ready. On a phone it opens
   the report page.
 - **The report page**, `/reports/<department>`: Write a report, the writing screen, then the report. On a phone the back
-  arrow goes to the Feed.
+  arrow goes to the Feed. From 900px wide (desktop report page, decided 2026-12-23) it is one 1,056px column: the title row
+  holds the range picker (one segmented control) and Write again; Results spans the column (the headline's first sentence
+  bold, `reportLead`; tile labels without their unit tag, `tileLabel`; each change as an arrow chip, `changeWay`); then What
+  it means and Job runs sit left of Your goals and Earlier reports, and Suggestions close it two by two. Narrower, and in the
+  Jobs side panel, the same cards stack: Results, goals, what it means, job runs, suggestions, earlier reports.
 - **Earlier reports**: up to 5 earlier finished reports are listed under a report; `?id=<report>` opens one, marked as an
   earlier report with a link to the newest.
 - **Claude**: MCP `get_report` reads these reports: one department's newest finished report, or with no department where

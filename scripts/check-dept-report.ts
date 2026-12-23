@@ -22,7 +22,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import {
   RANGES, RANGE_WORDS, REPORT_CAPS, REPORTER_PREFIX, REPORT_TRIGGER, changeWords, jobRows, rangeStart, readDays, readDept, readRange, readSince, reportAt, readReport, readSay, readStoredReport, reportHref, reportNumbers, reportProblem, reportPrompt, reportRecord,
   resultNumbers, shownState, stageWords, sugHref, readSavedNumbers, youAct, type InJob, type InRun,
-  agoWords, countSince, feedCardState, newRunsWords, reportEnd, splitHeadline,
+  agoWords, countSince, feedCardState, newRunsWords, reportEnd, splitHeadline, reportLead, tileLabel, changeWay,
 } from "../core/dept-report-rules";
 import { GOAL_CAPS, GOAL_WORDS, goalLines, goalView, measureSay, readGoal, type GoalRow, type SavedNumber } from "../core/dept-goal-rules";
 import { phoneParent, phoneTitle } from "../dashboard/phone-header-rules";
@@ -331,5 +331,23 @@ assert.match(read("app/(room)/page.tsx"), /runsSince\(r\)/, "the Feed counts run
 assert.match(read("core/dept-reports.ts"), /export async function runsSince[\s\S]{0,900}\.eq\("practice", false\)\.neq\("state", "running"\)/, "practice and running runs don't count");
 assert.match(css, /@container \(min-width: 560px\)/, "the buttons sit side by side once the card is wide");
 assert.match(css, /:root\[data-theme="dark"\] \.dr-feedcard \{/, "the card has its own dark look");
+
+// 5. the desktop report page (decided 2026-12-23)
+assert.deepEqual(reportLead("Cash is $9.39, about 0.2 months of runway. The weekly note for Dec 15 to 21 shows no revenue or orders, though sessions rose from 4 to 14."),
+  { lead: "Cash is $9.39, about 0.2 months of runway.", rest: "The weekly note for Dec 15 to 21 shows no revenue or orders, though sessions rose from 4 to 14." }, "the first sentence is the lead; $9.39 and 0.2 don't cut it");
+assert.deepEqual(reportLead("Cash is thin; runway is under a month."), { lead: "Cash is thin.", rest: "Runway is under a month." }, "one sentence falls back to the Feed card's cut");
+assert.deepEqual(reportLead("Sales up. Orders are flat this month."), { lead: "Sales up. Orders are flat this month.", rest: "" }, "a lead too short to stand alone isn't cut");
+assert.deepEqual(reportLead("Orders held steady at 12 this month. Ok."), { lead: "Orders held steady at 12 this month. Ok.", rest: "" }, "a rest too short isn't cut");
+assert.equal(tileLabel("Cash ($)"), "Cash"); assert.equal(tileLabel("Now sessions"), "Sessions"); assert.equal(tileLabel("Net burn per 30d ($)"), "Net burn per 30d");
+assert.equal(tileLabel("Runway months"), "Runway months"); assert.equal(tileLabel("Now"), "Now", "a bare Now stays"); assert.equal(tileLabel("Click rate (%)"), "Click rate");
+assert.equal(changeWay("up from $45.96"), "up"); assert.equal(changeWay("down from 5"), "down"); assert.equal(changeWay("same all range"), "flat"); assert.equal(changeWay("one reading"), null);
+const page = read("dashboard/components/deptReport.tsx");
+assert.match(page, /className=\{where === "page" \? "dp jb of dr dr-page" : "dr dr-panel"\}/, "only the report page gets the wide layout; the Jobs side panel stays one column");
+assert.match(page, /\{where === "page" && again\}/, "on the page, Write again and the ranges sit in the title row");
+assert.match(page, /<div className="dr-cols">[\s\S]*className="dr-col dr-left"[\s\S]*className="dr-col dr-right"[\s\S]*\{goals\}[\s\S]*\{past\}/, "two sides: what it means and job runs, then goals and earlier reports");
+assert.match(css, /\.dr-cols, \.dr-col \{ display: contents; \}/, "narrow screens fold the two sides back into one column");
+assert.match(css, /\.dr-res \{ order: 1; \} \.dr-goals \{ order: 2; \} \.dr-meanssec \{ order: 3; \} \.dr-runs \{ order: 4; \} \.dr-sugs \{ order: 5; \} \.dr-past \{ order: 6; \}/, "the phone keeps the report's order");
+assert.match(css, /@media \(min-width: 900px\) \{\n  \.dr-page \{ --dr-w: 1056px;/, "the wide layout starts at 900px");
+assert.match(read("app/(room)/layout.tsx"), /label: "Connections", count: connect \? String\(connect\) : undefined, hint:/, "the sidebar shows what to connect as a count badge, not words that run into the label");
 
 console.log("check:dept-report ok");

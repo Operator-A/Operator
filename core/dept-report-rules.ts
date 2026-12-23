@@ -399,6 +399,34 @@ export function splitHeadline(raw: string): { lead: string; rest: string } {
   return { lead: /[.!?]$/.test(head) ? head : `${head}.`, rest: tail.charAt(0).toUpperCase() + tail.slice(1) };
 }
 
+/**
+ * The report page's headline (desktop report page, decided 2026-12-23): its first sentence bold, the rest lighter. A sentence
+ * ends at ". ", "! " or "? " before a capital (so "$9.39" or "0.2 mo" never cut it); with no such end it falls back to the
+ * Feed card's cut (splitHeadline). A lead too short to stand alone, or a rest under 8 characters, isn't cut.
+ */
+export function reportLead(raw: string): { lead: string; rest: string } {
+  const t = raw.trim().replace(/\s+/g, " ");
+  const m = /[.!?] (?=[A-Z0-9$])/.exec(t);
+  if (m && m.index >= 12 && t.length - m.index - 2 >= 8) return { lead: t.slice(0, m.index + 1), rest: t.slice(m.index + 2) };
+  return splitHeadline(t);
+}
+
+/** A tile's label as shown: without the unit tag in brackets the number already shows ("Cash ($)" is "Cash") or a leading
+ * "Now" ("Now sessions" is "Sessions"). The label is code's words, from the saved number's key. */
+export function tileLabel(label: string): string {
+  const t = label.replace(/\s*\((?:\$|%|#|usd)\)\s*$/i, "").replace(/^now\s+(?=\S)/i, "").trim();
+  return t ? t.charAt(0).toUpperCase() + t.slice(1) : label;
+}
+
+/** Which way a tile's change points, from code's own change words ("up from …", "down from …", "same all range"). */
+export function changeWay(change: string): "up" | "down" | "flat" | null {
+  const c = change.trim().toLowerCase();
+  if (c.startsWith("up")) return "up";
+  if (c.startsWith("down")) return "down";
+  if (c.startsWith("same")) return "flat";
+  return null;
+}
+
 /** How long ago, in words: "just now", "5 minutes ago", "2 hours ago", "yesterday", "6 days ago". */
 export function agoWords(iso: string | null, now: number): string | null {
   const t = iso ? Date.parse(iso) : NaN;

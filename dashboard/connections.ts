@@ -287,10 +287,10 @@ export const usersOf = (id: ConnId, grants: Grants) => Object.keys(grants).filte
 
 
 /** Agents whose saved setup has a tool that needs this check. */
-/** The sidebar's note on Connections: tools an agent uses that aren't set up yet, as setup to do, not a fault. */
-export function toConnect(health: Record<IntegrationId, boolean>, grants: Grants): string | undefined {
-  const n = CONNECTIONS.filter((c) => !c.builtIn && !isSetUp(c, health) && usersOf(c.id, grants).length > 0).length;
-  return n ? `${n} to connect` : undefined;
+/** The sidebar's count on Connections: tools a job step uses that aren't set up yet, as setup to do, not a fault (a small
+ * badge since the report page redesign, decided 2026-12-23: the words ran into the label). */
+export function toConnect(health: Record<IntegrationId, boolean>, grants: Grants): number {
+  return CONNECTIONS.filter((c) => !c.builtIn && !isSetUp(c, health) && usersOf(c.id, grants).length > 0).length;
 }
 
 export function usersOfCheck(c: Connection, k: Check, grants: Grants): string[] {
