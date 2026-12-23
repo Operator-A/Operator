@@ -91,7 +91,7 @@ function Sheet({ view, setView, at, close }: { view: ThinkingView; setView: (v: 
                 const on = r.id === view.model;
                 return (
                   <button key={r.id} type="button" className={`tk-row${on ? " on" : ""}`} aria-pressed={on} disabled={!g.keyed || !view.canEdit} onClick={() => save(r.id, view.effort)}>
-                    <span><b>{r.label}</b><span>{g.keyed ? `${r.files} · ${r.cost[view.effort]}` : `Needs a ${g.maker} key`}</span></span>
+                    <span><b>{r.label}</b><span>{r.good} · {g.keyed ? r.cost[view.effort] : `needs a ${g.maker} key`}</span></span>
                     {on && <i className="tk-on" aria-hidden="true">{CHECK}</i>}
                   </button>
                 );
