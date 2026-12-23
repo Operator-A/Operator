@@ -19,7 +19,7 @@ import { BY_HAND, JOBMAP_CAPS, readMap, type JobMap } from "@/core/jobmap-rules"
 import { cleanDraft, parseDraftText, type DraftTool } from "@/core/job-draft-rules";
 import { BLANK_LINE, CHAT_TRIGGER, JOB_CHAT_CAPS, JOB_LINE, OPEN_CHATS, SAVED_LINE, chatPrompt, chatStepCap, chatWrites, diffMaps, handNotes, keepOwnKinds, putBack, libraryIntro, openChatOf, readMessage, readReply, undoable, type ChatTurn, type OpenChat, type StoredChange, type TurnRole } from "@/core/job-chat-rules";
 import { JOB_DRAFT_CAPS } from "@/core/job-draft-rules";
-import { addWanted, drafter, loadDraft, missing } from "@/core/job-drafts";
+import { keepWanted, drafter, loadDraft, missing } from "@/core/job-drafts";
 import { getJob, saveJob, type JobRow } from "@/core/jobmaps";
 import { orgTz } from "@/core/tz";
 
@@ -249,7 +249,7 @@ export async function talk(p: { draftId: string | null; text: unknown; live?: un
   const saved = await db().from("job_drafts").update({ map, left_out: cleaned.left }).eq("id", id);
   if (saved.error) return { ok: false, id, turns, text: missing(saved.error.message) };
   // what it wanted that OPERATOR has no tool for, counted by the problems feed (docs/problems.md); never stops the reply
-  await addWanted(id, cleaned.wanted).catch(() => undefined);
+  if (reply.map) await keepWanted(id, cleaned.wanted, map.steps).catch(() => undefined);
   const put = await db().from("job_draft_turns").insert({ draft_id: id, role: "operator", text: reply.reply, ask: reply.ask, chips: reply.chips, change, run_id: run.runId }).select(COLS).single();
   if (put.error || !put.data) return { ok: false, id, turns, text: missingTurns(put.error?.message ?? "The reply wasn’t kept.") };
   await touch(id);
