@@ -250,7 +250,10 @@ only customer emails any action causes are Shopify's own shipping and refund con
   titles and aims fenced as data. Every number is worked out in code; the model picks tiles only by reference, a line holding a
   number the runs don't hold, a link, an email address or a phone number is dropped (the headline drops the report), and every
   link is built in code from the department's own job ids. It is the model's words and data; it changes nothing, starts nothing
-  and never picks a recipient, URL, product or category, and the gateway and integrations never read it (lint).
+  and never picks a recipient, URL, product or category, and the gateway and integrations never read it (lint). A department's
+  goals (slice 3, `GOAL_CAPS` in `core/dept-goal-rules.ts`: 6 per department) are set and dropped only by the owner on its report,
+  each measured by one number its jobs save, picked from the report's numbers, never typed; progress, pace and what is left are
+  worked out in code, the report reads them fenced as data, and a goal never changes a job, cap or what a step may do.
 - Jobs (`docs/job-maps.md`, decided 2026-12-12): a job is a map of steps (a model, a tool action, code or the owner) that
   OPERATOR runs in order; in code, job maps (`core/jobmaps.ts`, `JOBMAP_CAPS` in `core/jobmap-rules.ts`: 40 steps, a run's
   budget start $5 and at most $50, $2 a step, 3 steps at once, one retry, 10 runs at once per business). Only the owner saves

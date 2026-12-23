@@ -4981,3 +4981,20 @@ a.rl-src:hover { text-decoration: none; }
 /* a rule's foot (saved rules slice 2): where it came from, then how many runs read it this month */
 .rl-foot { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .rl-used { font-size: 12px; color: var(--mut); }
+
+/* Department reports slice 3: Your goals on the report (the approved mockup's goal rows: title and where it stands, a bar, a note) */
+.dr-goals { display: flex; flex-direction: column; }
+.dr-goal { display: flex; flex-direction: column; gap: 6px; padding: 10px 0; border-top: 1px solid var(--jb-line, var(--line)); --dr-gc: var(--of-mut, var(--mut)); }
+.dr-goal.good { --dr-gc: var(--dr-good); } .dr-goal.bad { --dr-gc: var(--dr-bad); } .dr-goal.off { --dr-gc: var(--dr-stop); }
+.dr-gtop { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; } .dr-gtop span { min-width: 0; overflow-wrap: anywhere; } .dr-gtop b { white-space: nowrap; }
+.dr-gbar { height: 6px; border-radius: 99px; background: var(--of-tile, var(--jb-grey)); overflow: hidden; } .dr-gbar i { display: block; height: 6px; border-radius: 99px; background: var(--dr-gc); }
+.dr-goal.off .dr-gbar i { width: 0 !important; }
+.dr-gnote { font-size: 12.5px; line-height: 1.4; color: var(--dr-gc); }
+.dr-glink { border: 0; background: none; padding: 0; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--of-mut, var(--mut)); text-decoration: underline; cursor: pointer; }
+.dr-gadd { align-self: flex-start; margin-top: 8px; }
+.dr-gform { display: flex; flex-direction: column; gap: 10px; padding: 12px; margin-top: 8px; border-radius: 14px; background: var(--of-tile, var(--jb-grey)); }
+.dr-gform label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; font-weight: 600; color: var(--of-mut, var(--mut)); min-width: 0; }
+.dr-gform input { font: inherit; font-size: 16px; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--jb-line, var(--line)); background: var(--bg, #fff); color: inherit; min-width: 0; }
+.dr-grow { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.dr-gacts { display: flex; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 380px) { .dr-grow { grid-template-columns: 1fr; } }

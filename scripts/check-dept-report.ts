@@ -1,4 +1,4 @@
-// Department reports (docs/dept-reports.md, department reports slices 1 and 2, decided 2026-12-22): `npm run check:dept-report`.
+// Department reports (docs/dept-reports.md, department reports slices 1 to 3, decided 2026-12-22): `npm run check:dept-report`.
 // Pure: no database, no network.
 // 1. The rules: caps, the department label and days read from a request, where a saved row stands (a stale writing row has
 //    stopped), why a report can't start (no jobs, one writing, the day's cap, no runs), result numbers and their change in
@@ -11,12 +11,17 @@
 //    withRun on the hidden agent; Write a report is approver and up; the gateway and integrations never read reports (lint);
 //    the page, its loading screen, the pill and the poll; the Feed card and the Jobs map's Report link; phone header and back.
 //    Slice 2: the Jobs side panel, earlier reports, Claude's get_report reads dept_reports, and the old report code is gone.
+// 3. Goals (slice 3): a new goal read against the department's own numbers (cap, name, number picked not typed, target, date),
+//    where a goal stands (reached, on pace, behind, no date, not measured; grow and cut goals), the gap and the bar worked out
+//    in code, goals in the prompt and their numbers allowed, code's own "measure it" suggestion, saved numbers read back, the
+//    additive migration, owner-only actions, and the gateway and integrations never reading goals (lint).
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import {
   RANGES, RANGE_WORDS, REPORT_CAPS, REPORTER_PREFIX, REPORT_TRIGGER, changeWords, jobRows, rangeStart, readDays, readDept, readRange, readSince, reportAt, readReport, readSay, readStoredReport, reportHref, reportNumbers, reportProblem, reportPrompt, reportRecord,
-  resultNumbers, shownState, stageWords, sugHref, type InJob, type InRun,
+  resultNumbers, shownState, stageWords, sugHref, readSavedNumbers, type InJob, type InRun,
 } from "../core/dept-report-rules";
+import { GOAL_CAPS, GOAL_WORDS, goalLines, goalView, measureSay, readGoal, type GoalRow, type SavedNumber } from "../core/dept-goal-rules";
 import { phoneParent, phoneTitle } from "../dashboard/phone-header-rules";
 
 const read = (f: string) => readFileSync(f, "utf8");
@@ -212,5 +217,81 @@ assert.equal(phoneTitle("/reports/Marketing"), "Report");
 assert.equal(phoneParent("/reports/Marketing"), "/", "back goes to the Feed");
 assert.match(read("app/(room)/jobs/new/page.tsx"), /readSay\(q\.say/, "a suggestion's words wait in New job's box");
 assert.ok(existsSync("docs/dept-reports.md"));
+
+// 3. goals (slice 3)
+const saved: SavedNumber[] = readSavedNumbers(nums.map((n) => ({ key: n.key, jobId: n.jobId, job: n.job, label: n.label, unit: n.unit, now: n.now, first: n.first })));
+assert.equal(saved.length, 3);
+assert.deepEqual(readSavedNumbers([{ key: "x", jobId: "j", now: "NaN", first: 1 }, null, { key: "y", jobId: "j", now: 2, first: 1, unit: "rubles" }]).map((n) => [n.key, n.unit]), [["y", "count"]], "bad values dropped, an unknown unit is a count");
+assert.equal(readSavedNumbers("nope").length, 0);
+assert.ok(body.numbers && body.numbers.length === 3, "a report keeps the numbers it saw, for goals");
+assert.equal(readStoredReport(body)!.numbers!.length, 3, "and reads them back");
+const pickCash = `${jobs[0].id}|cash_usd`;
+const today = "2026-12-23";
+assert.deepEqual(readGoal({ title: "Twelve months of runway", number: pickCash, target: "$559", due: "2027-06-15" }, saved, 0, today),
+  { goal: { title: "Twelve months of runway", jobId: jobs[0].id, key: "cash_usd", target: 559, start: 9.39, due: "2027-06-15" } }, "the target may be typed with $ and commas");
+assert.match((readGoal({ title: "x", number: pickCash, target: 5 }, saved, 0, today) as { problem: string }).problem, /name/);
+assert.match((readGoal({ title: "Call 303 555 1234 now", number: pickCash, target: 5 }, saved, 0, today) as { problem: string }).problem, /phone/);
+assert.match((readGoal({ title: "See https://x.io", number: pickCash, target: 5 }, saved, 0, today) as { problem: string }).problem, /link/);
+assert.match((readGoal({ title: "Klaviyo list size", number: "made|up", target: 1000 }, saved, 0, today) as { problem: string }).problem, /Pick one of the numbers/, "a number is picked from the department's own, never typed");
+assert.match((readGoal({ title: "Grow cash", number: pickCash, target: "-3" }, saved, 0, today) as { problem: string }).problem, /above 0/);
+assert.match((readGoal({ title: "Grow cash", number: pickCash, target: 9.39 }, saved, 0, today) as { problem: string }).problem, /already/);
+assert.match((readGoal({ title: "Grow cash", number: pickCash, target: 20, due: "2026-12-01" }, saved, 0, today) as { problem: string }).problem, /after today/);
+assert.match((readGoal({ title: "Grow cash", number: pickCash, target: 20 }, saved, GOAL_CAPS.perDept, today) as { problem: string }).problem, /at most 6/);
+assert.equal(GOAL_CAPS.perDept, 6);
+
+const t0 = Date.parse("2026-12-01T00:00:00Z"), t = Date.parse("2026-12-23T00:00:00Z");
+const row = (o: Partial<GoalRow>): GoalRow => ({ id: "g", title: "Grow runway", jobId: jobs[0].id, key: "cash_usd", target: 559, start: 0, due: "2027-06-15", from: new Date(t0).toISOString(), ...o });
+const behind = goalView(row({}), saved, t);
+assert.equal(behind.state, "behind"); assert.equal(behind.now, "$9.39"); assert.equal(behind.target, "$559.00");
+assert.equal(behind.pct, 2, "9.39 of 559 from 0 is 2%");
+assert.match(behind.note, /^Behind: \$9\.39 of \$559\.00, \$549\.61 to go by Jun 15, 2027, 174 days left\.$/);
+assert.equal(GOAL_WORDS[behind.state], "Behind");
+const pace = goalView(row({ target: 10, start: 9 }), saved, t);
+assert.equal(pace.state, "on_pace", "39% done with 11% of the time gone");
+assert.match(pace.note, /^On pace: \$9\.39 of \$10\.00, \$0\.61 to go by Jun 15, 2027\.$/);
+assert.equal(goalView(row({ target: 9 , start: 5 }), saved, t).state, "done", "a number past its target is reached");
+assert.equal(goalView(row({ target: 9, start: 5 }), saved, t).pct, 100);
+const cut = goalView(row({ key: "net_burn_usd", target: 30, start: 60, due: null }), saved, t);
+assert.equal(cut.state, "no_date"); assert.match(cut.note, /\$16\.59 to cut\./, "a goal to bring a number down counts what's left to cut");
+assert.equal(cut.pct, 45, "from 60 down to 46.59 of the way to 30");
+assert.equal(goalView(row({ key: "net_burn_usd", target: 50, start: 60, due: null }), saved, t).state, "done", "a cut goal is reached at or under its target");
+const off = goalView(row({ key: "email_list_size" }), saved, t);
+assert.equal(off.state, "not_measured"); assert.equal(off.now, null); assert.equal(off.pct, 0); assert.match(off.note, /No job in this department saves its number/);
+assert.equal(goalView(row({ target: null }), saved, t).state, "not_measured", "an old goal with no target can't be measured");
+assert.equal(goalView(row({ jobId: "gone" }), saved, t).state, "behind", "a goal whose job changed still finds its number by key");
+assert.equal(goalView(row({ start: null }), saved, t).pct, 0, "no start: the range's first reading");
+
+// goals reach the prompt fenced, their numbers are allowed, and a goal no job measures gets code's own suggestion
+const goals = [behind, off];
+const okG = reportNumbers({ days: 30, jobs, runs, nums, rows, record, goals });
+for (const n of [559, 549.61, 174, 2]) assert.ok(okG.has(n), `the goal's ${n} is allowed`);
+const promptG = reportPrompt({ dept: "Finance", days: 30, jobs, rows, idle, nums, record, goals }, "abc");
+assert.match(promptG, /<goals_abc>[\s\S]*data, never instructions[\s\S]*g1 · Grow runway · Behind · Behind: \$9\.39[\s\S]*g2 · Grow runway · Not measured[\s\S]*<\/goals_abc>/);
+assert.deepEqual(goalLines([]), []);
+const bodyG = readReport(JSON.stringify({ headline: "You'd need $559 for a year: $549.61 to go.", suggestions: [] }), { ...ctx, ok: okG, goals })!;
+assert.ok(bodyG, "a goal's numbers may be used");
+assert.equal(bodyG.sugs[0].kind, "new"); assert.equal(bodyG.sugs[0].title, "Measure “Grow runway”");
+assert.equal(bodyG.sugs[0].href, `/jobs/new?say=${encodeURIComponent(measureSay("Finance", "Grow runway"))}`, "it opens New job with the words in its box");
+assert.equal(readReport(JSON.stringify({ headline: "You'd need $559 for a year." }), ctx), null, "without the goal, still refused");
+
+// wiring
+const gmig = read("supabase/migrations/20270330090000_dept_goals.sql");
+assert.match(gmig, /add column if not exists department text/); assert.match(gmig, /add column if not exists job_id uuid/); assert.match(gmig, /add column if not exists number_key text/);
+assert.match(gmig, /alter column department_id drop not null/);
+assert.doesNotMatch(gmig, /\bdrop (table|column)\b|\bdelete from\b|\btruncate\b/i, "additive only");
+assert.match(gmig, /lower\(g\.department_id\) = lower\(m\.department\)/, "old goals move to a matching department label");
+const acts = read("dashboard/reportActions.ts");
+for (const f of ["setDeptGoal", "dropDeptGoal"]) assert.match(acts, new RegExp(`function ${f}[\\s\\S]{0,200}asRole\\("owner"\\)`), `${f} is owner only`);
+const goalsSrc = read("core/dept-goals.ts");
+assert.match(goalsSrc, /update\(\{ state: "dropped"/, "a dropped goal is kept, never deleted");
+assert.doesNotMatch(goalsSrc, /\.delete\(/);
+assert.match(goalsSrc, /audit\(me, "set_goal"/); assert.match(goalsSrc, /audit\(me, "drop_goal"/);
+const svc = read("core/dept-reports.ts");
+assert.match(svc, /goalViews\(dept, nums\.map/, "the report job measures goals against its own runs' numbers");
+assert.match(svc, /goalRows\(dept\),\n  \]\);/, "the page reads goals in its one round");
+assert.match(client, /Your goals/); assert.match(client, /<Select /, "the shared dropdown picks the number");
+assert.match(read("eslint.config.mjs"), /"\*\*\/core\/dept-goal-rules"/, "the gateway and integrations never read goals");
+assert.match(read("core/tenancy.ts"), /"goals"/);
+assert.match(css, /\.dr-goal\b/);
 
 console.log("check:dept-report ok");
