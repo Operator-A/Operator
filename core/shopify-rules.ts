@@ -443,3 +443,17 @@ export const CORE_SHOPIFY: readonly ShopifyQuery[] = [
     },
   },
 ];
+
+/** Open orders by Shopify's own fulfillment status (Open orders): shipped and restocked ones don't count; on-hold ones by number. */
+export interface OpenCounts { unfulfilled: number; partial: number; onHold: string[] }
+export function openCounts(orders: readonly { name: string; displayFulfillmentStatus: string }[]): OpenCounts {
+  const out: OpenCounts = { unfulfilled: 0, partial: 0, onHold: [] };
+  for (const o of orders) {
+    const s = o.displayFulfillmentStatus;
+    if (s === "FULFILLED" || s === "RESTOCKED") continue;
+    if (s === "ON_HOLD") out.onHold.push(o.name);
+    else if (s === "PARTIALLY_FULFILLED") out.partial++;
+    else out.unfulfilled++;
+  }
+  return out;
+}

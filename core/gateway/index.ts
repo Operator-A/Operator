@@ -174,53 +174,6 @@ async function refuseList(listId: string) {
   try { return refuseCampaignTo(listId, await klaviyoLists()); } catch (e) { return `Klaviyo's lists couldn't be read to check the list: ${e instanceof Error ? e.message.slice(0, 160) : String(e)}`; }
 }
 
-// ---- The Bookkeeper's proposals (expense_docs.proposal_*) become actions
-
-interface ProposalRow {
-  id: string; mercury_txn_id: string; date: string; merchant: string; amount_usd: number; status: string;
-  receipt_path: string | null; source: string | null; receipt_json: { merchant?: string | null; total_usd?: number | null; date?: string | null } | null;
-  proposal_attach: boolean; proposal_category_id: string | null; proposal_category: string | null; proposal_memo: string | null;
-}
-
-/** Turns every expense_docs proposal that has no open action into one approval per charge. Idempotent. */
-export async function queueBookkeeperProposals(runId?: string | null) {
-  await expireStale();
-  const { data, error } = await db().from("expense_docs")
-    .select("id, mercury_txn_id, date, merchant, amount_usd, status, receipt_path, source, receipt_json, proposal_attach, proposal_category_id, proposal_category, proposal_memo")
-    .eq("proposal_status", "proposed").not("mercury_txn_id", "is", null).order("date", { ascending: false }).limit(200);
-  if (error) throw new Error(`Gateway: could not read proposals: ${error.message}`);
-  const rows = (data ?? []) as ProposalRow[];
-  if (!rows.length) return { queued: 0, refused: 0 };
-  const { data: acts } = await db().from("agent_actions").select("target, status, result_json").eq("tool", ANNOTATE).in("target", rows.map((r) => r.mercury_txn_id));
-  const open = new Set((acts ?? []).filter((a) => ["proposed", "approved", "executing"].includes(a.status)).map((a) => a.target));
-  const attached = new Set((acts ?? []).filter((a) => (a.result_json as { attached?: boolean } | null)?.attached).map((a) => a.target));
-  let queued = 0, refused = 0;
-  for (const r of rows) {
-    if (open.has(r.mercury_txn_id) || r.status === "personal" || r.status === "not_needed") continue;
-    const args: AnnotateArgs = {};
-    if (r.proposal_attach && r.receipt_path && !attached.has(r.mercury_txn_id)) { args.attach = true; args.receipt_path = r.receipt_path; }
-    if (r.proposal_category_id) { args.category_id = r.proposal_category_id; args.category = r.proposal_category ?? undefined; }
-    if (r.proposal_memo) args.note = r.proposal_memo;
-    if (!args.attach && !args.category_id && !args.note) continue;
-    const parts = [args.attach && "receipt", args.category_id && "category", args.note && "memo"].filter(Boolean) as string[];
-    const read = r.receipt_json;
-    const res = await propose({
-      agentId: "bookkeeper", runId, tool: ANNOTATE, target: r.mercury_txn_id, args,
-      actionType: parts.join("+"),
-      title: `${r.merchant} · $${Number(r.amount_usd).toFixed(2)} · ${r.date}`,
-      reasoning: args.attach && read
-        ? `Receipt found in Gmail: ${read.merchant ?? "?"}, $${read.total_usd ?? "?"} on ${read.date ?? "?"}. Matched in code on exact amount, date within the window and merchant name.`
-        : args.category_id ? "No category in Mercury yet. Suggested from Mercury's own category list." : undefined,
-      preview: { date: r.date, merchant: r.merchant, amount_usd: Number(r.amount_usd), receipt_path: args.attach ? r.receipt_path : null, category: args.category ?? null, note: args.note ?? null },
-    });
-    if (res.status === "queued" || res.status === "scheduled") {
-      queued++;
-      await db().from("expense_docs").update({ proposal_action_id: res.actionId }).eq("id", r.id);
-    } else if (res.status === "refused") refused++;
-  }
-  return { queued, refused };
-}
-
 // ---- Decisions
 
 /** Drafts a lead didn't check in time go to the owner, saying so. */
@@ -231,51 +184,6 @@ export async function releaseOverdueChecks(now = new Date()) {
       .eq("id", r.id).eq("review_status", "waiting");
   }
   return (data ?? []).length;
-}
-
-/** Drafts waiting for this agent's check, oldest first, with whether each may still be sent back. */
-export async function draftsToCheck(reviewer: string) {
-  await releaseOverdueChecks();
-  const { data, error } = await db().from("approvals").select("id, agent_id, title, reasoning, preview, created_at, review_due, agent_actions(tool, target)")
-    .eq("status", "pending").eq("reviewer_agent_id", reviewer).eq("review_status", "waiting").order("created_at", { ascending: true }).limit(20);
-  if (error) throw new Error(error.message);
-  const rows = (data ?? []).map((r) => {
-    const act = (Array.isArray(r.agent_actions) ? r.agent_actions[0] : r.agent_actions) as { tool: string; target: string } | null;
-    return { id: r.id as string, agentId: r.agent_id as string, title: r.title as string, reasoning: r.reasoning as string | null, preview: r.preview as Record<string, unknown>, createdAt: r.created_at as string, due: r.review_due as string, tool: act?.tool ?? "", target: act?.target ?? "" };
-  });
-  const sentBack = await sentBackBefore(rows.map((r) => ({ tool: r.tool, target: r.target })));
-  return rows.map((r) => ({ ...r, canSendBack: !sentBack.has(`${r.tool}|${r.target}`) }));
-}
-
-/** Tool and target pairs a lead already sent back once: the next draft for them can only get a note. */
-async function sentBackBefore(pairs: { tool: string; target: string }[]) {
-  if (!pairs.length) return new Set<string>();
-  const { data } = await db().from("agent_actions").select("tool, target").eq("status", "sent_back").in("target", [...new Set(pairs.map((p) => p.target))]);
-  return new Set((data ?? []).map((r) => `${r.tool}|${r.target}`));
-}
-
-/**
- * A lead's check on one draft (docs/org-chart.md, slice 4), saved after the lead's run finishes. A note
- * stays on the card for the owner. A send-back closes the draft without counting as the owner's decision, and
- * the caller proposes a lesson for the agent that wrote it (the owner keeps or discards it). A lead never approves,
- * rejects or edits: the draft's words and target stay exactly as they were.
- */
-export async function leadReview(approvalId: string, reviewer: string, verdict: "note" | "send_back", note: string): Promise<{ result: "noted" | "gone" } | { result: "sent_back"; agentId: string; title: string }> {
-  const now = new Date().toISOString();
-  const { data: ap } = await db().from("approvals").select("id, action_id, agent_id, title, agent_actions(tool, target)")
-    .eq("id", approvalId).eq("status", "pending").eq("reviewer_agent_id", reviewer).eq("review_status", "waiting").maybeSingle();
-  if (!ap) return { result: "gone" };
-  const act = (Array.isArray(ap.agent_actions) ? ap.agent_actions[0] : ap.agent_actions) as { tool: string; target: string } | null;
-  const once = act ? (await sentBackBefore([act])).has(`${act.tool}|${act.target}`) : true;
-  if (verdict === "note" || once) {
-    const { data } = await db().from("approvals").update({ review_status: "noted", review_note: note, review_at: now }).eq("id", approvalId).eq("review_status", "waiting").select("id").maybeSingle();
-    return { result: data ? "noted" : "gone" };
-  }
-  const { data } = await db().from("approvals").update({ status: "sent_back", review_status: "sent_back", review_note: note, review_at: now, decided_at: now, decided_by: `${reviewer} (lead)`, reject_reason: note })
-    .eq("id", approvalId).eq("status", "pending").eq("review_status", "waiting").select("id").maybeSingle();
-  if (!data) return { result: "gone" };
-  await db().from("agent_actions").update({ status: "sent_back", decided_at: now, reason: `Sent back by its lead: ${note}` }).eq("id", ap.action_id).eq("status", "proposed");
-  return { result: "sent_back", agentId: ap.agent_id as string, title: ap.title as string };
 }
 
 /** Pending items older than approval_expiry_hours expire, so nothing is applied from an old view of the world. */

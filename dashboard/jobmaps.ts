@@ -40,13 +40,6 @@ import { taskFacts } from "@/core/claude-tasks";
 import { isStepReport, type StepPage } from "@/core/job-report-rules";
 import { defaultJobPage } from "@/core/job-pages";
 
-/** The named seats a fixed action is held to, in words: "the Bookkeeper and CFO agents". */
-const SEAT_WORDS: Readonly<Record<string, string>> = { bookkeeper: "Bookkeeper", cfo: "CFO", wholesale_hunter: "lead finder" };
-const seatWords = (a: readonly string[] | string | null | undefined) => {
-  const n = (Array.isArray(a) ? a : []).map((x) => SEAT_WORDS[x] ?? x);
-  return n.length ? `the ${n.join(" and ")} agent${n.length > 1 ? "s" : ""}` : "no one";
-};
-const firstSentence = (s: string) => (s.match(/^.*?[.!?](\s|$)/)?.[0] ?? s).trim();
 
 /** What preflight checks against, read now: models with a key, tools whose connection is set up, and real runs on. */
 export async function preflightFacts(signedIn = true): Promise<PreflightFacts> {
@@ -172,7 +165,6 @@ export async function editorMenu(): Promise<EditorMenu> {
   // reads, then the report tools a step may tick: code delivers those after the step, with no approval card
   const readsAll = menu.tools.filter((t) => ((t.kind === "read" || t.kind === "calculate") && !NOT_IN_JOBS.has(t.group)) || (t.kind === "report" && isStepReport(t.id)));
   const acts = menu.tools.filter((t) => t.kind === "action" && t.agents === "granted");
-  const fixed = menu.tools.filter((t) => t.kind === "action" && t.agents !== "granted");
   const connFor = (t: (typeof menu.tools)[number]): string => (t.kind === "calculate" ? NEED_CONN[t.needs.find((n) => NEED_CONN[n]) ?? ""] ?? t.conn : t.conn);
   const groups = new Map<string, ToolGroupView>();
   const customConns = new Map(custom.conns.map((c) => [c.id as string, c]));
@@ -193,8 +185,6 @@ export async function editorMenu(): Promise<EditorMenu> {
   };
   for (const t of readsAll) add(t, "reads");
   for (const t of acts) add(t, "writes");
-  // a write only named seats may hold (a rule in code): shown, never pickable
-  for (const t of fixed) groupOf(connFor(t))?.cantWrite.push({ name: t.id, label: t.label, line: firstSentence(t.detail), why: `A rule in code lets only ${seatWords(t.agents)} hold it, so no job step can.` });
   // a hosted server's own tools: the read-only ones the owner may turn on, the rest never
   for (const [server, x] of lists) {
     const conn = CONNECTIONS.find((c) => c.mcp === server)?.id;

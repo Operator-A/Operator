@@ -89,7 +89,7 @@ only customer emails any action causes are Shopify's own shipping and refund con
   to the address on the lead's row, never one in the proposal; right before each send the gateway reads the
   lead and suppressions again, searches Gmail for a stop reply from that address (saved as a suppression; no
   read sign-in, no send) and checks the caps (a breach pauses it back to Ask me); code adds a stop line under
-  every email, and the body holds no links. Emails to the owner (brief, alerts) are reports, not
+  every email, and the body holds no links. Emails to the owner (job results, alerts) are reports, not
   gateway actions: they go only through `integrations/email.ts`, which has no recipient
   argument and sends to the business's owner email (Settings, always one of its owners' sign-in
   addresses).
@@ -290,6 +290,10 @@ only customer emails any action causes are Shopify's own shipping and refund con
   the agent's words and data, and nothing in a talk approves, sends or changes the draft; Revise with this sends it back with
   the approver's own lines as the note. An edited or sent-back draft is not clean for Allow. A lesson from an edit or a note
   waits for a person's Keep like any other.
+- Agent-era code removed (decided 2026-12-23, `docs/job-maps.md`): the receipt matcher (`core/books`, its proposal queue and
+  the Inbox's receipt photo card), the morning brief and its Notion rows, the daily-numbers report tool (the scheduler saves
+  them), and the team tools (a lead's team report, department reports and checking a team's drafts; no draft waits on a lead).
+  The `expense_docs` table stays, unread by new work.
 - Skills were removed (simpler menu slice 2, decided 2026-12-22): no page, no run list or `skill_read`, no suggestions from
   `finish_run` or a member's Claude. Their tables were dropped in slice 3.
 - Saved rules (`docs/rules.md`, decided 2026-12-22): the owner's own rules, like a CLAUDE.md, on one page per department (the

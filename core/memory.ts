@@ -13,7 +13,7 @@ import { notionPageId, notionPageText } from "@/integrations/notion";
 import { OUTSIDE_POINTER } from "@/core/pointer";
 import { NOTEBOOK_LINES, MAX_NOTE, fromOutside, cleanLeftOff, runTag } from "@/core/desk-rules";
 import { evidenceFor } from "@/core/learning";
-import { LESSON_CAPS, cleanLesson, evidenceBlock, lessonEvidence, lessonRoom, sendBackLesson, type Evidence, type KeepWhere, type LessonEvidence, type LessonItem } from "@/core/learning-rules";
+import { LESSON_CAPS, cleanLesson, evidenceBlock, lessonEvidence, lessonRoom, type Evidence, type KeepWhere, type LessonEvidence, type LessonItem } from "@/core/learning-rules";
 
 export type MemoryGroup = "crew" | "department" | "standing_order" | "focus" | "left_off" | "lesson" | "note" | "working";
 export type Keep = "next_run" | "days_7" | "days_30" | "always";
@@ -518,20 +518,6 @@ export async function saveCardLesson(agentId: string, approvalId: string, text: 
   const w = await lessonsWaiting(agentId);
   if ("problem" in lessonRoom(w.agent, w.business)) return null;
   return insertLesson(agentId, text, { by: agentId, items: [item] }, "approval", `approval:${approvalId}`, `approval ${approvalId}`);
-}
-
-/**
- * A lead's or head's send-back as a lesson for the agent that wrote the draft, through the same caps: the head's note,
- * labelled with the head's name, and the sent-back draft as its evidence. Returns false when nothing was saved.
- */
-export async function sendBackLessonFor(agentId: string, approvalId: string, title: string, note: string, headName: string): Promise<boolean> {
-  safeId(agentId);
-  const l = sendBackLesson(headName, title, note, approvalId, new Date().toISOString());
-  if (!l) return false;
-  const w = await lessonsWaiting(agentId);
-  if ("problem" in lessonRoom(w.agent, w.business)) return false;
-  await insertLesson(agentId, l.text, { by: agentId, items: l.items, head: headName.slice(0, 40) }, "approval", `approval:${approvalId}`, `approval ${approvalId}`);
-  return true;
 }
 
 /** A lesson row, for Keep and Discard. */

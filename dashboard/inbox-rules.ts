@@ -47,12 +47,12 @@ export interface InboxCard {
 }
 
 /** What an FYI is about. Each draws its own detail and names its own link (never a bare "Open"). */
-export type FyiAbout = "ops" | "database" | "photos" | "handbook" | "draft_with_lead" | "offer" | "scheduled" | "waiting" | "teammate";
+export type FyiAbout = "ops" | "database" | "handbook" | "draft_with_lead" | "offer" | "scheduled" | "waiting" | "teammate";
 
 /** The link an FYI's detail offers, in words that say where it goes. */
 export const FYI_LINK: Record<FyiAbout, string> = {
   ops: "Open the Ops check", database: "Check connections",
-  photos: "See the bookkeeper", handbook: "Open the Handbook", draft_with_lead: "See the draft",
+  handbook: "Open the Handbook", draft_with_lead: "See the draft",
   offer: "See the agent", scheduled: "See the action", waiting: "See the change", teammate: "Open Team",
 };
 

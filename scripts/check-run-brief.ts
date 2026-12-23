@@ -7,8 +7,8 @@
 // working before the migration, the run page shows the brief first and the old Summary card is gone, and the gateway and
 // integrations never read a brief.
 // Slice 2: the one line every list shows (runLine: the brief's line, an old summary laid out by code, a failed run's
-// error), the report layout (briefReport, reportParts for Notion; the morning brief still finds its Focus and watch
-// lines), get_run's brief and list_runs' line, and the old tag stripping deleted from the desk, feed and tiles.
+// error), the report layout (briefReport, reportParts for Notion),
+// get_run's brief and list_runs' line, and the old tag stripping deleted from the desk, feed and tiles.
 // Slice 3: finish_run takes the same brief from a Claude session (cut to the same caps, its plain text the result when it
 // sent none, a call with neither refused), the fire note asks for it, the session's label stays in the summary but not in
 // a line, the run page says whose words they are, and a hand-off run hands back a brief.
@@ -16,7 +16,6 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { BRIEF_CAPS, BRIEF_FIELDS, briefForMcp, briefFromText, briefOf, briefReport, briefText, cleanBrief, cut, needsYou, readBrief, reportParts, runLine, sentences, splitNotes, stripTag } from "../core/run-brief-rules";
-import { parseJudgment } from "../core/brief/rules";
 import { FIRE_BRIEF, fireNote, readFinish } from "../core/routine-rules";
 import { SESSION_TAG, sessionBrief } from "../core/run-brief-rules";
 
@@ -142,9 +141,6 @@ assert.ok(rep.startsWith("Drafted the reorder plan\n\nFound\n- Tins run out Dec 
 assert.ok(rep.includes("Next steps\n- Approve the order\n- (next run) Check stock again"));
 assert.ok(rep.endsWith("Focus: order tins today. They run out first.\n- Supplier lead time"), "the write-up goes last, as written");
 assert.ok(!rep.includes("http"), "no chips or links added by code");
-const j = parseJudgment(rep);
-assert.ok(j && j.focus.action === "Focus: order tins today".replace("Focus: ", ""), "the morning brief still finds its Focus line in the write-up");
-assert.ok(j!.watch.includes("Tins run out Dec 15"), "found lines read as watch lines");
 const parts = reportParts(rep);
 assert.deepEqual(parts.slice(0, 4), [{ kind: "text", text: "Drafted the reorder plan" }, { kind: "head", text: "Found" }, { kind: "item", text: "Tins run out Dec 15" }, { kind: "item", text: "Supplier ships Tuesdays" }]);
 assert.deepEqual(reportParts("One paragraph.\n\nAnother one."), [{ kind: "text", text: "One paragraph." }, { kind: "text", text: "Another one." }], "an old result stays paragraphs");

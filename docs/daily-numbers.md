@@ -3,7 +3,7 @@
 > **Goals removed (jobs slice 2, decided 2026-12-13).** Goal pages, the daily goal reading, the Goal progress tool, goal lines in the morning brief and the Ops check's goal row are gone; the `goals` tables stay for history, unread. See `docs/job-maps.md`. What follows about goals is history.
 
 Each morning code works out yesterday's numbers for the business and saves them in `kpi_snapshots`,
-for the morning brief (`docs/morning-brief.md`) and Week over week (`weekly_numbers`). No model touches them.
+for Week over week (`weekly_numbers`). No model touches them.
 
 ## Who saves them
 
@@ -50,7 +50,6 @@ Each row records its source in `cost_source`. A failed read leaves cost out and 
 | --- | --- |
 | `calc_daily_snapshot` | Works out one day's numbers without saving them |
 | `kpi_snapshots` | Reads the latest saved days |
-| `report_kpi_snapshot` | After a run, works out yesterday's numbers again in code and saves them |
-| `shopify_open_orders` | Open orders by Shopify's fulfillment status (also in the brief) |
+| `shopify_open_orders` | Open orders by Shopify's fulfillment status |
 
 Tests: `npm run check:daily-numbers`.

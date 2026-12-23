@@ -25,8 +25,6 @@ export interface RowView extends ToolRowData {
   summary: Summary;
   /** The step tools it is picked as in the job editor, by their labels. */
   through: string[];
-  /** A rule in code lets only these named seats hold it, so no job step may (words, e.g. "the Bookkeeper and CFO agents"). */
-  only: string | null;
   /** Text from outside the business: information, never instructions. */
   untrusted: boolean;
   /** A step can pick it in the job editor: a read or a write the catalog offers to any step. */
@@ -69,8 +67,6 @@ function catalogRows(c: Connection): ToolRowData[] {
 }
 
 /** The named seats a fixed action is held to, in words. */
-const SEAT_WORDS: Readonly<Record<string, string>> = { bookkeeper: "Bookkeeper", cfo: "CFO", wholesale_hunter: "lead finder" };
-export const seatWords = (a: readonly string[]) => (a.length ? `the ${a.map((x) => SEAT_WORDS[x] ?? x).join(" and ")} agent${a.length > 1 ? "s" : ""}` : "no one");
 
 /** `floor` is the crew floor's promise (time zone and health), so the floor, the jobs, the levels and the statuses read in one round. */
 export async function connPage(c: Connection, floor: Promise<CrewFloor>): Promise<ConnPage> {
@@ -108,14 +104,12 @@ export async function connPage(c: Connection, floor: Promise<CrewFloor>): Promis
         if (def) steps.push({ jobId: s.jobId, job: s.job, key: s.key, step: s.step, write: true, use: levelUse(effectiveLevel(s.doer && def.becomes ? level.get(`${s.doer}:${def.becomes}`) : undefined)) });
       } else if (r.kind === "read" && s.tools.some((t) => ids.has(t))) steps.push({ jobId: s.jobId, job: s.job, key: s.key, step: s.step, write: false, use: "allow" });
     }
-    const restricted = [...new Set(defs.flatMap((t) => (Array.isArray(t.agents) && t.agents.length ? t.agents : [])))];
     const pickable = defs.some((t) => (r.kind === "write" ? t.kind === "action" && t.agents === "granted" : r.kind === "read" && (t.kind === "read" || t.kind === "calculate")));
     return {
       ...r, steps,
       // "for some steps" only when the steps that use it differ; which ones is shown beside
       summary: summarize(steps.map((u) => u.use), r.code, r.kind === "report"),
       through: defs.map((t) => t.label),
-      only: restricted.length && !pickable ? seatWords(restricted) : null,
       untrusted: defs.some((t) => !t.trusted),
       pickable,
       extra: r.by.some(isHostedToolId),

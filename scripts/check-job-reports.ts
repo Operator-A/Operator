@@ -4,9 +4,10 @@
 // goes under the step's own page (only the owner's save picks it, checked with Notion, its title read from there) or the
 // default page on Connections › Notion; a real start checks that page again. A chat about the job never adds or drops them.
 // And the wiring: the editor lists them with the reads, the Notion connection holds the default, the save and the start
-// check pages, and the run passes the page to the runner. No database, no network.
+// check pages, and the run passes the page to the runner. Slice 3: the agent-era leftovers (receipt matcher, photo card,
+// morning brief, daily-numbers report tool, team tools, named-seat writes) are gone. No database, no network.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { TOOL_LIST } from "../core/tools/catalog";
 import { DEFAULT_PAGE, NOTION_REPORT, STEP_REPORTS, afterWords, defaultPageOf, isStepReport, pageFor, pageLabel, pageProblem, pagesToCheck, readStepPage } from "../core/job-report-rules";
 import { NOTION_HREF, preflight, readMap, type Catalog, type JobMap, type ModelStep, type PreflightFacts } from "../core/jobmap-rules";
@@ -25,7 +26,7 @@ for (const id of STEP_REPORTS) {
   assert.equal(t!.kind, "report", `${id} is a report tool: code delivers it, no approval card`);
   assert.ok(!t!.agents, `${id} isn't held to named seats`);
 }
-assert.ok(isStepReport("report_leads") && !isStepReport("report_morning_brief") && !isStepReport("report_books_sync") && !isStepReport("gmail_search_mail"));
+assert.ok(isStepReport("report_leads") && !isStepReport("handbook_draft") && !isStepReport("desk_save") && !isStepReport("gmail_search_mail"));
 assert.equal(TOOL_LIST.find((x) => x.id === "report_email_owner")!.label, "Email me the result");
 assert.match(TOOL_LIST.find((x) => x.id === NOTION_REPORT)!.detail, /step's own Notion page, or the default page on Connections › Notion/);
 
@@ -61,7 +62,7 @@ const cat: Catalog = {
   tools: {
     gmail_search_mail: { kind: "read", label: "Search mail" }, report_notion_page: { kind: "report", label: "Write a Notion page" },
     report_email_owner: { kind: "report", label: "Email me the result" }, report_leads: { kind: "report", label: "Add leads to the leads list" },
-    report_morning_brief: { kind: "report", label: "Send the morning brief" }, gmail_draft_lead: { kind: "action", label: "Draft an email to a lead" },
+    handbook_draft: { kind: "report", label: "Stage a handbook draft" }, gmail_draft_lead: { kind: "action", label: "Draft an email to a lead" },
   },
   models: new Set(["claude-sonnet-5-5"]),
 };
@@ -74,7 +75,7 @@ const step = (x: Record<string, unknown> = {}) => ({ title: "Find bills", kind: 
   assert.deepEqual(s.page, { id: ID, label: "Bills" });
   const lean = readMap({ title: "Bills", steps: [step({ tools: ["gmail_search_mail"], page: { id: ID } })] }, cat).map.steps[0] as ModelStep;
   assert.equal(lean.page, undefined, "a page is kept only on a step that writes a Notion page");
-  assert.match(readMap({ title: "Bills", steps: [step({ tools: ["report_morning_brief"] })] }, cat).problems.join(" "), /Send the morning brief isn't a tool a step can use/, "other report tools stay code's own");
+  assert.match(readMap({ title: "Bills", steps: [step({ tools: ["handbook_draft"] })] }, cat).problems.join(" "), /Stage a handbook draft isn't a tool a step can use/, "other report tools stay code's own");
   const act = readMap({ title: "Leads", steps: [step({ kind: "action", tools: ["report_leads"], action: "gmail_draft_lead", page: `https://www.notion.so/${ID}` })] }, cat);
   assert.deepEqual(act.problems, []);
   assert.deepEqual((act.map.steps[0] as { tools: string[] }).tools, ["report_leads"]);
@@ -128,5 +129,17 @@ assert.match(acts, /export async function notionPickJobPage[\s\S]*?asRole\("owne
 const ed = read("dashboard/components/jobsClient.tsx");
 assert.match(ed, /function PageUnder/, "the step picks where its page goes");
 assert.match(ed, /jb-chip after/, "a report tool shows as after it's done");
+
+// ---- slice 3: the agent-era leftovers are gone (decided 2026-12-23)
+for (const f of ["core/books", "core/brief", "scripts/check-books.ts", "scripts/check-brief.ts", "docs/books.md", "docs/morning-brief.md", "docs/briefs-database.md"]) assert.ok(!existsSync(f), `${f} is gone`);
+const ids = new Set(TOOL_LIST.map((t) => t.id));
+for (const t of ["report_books_sync", "report_morning_brief", "report_kpi_snapshot", "team_report", "department_reports", "team_drafts", "check_team_draft"]) assert.ok(!ids.has(t), `${t} is gone`);
+assert.ok(TOOL_LIST.filter((t) => t.kind === "action").every((t) => t.agents === "granted"), "every write is one any agent may be given");
+assert.ok(!/queueBookkeeperProposals|draftsToCheck|leadReview/.test(read("core/gateway/index.ts")), "the gateway keeps no receipt queue or lead check");
+assert.match(read("core/org.ts"), /export async function draftChecker\(agentId: string\)[\s\S]{0,120}?\{\s*void agentId;\s*return null;/, "no draft waits on a lead");
+assert.ok(!/photosWaiting|expense_docs/.test(read("dashboard/data.ts") + read("dashboard/inbox.ts") + read("dashboard/needs.ts")), "no receipt photo card");
+assert.ok(!/SEAT_WORDS|seatWords/.test(read("dashboard/jobmaps.ts") + read("dashboard/connection-page.ts")), "no write is shown as held to a named seat");
+assert.ok(!/report_morning_brief|department_reports/.test(read("packs/chief-of-staff.json")), "setup's helper has no brief or team tools");
+assert.ok(!/[Bb]rief/.test(read("dashboard/connections.ts")), "the Notion and Email tiles don't promise a brief");
 
 console.log("check:job-reports passed");
