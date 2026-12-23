@@ -10,6 +10,7 @@ import type { IntegrationId } from "./crew";
 import type { McpId } from "@/core/mcp-rules";
 import { markOfServer, type MarkData } from "@/core/connection-marks";
 import { serverRows, signInsOf } from "@/core/connection-tools-rules";
+import type { ToolStepUse } from "@/core/jobmaps";
 
 export type ConnId = "shopify" | "mercury" | "gmail" | "notion" | "klaviyo" | "analytics" | "calendar" | "mailchimp" | "woo" | "hubspot" | "apollo" | "meta" | "email" | "web" | "agents" | "control_room" | "math" | "stripe" | "quickbooks" | "square" | "github";
 /** A server the owner added by its address (docs/custom-servers.md): its id is the connection's. */
@@ -286,13 +287,22 @@ export function reachOf(agentId: string, grants: Grants): Reach[] {
 export const usersOf = (id: ConnId, grants: Grants) => Object.keys(grants).filter((a) => grants[a].some((t) => TOOL_LIST.some((x) => x.id === t && connOf(x) === id)));
 
 
-/** Agents whose saved setup has a tool that needs this check. */
-/** The sidebar's count on Connections: tools a job step uses that aren't set up yet, as setup to do, not a fault (a small
- * badge since the report page redesign, decided 2026-12-23: the words ran into the label). */
-export function toConnect(health: Record<IntegrationId, boolean>, grants: Grants): number {
-  return CONNECTIONS.filter((c) => !c.builtIn && !isSetUp(c, health) && usersOf(c.id, grants).length > 0).length;
+/** Each saved job and the tools its steps hold (reads and the one action each tool step proposes), for "used in N jobs". */
+export function jobTools(uses: readonly ToolStepUse[]): Grants {
+  const out: Grants = {};
+  for (const u of uses) out[u.jobId] = [...(out[u.jobId] ?? []), ...u.tools, ...(u.action ? [u.action] : [])];
+  return out;
 }
 
+/** The sidebar's count on Connections: connections a saved job's step uses that aren't set up yet, as setup to do, not a
+ * fault (a small badge since the report page redesign, decided 2026-12-23: the words ran into the label). It counts the
+ * same tiles the Connections page shows as Not set up with a job on them (`jobs` is `jobTools` of the saved jobs), so the
+ * two always agree: an old agent's saved setup (agents are gone, jobs decided 2026-12-12) never counts. */
+export function toConnect(health: Record<IntegrationId, boolean>, jobs: Grants): number {
+  return CONNECTIONS.filter((c) => !c.builtIn && !isSetUp(c, health) && tileChips(c, jobs).users.length > 0).length;
+}
+
+/** Agents whose saved setup has a tool that needs this check. */
 export function usersOfCheck(c: Connection, k: Check, grants: Grants): string[] {
   const need = new Set(k.tools ?? TOOL_LIST.filter((t) => connOf(t) === c.id).map((t) => t.id));
   return Object.keys(grants).filter((a) => grants[a].some((t) => need.has(t)));

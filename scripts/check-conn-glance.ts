@@ -8,7 +8,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { MCP_SERVERS, type McpId, type McpServer } from "../core/mcp-rules";
 import { TOOL_LIST } from "../core/tools/catalog";
 import { JOB_MAX, LINE_MAX, SCOPE_WORDS_MAX, SERVER_TOOL_TEXT, limitLines, mergedLog, namesLine, scopeChips, serverRows, signInKind, signInState, signInsOf, summarize, tabOf, levelUse } from "../core/connection-tools-rules";
-import { CONNECTIONS, connHref, connOfId, isConnId, tileChips } from "../dashboard/connections";
+import { CONNECTIONS, connHref, connOfId, isConnId, isSetUp, jobTools, tileChips, toConnect } from "../dashboard/connections";
 import { AI_KINDS, aiHref, isAiKind } from "../dashboard/ai-kinds";
 import { CORE_SECTIONS } from "../dashboard/settings-sections";
 
@@ -196,6 +196,20 @@ const gmailConn = CONNECTIONS.find((c) => c.id === "gmail")!;
 const anyGmailTool = serverRows(signInsOf(gmailConn), TOOL_LIST).flatMap((r) => r.by)[0];
 assert.ok(anyGmailTool && tileChips(gmailConn, { a1: [anyGmailTool] }).users.includes("a1"), "a job whose step holds any tool on a connection's sign-ins counts as using it");
 assert.ok(tileChips(gmailConn, {}).asks >= 2, "Gmail asks first for a draft and a send");
+
+// ---- the sidebar's Connections count (2026-12-23): the same tiles the page shows as Not set up with a saved job on them,
+// read from the saved jobs' steps, never an old agent's saved setup (One Two's badge said 1 from a retired agent's Mailchimp read)
+const allOff = new Proxy({}, { get: () => false }) as Parameters<typeof toConnect>[0];
+const mailchimp = CONNECTIONS.find((c) => c.id === "mailchimp")!;
+const mcTool = TOOL_LIST.find((t) => t.id === "mailchimp_results")!;
+assert.ok(mcTool && !isSetUp(mailchimp, allOff), "Mailchimp has a read and is not set up with nothing connected");
+assert.equal(toConnect(allOff, {}), 0, "no saved job uses a connection: nothing to connect");
+const used = jobTools([{ jobId: "j1", job: "Job", key: "s1", step: "Step", tools: [mcTool.id], action: null, doer: null }]);
+assert.deepEqual(used, { j1: [mcTool.id] }, "a job's tools are its steps' reads and actions");
+assert.equal(toConnect(allOff, used), 1, "a saved job's step on a connection not set up counts once");
+assert.ok(tileChips(mailchimp, used).users.length > 0, "and the page's tile names that job, so the badge and the page agree");
+const layout = readFileSync("app/(room)/layout.tsx", "utf8");
+assert.ok(/toConnect\(floor\.health, jobTools\(uses\)\)/.test(layout) && !/toConnect\([^)]*grants/.test(layout), "the sidebar counts from the saved jobs, not agents' grants");
 for (const a of AI_KINDS) { assert.ok(isAiKind(a.kind)); assert.equal(aiHref(a.kind), `/connections/ai/${a.kind}`); assert.ok(a.line.length <= 110, `${a.kind}: one short line`); }
 assert.ok(!isAiKind("shopify") && !CONNECTIONS.some((c) => (c.id as string) === "ai" || (c.id as string) === "add"), "ai and add don't clash with a connection id");
 for (const gone of ["GatewayCard", "ClaudeCard", "ModelKeysCard", "LiveEventsCard", "BEHIND_THE_SCENES", "CustomDetail", "AddServerCard", "conn-detail", "Behind the scenes"]) assert.ok(!grid.includes(gone), `grid page no longer has ${gone}`);
