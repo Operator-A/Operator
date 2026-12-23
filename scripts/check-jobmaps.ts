@@ -316,7 +316,6 @@ const rows = (states: Record<string, RunStepRow["state"]>): RunStepRow[] => map.
   assert.match(cl, /visibilityState !== "visible"/, "the pulse rests while the page is hidden");
   assert.match(cl, /p\.sig !== sig[\s\S]{0,80}router\.refresh\(\); \/\/ refresh-ok/, "the page is drawn again only when a step changed");
   assert.match(cl, /type=\{one \? "radio" : "checkbox"\}/, "a tool step picks one write; reads are ticks");
-  assert.match(read("dashboard/jobmaps.ts"), /NOT_IN_JOBS/, "tools that make no sense in a job stay out of the editor");
   const css = read("app/globals.css");
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.jb \*, \.jb \*::after \{ animation: none !important; transition: none !important; \}/, "no motion for people who ask for none");
 }

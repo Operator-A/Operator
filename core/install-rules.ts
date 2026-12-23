@@ -16,12 +16,11 @@ const granted = (t: string) => TOOLS[t]?.kind === "action" && TOOLS[t]?.agents =
 
 /**
  * What a pack's spec may not hold because it names one business's own things: Notion pages, a report page,
- * a custom server's tools, or another agent's output outside the pack (`crewIds`).
+ * or a custom server's tools.
  */
-function orgIdProblems(spec: AgentSpec, who: string, crewIds: ReadonlySet<string>): string[] {
+function orgIdProblems(spec: AgentSpec, who: string): string[] {
   const out: string[] = [];
   if (spec.notionPages.length || spec.reportPage) out.push(`${who}: a pack names no Notion pages; the owner picks them after install`);
-  for (const r of spec.readsFrom) if (!crewIds.has(r.agentId)) out.push(`${who}: reads ${r.agentId}, which isn't in the pack`);
   for (const t of spec.tools) if (isAddedToolId(t)) out.push(`${who}: ${t} is one business's own turned-on tool`);
   return out;
 }
@@ -50,7 +49,7 @@ export function crewProblems(crew: Crew): string[] {
     for (const p of problems) out.push(`agent ${a.id}: ${p}`);
     // a granted action is given only by an approver on the Tools step, never by a pack (card 250)
     for (const t of spec.tools) if (granted(t)) out.push(`agent ${a.id}: ${TOOLS[t].label} is given only by an approver on the agent's Can do toggles`);
-    out.push(...orgIdProblems(spec, `agent ${a.id}`, agents));
+    out.push(...orgIdProblems(spec, `agent ${a.id}`));
     if (crew.specs[a.id] && spec.model !== a.model) out.push(`agent ${a.id}: its spec's model isn't the agent's`);
     for (const s of crew.playbooks[a.id] ?? []) {
       if (!TOOLS[s.tool]) out.push(`agent ${a.id}: playbook step ${s.tool} isn't a tool`);

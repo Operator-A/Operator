@@ -24,13 +24,12 @@ const obj = (x: unknown): Json => (x && typeof x === "object" && !Array.isArray(
 /** A tool this server serves: code runs it, it writes nothing, and it isn't one of Claude's own server tools. */
 export const served = (t: ToolDef | undefined): t is ToolDef => !!t && (t.kind === "read" || t.kind === "calculate") && !!t.run && !onClaudeSide(t);
 
-const EMPTY_CTX: ToolCtx = { agentId: "", notionPages: [], outputSources: [] };
+const EMPTY_CTX: ToolCtx = { agentId: "", notionPages: [] };
 function ctxOf(params: Json): ToolCtx {
   const c = obj(obj(params._meta)[CTX_META]);
   return {
     agentId: typeof c.agentId === "string" ? c.agentId : "",
     notionPages: Array.isArray(c.notionPages) ? (c.notionPages as ToolCtx["notionPages"]) : [],
-    outputSources: Array.isArray(c.outputSources) ? (c.outputSources as ToolCtx["outputSources"]) : [],
     reportPage: (c.reportPage as ToolCtx["reportPage"]) ?? null,
     runId: typeof c.runId === "string" ? c.runId : null,
     granted: Array.isArray(c.granted) ? (c.granted as string[]) : undefined,

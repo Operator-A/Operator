@@ -156,8 +156,6 @@ export function pictureChoices(keys: ModelKeys): PictureChoice[] {
 
 /** A calculation belongs to the connection it reads (calc_burn_rate is Mercury's), not to "Math". */
 const NEED_CONN: Readonly<Record<string, ConnId>> = { SHOPIFY_CONNECTED: "shopify", MERCURY_CONNECTED: "mercury", ANALYTICS_CONNECTED: "analytics", KLAVIYO_CONNECTED: "klaviyo", STRIPE_CONNECTED: "stripe", QUICKBOOKS_CONNECTED: "quickbooks", SQUARE_CONNECTED: "square", META_CONNECTED: "meta" };
-/** Groups a step never reads from in a job: the agents' own tools (agents go in jobs slice 2). */
-const NOT_IN_JOBS = new Set(["agents"]);
 
 /** The hosted servers' saved tool lists (Mercury's, Klaviyo's own servers), read from their rows: no network. */
 async function hostedLists(): Promise<Map<McpId, HostedExtras>> {
@@ -175,7 +173,7 @@ export async function editorMenu(): Promise<EditorMenu> {
   const menu = builderMenu([], h, custom, keys);
   const tool = (t: (typeof menu.tools)[number]): MenuTool => ({ id: t.id, label: t.label, detail: t.detail, connected: t.connected, ...(t.kind === "report" ? { after: true as const } : {}) });
   // reads, then the report tools a step may tick: code delivers those after the step, with no approval card
-  const readsAll = menu.tools.filter((t) => ((t.kind === "read" || t.kind === "calculate") && !NOT_IN_JOBS.has(t.group)) || (t.kind === "report" && isStepReport(t.id)));
+  const readsAll = menu.tools.filter((t) => t.kind === "read" || t.kind === "calculate" || (t.kind === "report" && isStepReport(t.id)));
   const acts = menu.tools.filter((t) => t.kind === "action" && t.agents === "granted");
   const connFor = (t: (typeof menu.tools)[number]): string => (t.kind === "calculate" ? NEED_CONN[t.needs.find((n) => NEED_CONN[n]) ?? ""] ?? t.conn : t.conn);
   const groups = new Map<string, ToolGroupView>();

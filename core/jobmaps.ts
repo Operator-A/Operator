@@ -277,16 +277,16 @@ const isUuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{
 /** The hidden doer's spec: the step's own how. Only the owner's save writes it (the save is the grant). */
 function doerSpec(s: ModelStep | ActionStep | PictureStep | CompareStep | VideoStep, side: Side = "a"): AgentSpec {
   // a video step's doer holds no tools: it only makes one clip on the business's own Runway key (jobs slice 5c)
-  if (s.kind === "video") return { name: s.title, mandate: `One step of a job: ${s.title}`.slice(0, 200), directive: s.instructions, goodResult: s.doneWhen, model: s.model, effort: "low", tools: [], notionPages: [], limits: { maxSteps: 1, maxCostUsd: VIDEO_CAPS.usd }, outputName: s.title.slice(0, 80), readsFrom: [], reportPage: null };
+  if (s.kind === "video") return { name: s.title, mandate: `One step of a job: ${s.title}`.slice(0, 200), directive: s.instructions, goodResult: s.doneWhen, model: s.model, effort: "low", tools: [], notionPages: [], limits: { maxSteps: 1, maxCostUsd: VIDEO_CAPS.usd }, outputName: s.title.slice(0, 80), reportPage: null };
   // a compare step's two doers hold no tools: each only writes one draft (jobs slice 5b)
-  if (s.kind === "compare") return { name: `${s.title} (${side === "a" ? "A" : "B"})`.slice(0, 80), mandate: `One step of a job: ${s.title}`.slice(0, 200), directive: s.instructions, goodResult: s.doneWhen, model: side === "a" ? s.model : s.modelB, effort: "low", tools: [], notionPages: [], limits: { maxSteps: 1, maxCostUsd: JOBMAP_CAPS.stepUsd }, outputName: s.title.slice(0, 80), readsFrom: [], reportPage: null };
+  if (s.kind === "compare") return { name: `${s.title} (${side === "a" ? "A" : "B"})`.slice(0, 80), mandate: `One step of a job: ${s.title}`.slice(0, 200), directive: s.instructions, goodResult: s.doneWhen, model: side === "a" ? s.model : s.modelB, effort: "low", tools: [], notionPages: [], limits: { maxSteps: 1, maxCostUsd: JOBMAP_CAPS.stepUsd }, outputName: s.title.slice(0, 80), reportPage: null };
   // a picture step's doer holds no tools: it only makes pictures, kept in OPERATOR (jobs slice 5a)
-  if (s.kind === "picture") return { name: s.title, mandate: `One step of a job: ${s.title}`.slice(0, 200), directive: s.instructions, goodResult: s.doneWhen, model: s.model, effort: "low", tools: [], notionPages: [], limits: { maxSteps: 1, maxCostUsd: JOBMAP_CAPS.stepUsd }, outputName: s.title.slice(0, 80), readsFrom: [], reportPage: null };
+  if (s.kind === "picture") return { name: s.title, mandate: `One step of a job: ${s.title}`.slice(0, 200), directive: s.instructions, goodResult: s.doneWhen, model: s.model, effort: "low", tools: [], notionPages: [], limits: { maxSteps: 1, maxCostUsd: JOBMAP_CAPS.stepUsd }, outputName: s.title.slice(0, 80), reportPage: null };
   return {
     name: s.title, mandate: `One step of a job: ${s.title}`.slice(0, 200), directive: s.instructions, goodResult: s.doneWhen, model: s.model, effort: "medium",
     tools: s.kind === "action" ? [...s.tools, s.action] : [...s.tools], notionPages: [], limits: { maxSteps: RUN_LIMITS.maxSteps.default, maxCostUsd: JOBMAP_CAPS.stepUsd },
     // Write a Notion page goes under the step's own page, saved with the map; without one, the default, read when it runs
-    outputName: s.title.slice(0, 80), readsFrom: [], reportPage: s.page ? { id: s.page.id, label: s.page.label } : null,
+    outputName: s.title.slice(0, 80), reportPage: s.page ? { id: s.page.id, label: s.page.label } : null,
   };
 }
 

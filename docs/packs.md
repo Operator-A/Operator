@@ -54,7 +54,7 @@ What every pack is held to, whichever kind:
 
 - the spec passes `readSpec` with no problems and only names core's tools;
 - no action an approver grants is in a spec: an agent pack lists it in `suggests`, a department pack leaves it out;
-- no Notion pages, report page, custom server tool, or another agent's output from outside the pack: those are one
+- no Notion pages, report page or custom server tool: those are one
   business's own, picked after install;
 - a daily budget over $0 and at most `BUDGET_CEILING` ($50);
 - an agent's `number`, if any, is a metric its runs write with a short label and higher or lower is better

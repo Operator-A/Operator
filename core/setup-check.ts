@@ -56,7 +56,7 @@ function findingTool(tile: CheckTile, domains: readonly string[], held: Finding[
   const c = CHECKS[tile];
   return {
     id: "report_setup_finding", label: "File a setup finding", detail: `Files one thing about how ${c.name} is set up: a gap that matters for this business, with its steps and the help page they came from, or something already done well. Code checks it; nothing changes in ${c.name}`,
-    kind: "report", group: "agents", trusted: true, needs: [], costUsd: 0,
+    kind: "report", group: "supabase", trusted: true, needs: [], costUsd: 0,
     params: [
       { name: "severity", type: "enum", options: [...SEVERITIES], description: "broken: loses data or money now. worth_fixing: would help. good: already done well (no steps)." },
       { name: "topic", type: "text", maxLength: TOPIC_MAX, description: "A short tag for what this is about, lowercase with dots, like ga4.data_retention or ga4.purchase_tracking." },

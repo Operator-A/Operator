@@ -13,6 +13,7 @@ import { DEFAULT_PAGE, NOTION_REPORT, STEP_REPORTS, afterWords, defaultPageOf, i
 import { NOTION_HREF, preflight, readMap, type Catalog, type JobMap, type ModelStep, type PreflightFacts } from "../core/jobmap-rules";
 import { keepReports, stepSub } from "../core/job-chat-rules";
 import { cleanDraft } from "../core/job-draft-rules";
+import { readSpec } from "../core/agent-spec";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const ID = "415de33089c181df9e8fe28c963841e8";
@@ -141,5 +142,15 @@ assert.ok(!/photosWaiting|expense_docs/.test(read("dashboard/data.ts") + read("d
 assert.ok(!/SEAT_WORDS|seatWords/.test(read("dashboard/jobmaps.ts") + read("dashboard/connection-page.ts")), "no write is shown as held to a named seat");
 assert.ok(!/report_morning_brief|department_reports/.test(read("packs/chief-of-staff.json")), "setup's helper has no brief or team tools");
 assert.ok(!/[Bb]rief/.test(read("dashboard/connections.ts")), "the Notion and Email tiles don't promise a brief");
+
+// reading another agent's saved output went too: a job step reads the steps before it
+assert.ok(!ids.has("agent_output"), "agent_output is gone");
+assert.ok(readSpec({ directive: "x", model: "claude-haiku-5-5", tools: ["agent_output"] }).problems.some((p) => /not on the tool list/.test(p)), "a saved setup that still names it says so and doesn't get it");
+assert.ok(!("readsFrom" in readSpec({ directive: "x", model: "claude-haiku-5-5", tools: [], readsFrom: [{ agentId: "b_green" }] }).spec), "a setup no longer names agents to read from");
+assert.ok(TOOL_LIST.every((t) => (t.group as string) !== "agents"), "no tool sits under Your other agents");
+for (const f of ["core/runner.ts", "core/org.ts", "core/tools/catalog.ts"]) assert.ok(!/agent_outputs/.test(read(f)), `${f} neither reads nor writes saved agent outputs`);
+assert.match(read("core/shopify-webhook-rules.ts"), /agent_outputs/, "Shopify's privacy requests still cover the rows saved before");
+assert.ok(!/id: "agents"/.test(read("dashboard/connections.ts")), "the Your other agents connection is gone");
+assert.ok(!/usedBy|reportsTo/.test(read("dashboard/agentMap.ts")), "the run's map has no Used by or Reports to column");
 
 console.log("check:job-reports passed");

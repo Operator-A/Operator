@@ -117,7 +117,7 @@ assert.match(read("dashboard/components/setupCheck.tsx"), /\(up to \{usd\(SETUP_
 assert.match(run, /maxUses: HELP_USES, allowedDomains: domains/, "web search and fetch are held to the help sites");
 assert.match(run, /keepFindings\(held, fetched, howTos\.map\(\(h\) => h\.help_url\)\)/, "links are checked against the pages fetched, or a staff how-to's page");
 assert.match(run, /if \(res\.status !== "ok" \|\| !finished\) return fail\(/, "nothing is saved from a run that didn't finish");
-assert.match(run, /kind: "report", group: "agents", trusted: true, needs: \[\], costUsd: 0/);
+assert.match(run, /kind: "report", group: "supabase", trusted: true, needs: \[\], costUsd: 0/);
 assert.doesNotMatch(run, /callWriteTool|\bpropose\(/, "a check never writes to the tool itself; a fix only runs an agent, whose cards go to the gateway");
 const acts = read("dashboard/setupCheckActions.ts");
 assert.match(acts, /export async function startSetupCheck[\s\S]*?asRole\("owner"\)[\s\S]*?controlsOn\(\)[\s\S]*?connected\.has\(tile\)[\s\S]*?claimCheck[\s\S]*?after\(\(\) => withOrg\(org,/, "owner, controls, connected, one at a time, then in the background as the org");
