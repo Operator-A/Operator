@@ -104,10 +104,10 @@ export function Lessons({ lessons, since: readSince, name, deptName, tz, owner, 
           <div key={k.id} className="ls-kept">
             <span className="ls-kt">{k.text}</span>
             <span className="ls-km"><span className="dk-sub">Kept {day(k.at, tz)} · {keptWhereWords(k.kept!, name, deptName)}</span><span className="ls-sp" />
-              {/* Did it help (slice 3): before → after, worked out in code; a Handbook draft isn't loading, so it isn't weighed */}
+              {/* Did it help (slice 3): before → after, worked out in code */}
               {effect && <span className="ls-eff"><span>{effect.measure}</span><b className={`ln-tone ${effect.tone}`}>{effect.change}</b></span>}
               {/* a lesson kept for a department or everyone is the owner's to forget */}
-              {forget && k.kept !== "handbook" && (owner || !keepNeedsOwner(k.kept ?? "agent")) && <button type="button" className="dk-ghost" disabled={busy} aria-label={`Forget: ${k.text}`} onClick={() => run(() => forget(k.id), `ls-${k.id}`)}>Forget</button>}</span>
+              {forget && (owner || !keepNeedsOwner(k.kept ?? "agent")) && <button type="button" className="dk-ghost" disabled={busy} aria-label={`Forget: ${k.text}`} onClick={() => run(() => forget(k.id), `ls-${k.id}`)}>Forget</button>}</span>
           </div>
         ); })}
       </section>

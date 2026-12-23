@@ -13,7 +13,7 @@ import { DeptTiles } from "@/dashboard/components/rules";
 
 const SEG: Record<CardState, string> = { kept: "k", draft: "d", new: "", locked: "" };
 
-type Depts = { tiles: { key: string; name: string; jobs: string[]; page: RulePage | null }[]; missing: boolean };
+type Depts = { tiles: { key: string; name: string; jobs: string[]; page: RulePage | null }[]; missing: boolean; waiting?: Record<string, number> };
 
 export function HandbookView({ kept, drafts, stale, owner, products, depts }: { kept: Kept; drafts: Partial<Record<SectionId, BrandRow>>; stale: Partial<Record<SectionId, { id: string; days: number }>>; owner: boolean; depts: Depts; products: { productCollections: readonly string[]; productFields: readonly string[]; offerTerms: string | null } }) {
   const waiting = waitingList(drafts, stale);
@@ -57,7 +57,7 @@ export function HandbookView({ kept, drafts, stale, owner, products, depts }: { 
         })}
       </div>
 
-      <DeptTiles tiles={depts.tiles} missing={depts.missing} />
+      <DeptTiles tiles={depts.tiles} missing={depts.missing} waiting={depts.waiting ?? {}} />
 
       <section id="waiting" className="hb-panel" aria-label="Waiting for you">
         <b className="hb-h">Waiting for you</b>

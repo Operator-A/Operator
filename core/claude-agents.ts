@@ -67,7 +67,7 @@ export async function fireLinked(agentId: string, runId: string | undefined, han
     loadSpec(agentId),
     db().from("agents").select("name").eq("id", agentId).maybeSingle(),
     codeWorkOf(agentId),
-    loadHandbookCard(agentId).catch(() => ""),
+    loadHandbookCard().catch(() => ""),
     // its desk (agent desk slice 4): where it left off and its files' names, as data; a desk that can't be read leaves them out
     deskSummary(agentId).catch(() => null),
   ]);

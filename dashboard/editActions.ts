@@ -22,7 +22,10 @@ import { saveReaction } from "@/core/reactions";
 import { agentNames } from "@/core/org";
 import { orgId, withOrg } from "@/core/tenancy";
 import { selfOrigin } from "./aiConnect";
-import { asRole } from "./data";
+import { asRole, getTz } from "./data";
+import { atLeast } from "@/core/roles";
+import { getRunWho } from "@/core/run-who";
+import { suggestRule } from "@/core/rule-pages";
 import { applyLater, wakeJobs } from "./jobWake";
 
 interface Result { ok: boolean; text: string }
@@ -66,7 +69,7 @@ export async function approveEdited(approvalId: string, edits: Record<string, st
  * Send back for a revision (approval cards slice 2): the card closes as sent back with the approver's note, and one revise
  * run of the agent that wrote it writes revision n as a new card. Checks the member's role first.
  */
-export async function sendBackCard(approvalId: string, note: string): Promise<Result> {
+export async function sendBackCard(approvalId: string, note: string, makeRule = false): Promise<Result> {
   const { me, no } = await asRole("approver"); if (no) return no;
   if (!UUID.test(approvalId)) return { ok: false, text: "Unknown approval." };
   const words = cleanNote(note);
@@ -81,7 +84,11 @@ export async function sendBackCard(approvalId: string, note: string): Promise<Re
     revalidatePath("/", "layout");
     await audit(me, "send_back", approvalId, { chars: words.length });
     const name = (await agentNames([d.agentId]))[d.agentId] ?? "The agent";
-    return { ok: true, text: `Sent back. ${name} is writing the next revision; it comes back as a new card.${d.trust}`.trim() };
+    // Make this a rule? (saved rules slice 3): the owner's only, and only for a card a job's step made; the note waits for Keep
+    const jobId = makeRule === true && atLeast(me.role, "owner") ? (await getRunWho()).who(d.agentId).jobId : null;
+    const said = jobId ? await suggestRule({ jobId, from: "send_back", text: words, by: me.email, tz: await getTz() }) : "";
+    if (jobId) { await audit(me, "rule_suggest", jobId, { from: "send_back", approval: approvalId }); revalidatePath("/handbook", "layout"); }
+    return { ok: true, text: `Sent back. ${name} is writing the next revision; it comes back as a new card.${d.trust} ${said}`.trim() };
   } catch (e) { revalidatePath("/", "layout"); return { ok: false, text: e instanceof Error ? e.message : String(e) }; }
 }
 

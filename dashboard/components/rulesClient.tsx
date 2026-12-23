@@ -6,7 +6,8 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Toast } from "@/dashboard/components/client";
 import { Select } from "@/dashboard/components/select";
-import { addRuleTo, forgetRuleAt, saveRulesText } from "@/dashboard/ruleActions";
+import { addRuleTo, decideRuleSuggestion, forgetRuleAt, importRulesFile, saveRulesText } from "@/dashboard/ruleActions";
+import { SUGGEST_CAPS, keepChoicesFor, waitingTitle, type RuleScope } from "@/core/rule-page-rules";
 
 type Res = { ok: boolean; text: string };
 
@@ -84,5 +85,78 @@ export function RuleMenu({ scope, refId, index, text }: { scope: "dept" | "job";
       )}
       <Toast t={toast} onDone={() => setToast(null)} />
     </span>
+  );
+}
+
+/** One waiting suggestion as the page draws it (saved rules slice 3): its words, code's why, and where Keep can put it. */
+export interface WaitingView { id: string; text: string; why: string; scope: RuleScope; dept_name: string | null; from_job: { id: string; title: string } | null; source: string }
+
+/**
+ * Waiting for you (saved rules slice 3, the mockup's yellow box): each suggested rule with Keep for the department (or Keep),
+ * Only for the job it came from, and Not this. Owner only; a suggestion does nothing until it is kept.
+ */
+export function WaitingRules({ items, owner }: { items: readonly WaitingView[]; owner: boolean }) {
+  const [gone, setGone] = useState<Record<string, true>>({});
+  const [toast, setToast] = useState<Res | null>(null);
+  const [busy, start] = useTransition();
+  const shown = items.filter((w) => !gone[w.id]);
+  if (!shown.length) return <Toast t={toast} onDone={() => setToast(null)} />;
+  const decide = (id: string, how: "page" | "job" | "drop") => start(async () => {
+    setGone((g) => ({ ...g, [id]: true }));
+    let r: Res;
+    try { r = await decideRuleSuggestion(id, how); } catch (e) { r = { ok: false, text: e instanceof Error ? e.message : "Something went wrong." }; }
+    if (!r.ok) setGone((g) => { const n = { ...g }; delete n[id]; return n; });
+    setToast(r);
+  });
+  const fromRuns = shown.some((w) => w.source !== "import");
+  return (
+    <section className="rl-wait" aria-label="Rules that wait for you">
+      <div className="rl-wait-h"><b>{waitingTitle(shown.length)}</b><span>{fromRuns ? "Suggested from your runs" : "Imported"} · waits for your Keep</span></div>
+      {shown.map((w) => (
+        <div key={w.id} className="rl-wait-i">
+          <b className="rl-wait-t">{w.text}</b>
+          <span className="rl-wait-y">{w.why}</span>
+          {owner ? (
+            <div className="rl-wait-b">
+              {keepChoicesFor(w).map((c, i) => <button key={c.to} type="button" className={i ? "rl-btn2" : "rl-btn"} disabled={busy} onClick={() => decide(w.id, c.to)}><span className="rl-lg">{c.label}</span><span className="rl-sm">{c.short}</span></button>)}
+              <button type="button" className="rl-not" disabled={busy} aria-label={`Not this: ${w.text}`} onClick={() => decide(w.id, "drop")}><span className="rl-lg">Not this</span><span className="rl-sm" aria-hidden="true">×</span></button>
+            </div>
+          ) : <span className="rl-small">Only an owner keeps a rule.</span>}
+        </div>
+      ))}
+      <Toast t={toast} onDone={() => setToast(null)} />
+    </section>
+  );
+}
+
+/** Import a CLAUDE.md or SKILL.md (saved rules slice 3): paste it or pick the file; each rule line waits above for your Keep. Words only. */
+export function ImportRules({ scope, refId }: { scope: "dept" | "job"; refId: string }) {
+  const [text, setText] = useState("");
+  const [file, setFile] = useState("");
+  const [toast, setToast] = useState<Res | null>(null);
+  const [busy, start] = useTransition();
+  const pick = (f: File | undefined) => {
+    if (!f) return;
+    if (f.size > SUGGEST_CAPS.importChars * 4) { setToast({ ok: false, text: "That file is too big for a rules page." }); return; }
+    f.text().then((t) => { setText(t.slice(0, SUGGEST_CAPS.importChars + 1)); setFile(f.name); }, () => setToast({ ok: false, text: "That file couldn't be read." }));
+  };
+  const go = () => start(async () => {
+    let r: Res;
+    try { r = await importRulesFile(scope, refId, text, file); } catch (e) { r = { ok: false, text: e instanceof Error ? e.message : "Something went wrong." }; }
+    if (r.ok) { setText(""); setFile(""); }
+    setToast(r);
+  });
+  return (
+    <details className="rl-box rl-import">
+      <summary><b>Import a CLAUDE.md or SKILL.md</b><span className="rl-small">Each rule line waits for your Keep</span></summary>
+      <label className="rl-edit-l" htmlFor="rules-import">Paste it, or pick the file. Only its words are read: headings sort the rules, code blocks and links are left out.</label>
+      <textarea id="rules-import" className="rl-text rl-imp-t" value={text} maxLength={SUGGEST_CAPS.importChars} onChange={(e) => { setText(e.target.value); setFile(""); }} placeholder={"## Always\n- Keep subject lines under 45 characters."} />
+      <div className="rl-btns">
+        <label className="rl-btn2 rl-file">Pick a file<input type="file" accept=".md,.markdown,.txt,text/markdown,text/plain" onChange={(e) => pick(e.target.files?.[0])} /></label>
+        <button type="button" className="rl-btn" disabled={busy || !text.trim()} onClick={go}>{busy ? "Reading…" : "Import"}</button>
+      </div>
+      {file && <span className="rl-small">From {file}</span>}
+      <Toast t={toast} onDone={() => setToast(null)} />
+    </details>
   );
 }

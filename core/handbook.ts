@@ -1,18 +1,16 @@
 import "server-only";
 // The Handbook's store (docs/handbook.md; the brand book's store until handbook slice 1): handbook_sections, one row
-// per version of a section (About us, the Policies, the Voice sections), and one How we work page per department
-// (section 'dept' with a department_id, slice 3), read apart from the general chapters.
+// per version of a section (About us, the Policies, the Voice sections). Department pages are saved rules now
+// (docs/rules.md, saved rules slice 3): rows with section 'dept' are never read.
 // Pure rules are in core/handbook-rules.ts. Reads and writes go through db(), scoped to the current org.
 // A draft never reaches a run: only keepDraft (the owner's tap, checked with asRole by the caller) makes
 // a version count. Before the migration is applied every read here answers "nothing kept".
 import { db } from "@/core/db";
 import { orgId } from "@/core/tenancy";
 import {
-  handbookCard, checkDeptPage, checkSection, deptLinesFor, draftsOf, keptOf, nextVersion, sectionOf, DEPT_SECTION,
+  handbookCard, checkSection, draftsOf, keptOf, nextVersion, sectionOf,
   type BrandRow, type BrandSource, type Fields, type Kept, type SectionId,
 } from "@/core/handbook-rules";
-import { loadOrg } from "@/core/org";
-import { companySeat, seatOf } from "@/core/org-rules";
 
 const COLS = "id, section, version, state, fields, source, made_by, run_id, kept_at, checked_at, created_at";
 
@@ -32,67 +30,35 @@ export async function loadBook(): Promise<{ kept: Kept; drafts: Partial<Record<S
   return { kept: keptOf(rows), drafts: draftsOf(rows) };
 }
 
-type KeptRow = BrandRow & { department_id: string | null };
-const cache = new Map<string, { rows: KeptRow[]; at: number }>();
+const cache = new Map<string, { rows: BrandRow[]; at: number }>();
 const TTL_MS = 60_000;
-
-/** Every kept row, general and department pages: one indexed read, cached for a minute per business. */
-async function keptRows(): Promise<KeptRow[]> {
+/** Every kept general row: one indexed read, cached for a minute per business. */
+async function keptRows(): Promise<BrandRow[]> {
   const org = await orgId();
   const hit = cache.get(org);
   if (hit && Date.now() - hit.at < TTL_MS) return hit.rows;
-  const { data, error } = await db().from("handbook_sections").select(`${COLS}, department_id`).eq("state", "kept").limit(80);
+  const { data, error } = await db().from("handbook_sections").select(COLS).eq("state", "kept").is("department_id", null).limit(80);
   if (error && !/handbook_sections|department_id/.test(error.message)) console.error("[handbook] card", error.message);
-  const rows = error ? [] : (data ?? []) as KeptRow[];
+  const rows = error ? [] : (data ?? []) as BrandRow[];
   cache.set(org, { rows, at: Date.now() });
   return rows;
 }
 
-/**
- * The handbook card for one agent's runs, built in code from kept rows: the general chapters, plus its own
- * department's page (or, for the chief of staff, one line per department; deptLinesFor). "" with nothing kept.
- */
-export async function loadHandbookCard(agentId?: string): Promise<string> {
-  const [rows, o] = await Promise.all([keptRows(), agentId ? loadOrg().catch(() => null) : Promise.resolve(null)]);
-  const general = keptOf(rows.filter((r) => r.department_id == null));
-  if (!agentId || !o) return handbookCard(general);
-  const seat = seatOf(o, agentId);
-  const company = !!seat && companySeat(o)?.id === seat.id;
-  const pages = o.departments.map((d) => ({ id: d.id, name: d.name, fields: (rows.find((r) => r.section === DEPT_SECTION && r.department_id === d.id)?.fields as Fields | undefined) ?? null }));
-  return handbookCard(general, deptLinesFor(seat?.departmentId ?? null, company, pages));
-}
-
-/** Every department's kept page (fields, its row for Still true?), by department id. */
-export async function loadDeptPages(): Promise<Record<string, { fields: Fields; version: number; keptAt: string | null; row: BrandRow }>> {
-  const rows = await keptRows();
-  return Object.fromEntries(rows.filter((r) => r.section === DEPT_SECTION && r.department_id).map((r) => [r.department_id as string, { fields: r.fields as Fields, version: r.version, keptAt: r.kept_at, row: r }]));
+/** The handbook card for a run, built in code from kept rows (the general chapters). "" with nothing kept. */
+export async function loadHandbookCard(): Promise<string> {
+  return handbookCard(keptOf(await keptRows()));
 }
 
 /**
- * Saves a department page as a draft (slice 4: an agent's handbook_draft, seated in that department): checked (shape,
- * caps, no links) and kept nowhere until the owner's Keep. The caller names the department from the agent's own seat.
- */
-export async function saveDeptDraft(deptId: string, raw: unknown, by: string, runId: string | null): Promise<{ id: string; version: number } | { problem: string }> {
-  const ok = checkDeptPage(raw);
-  if ("problem" in ok) return ok;
-  const { data: had, error: e1 } = await db().from("handbook_sections").select("version").eq("section", DEPT_SECTION).eq("department_id", deptId);
-  if (e1) return { problem: "Department pages aren't set up yet (their migration hasn't been applied)." };
-  const version = Math.max(0, ...((had ?? []) as { version: number }[]).map((r) => r.version)) + 1;
-  const { data, error } = await db().from("handbook_sections").insert({ section: DEPT_SECTION, department_id: deptId, version, state: "draft", fields: ok.fields, source: "agent", made_by: by.slice(0, 320), run_id: runId }).select("id").single();
-  if (error) return { problem: `Not saved: ${error.message}` };
-  return { id: String(data.id), version };
-}
-
-/**
- * "Yes, still true" (slice 4): the owner looked at a kept section or department page and it still holds. Only the
+ * "Yes, still true" (slice 4): the owner looked at a kept section and it still holds. Only the
  * date it was last looked at changes; nothing agents read does. The caller has checked the member is an owner.
  */
-export async function confirmKept(id: string): Promise<{ section: string; departmentId: string | null } | { problem: string }> {
-  const { data, error } = await db().from("handbook_sections").update({ checked_at: new Date().toISOString() }).eq("id", id).eq("state", "kept").select("section, department_id").maybeSingle();
+export async function confirmKept(id: string): Promise<{ section: string } | { problem: string }> {
+  const { data, error } = await db().from("handbook_sections").update({ checked_at: new Date().toISOString() }).eq("id", id).eq("state", "kept").is("department_id", null).select("section").maybeSingle();
   if (error) return { problem: /checked_at/.test(error.message) ? "Still true? isn't set up yet (its migration hasn't been applied)." : `Not saved: ${error.message}` };
   if (!data) return { problem: "That version isn't the kept one any more." };
   await forgetHandbook();
-  return { section: String(data.section), departmentId: (data.department_id as string | null) ?? null };
+  return { section: String(data.section) };
 }
 
 /** The time a page works Still true? out against (read once per request, in the page's read round). */
@@ -120,28 +86,24 @@ export async function saveDraft(section: SectionId, raw: unknown, source: BrandS
  * Keeps a draft: it becomes what agents read, and the version it replaces is marked replaced. The caller has
  * checked the member is an owner (asRole). Checked again against the shape before it counts.
  */
-export async function keepDraft(id: string, by: string): Promise<{ section: SectionId | typeof DEPT_SECTION; version: number; departmentId: string | null } | { problem: string }> {
-  const { data: row, error } = await db().from("handbook_sections").select(`${COLS}, department_id`).eq("id", id).maybeSingle();
+export async function keepDraft(id: string, by: string): Promise<{ section: SectionId; version: number } | { problem: string }> {
+  const { data: row, error } = await db().from("handbook_sections").select(COLS).eq("id", id).is("department_id", null).maybeSingle();
   if (error || !row) return { problem: "There is no such draft." };
-  const r = row as BrandRow & { department_id: string | null };
+  const r = row as BrandRow;
   if (r.state !== "draft") return { problem: "That version isn't a waiting draft." };
-  // a department page's draft (slice 4): scoped to its own department, checked as a department page
-  const dept = r.section === DEPT_SECTION ? r.department_id : null;
-  if (r.section === DEPT_SECTION && !dept) return { problem: "That draft names no department." };
-  const section = r.section as SectionId | typeof DEPT_SECTION;
-  if (!dept && !sectionOf(section as SectionId)) return { problem: "That isn't a handbook section." };
-  const ok = dept ? checkDeptPage(r.fields) : checkSection(section as SectionId, r.fields);
+  const section = r.section as SectionId;
+  if (!sectionOf(section)) return { problem: "That isn't a handbook section." };
+  const ok = checkSection(section, r.fields);
   if ("problem" in ok) return ok;
   const now = new Date().toISOString();
-  const same = <Q extends { eq: (c: string, v: string) => Q }>(q: Q): Q => (dept ? q.eq("section", DEPT_SECTION).eq("department_id", dept) : q.eq("section", section));
-  const old = await same(db().from("handbook_sections").update({ state: "replaced" })).eq("state", "kept");
+  const old = await db().from("handbook_sections").update({ state: "replaced" }).eq("section", section).eq("state", "kept");
   if (old.error) return { problem: `Not kept: ${old.error.message}` };
   const kept = await db().from("handbook_sections").update({ state: "kept", fields: ok.fields, kept_by: by.slice(0, 320), kept_at: now }).eq("id", id).eq("state", "draft");
   if (kept.error) return { problem: `Not kept: ${kept.error.message}` };
   // older drafts of the same section are now behind what's kept
-  await same(db().from("handbook_sections").update({ state: "discarded" })).eq("state", "draft").lt("version", r.version);
+  await db().from("handbook_sections").update({ state: "discarded" }).eq("section", section).eq("state", "draft").lt("version", r.version);
   await forgetHandbook();
-  return { section, version: r.version, departmentId: dept };
+  return { section, version: r.version };
 }
 
 /** Discards a waiting draft. The caller has checked the member is an owner. */

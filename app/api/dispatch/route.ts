@@ -4,6 +4,7 @@ import { pruneDeskFiles } from "@/core/desk";
 import { failLostRuns } from "@/core/long-run";
 import { expireQuestions } from "@/core/questions";
 import { expireLessons } from "@/core/memory";
+import { expireSuggestions } from "@/core/rule-pages";
 import { orgTz } from "@/core/tz";
 import { startScheduledJobs } from "@/dashboard/jobmaps";
 import { drainStartLines } from "@/dashboard/job-starts";
@@ -75,6 +76,8 @@ async function schedule(origin: string, now: number) {
   const questionsExpired = await expireQuestions(now).catch((e) => { console.error("[dispatch] questions", e instanceof Error ? e.message : e); return 0; });
   // lessons nobody kept or discarded in 14 days drop off (docs/learning.md, slice 2); never stops the scheduler
   const lessonsExpired = await expireLessons(now).catch((e) => { console.error("[dispatch] lessons", e instanceof Error ? e.message : e); return 0; });
+  // suggested rules nobody kept or dropped in 14 days drop off (docs/rules.md, slice 3); never stops the scheduler
+  const rulesExpired = await expireSuggestions(now).catch((e) => { console.error("[dispatch] rule suggestions", e instanceof Error ? e.message : e); return 0; });
   // a store connected through OPERATOR's Shopify app that nobody used: its refresh token is renewed before its 90 days run out (Shopify connect slice 2); never stops the scheduler
   const shopify = await refreshDormantShopify(now).catch((e) => { console.error("[dispatch] shopify refresh", e instanceof Error ? e.message : e); return "failed"; });
   // with the key service on, a data key still locked by MCP_SECRET_KEY moves onto it (docs/tenancy.md, "The key service"); never stops the scheduler
@@ -107,5 +110,5 @@ async function schedule(origin: string, now: number) {
   const alerted = await sendOpsAlerts(origin, now).catch((e) => { console.error("[dispatch] alerts", e instanceof Error ? e.message : e); return []; });
   // channels (docs/channels.md): each linked approver's new cards, one message a round, outside their quiet hours
   const channelled = await sendChannelCards(origin, now).catch((e) => { console.error("[dispatch] channels", e instanceof Error ? e.message : e); return 0; });
-  return { on, jobStarts, lineStarts, shopify, vault, keyChange, keyUsesGone, dailyNumbers, jobRuns, handoffDay, kicked: due.length, expired, deskGone, jobFilesGone, lostRuns, questionsExpired, lessonsExpired, stale, missed, trusted, brain, alerted, channelled };
+  return { on, jobStarts, lineStarts, shopify, vault, keyChange, keyUsesGone, dailyNumbers, jobRuns, handoffDay, kicked: due.length, expired, deskGone, jobFilesGone, lostRuns, questionsExpired, lessonsExpired, rulesExpired, stale, missed, trusted, brain, alerted, channelled };
 }

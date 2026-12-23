@@ -5,7 +5,7 @@ import "server-only";
 // integrations never import this file (lint).
 import { db } from "@/core/db";
 import { readDept } from "@/core/jobmap-rules";
-import { RULE_CAPS, addRule, deptKey, deptRulesHref, jobRulesHref, monthStart, partOfRule, readLines, readRecord, readRulesRead, readWords, rulesBlock, samePage, usesByRule, deptTiles, type RulePage, type RulesRead } from "@/core/rule-page-rules";
+import { RULE_CAPS, SUGGEST_CAPS, addRule, isPart, keptSrc, readImport, readSuggestion, suggestRoom, suggestWhy, suggestionGone, type SuggestFrom, deptKey, deptRulesHref, jobRulesHref, monthStart, partOfRule, readLines, readRecord, readRulesRead, readWords, rulesBlock, samePage, usesByRule, deptTiles, type RulePage, type RulesRead } from "@/core/rule-page-rules";
 
 export interface PageRow { id: string; scope: "dept" | "job"; dept_key: string | null; dept_name: string | null; job_id: string | null; version: number; live: boolean; purpose: string; lines: unknown; note: string | null; made_by: string; created_at: string }
 export interface Version { version: number; live: boolean; note: string | null; created_at: string; page: RulePage }
@@ -256,4 +256,137 @@ export async function rememberAsRule(jobId: string, where: "job" | "dept", raw: 
   if (!r.ok) return r;
   const n = where === "dept" ? await deptJobCount(label) : null;
   return { ok: true, target: t, version: r.version, text: where === "dept" ? `Saved to ${label}’s rules. ${n ? `${n} job${n === 1 ? "" : "s"} read it` : `Every ${label} job reads it`} from their next run.` : `Saved as a rule of ${job.title}. Its steps read it from the next run.` };
+}
+
+// ---- Suggested rules wait for your Keep (saved rules slice 3)
+
+export interface SuggestionRow { id: string; scope: "dept" | "job"; dept_key: string | null; dept_name: string | null; job_id: string | null; from_job: string | null; source: SuggestFrom; part: string; text: string; why: string; run_id: string | null; created_at: string }
+export interface Waiting extends Omit<SuggestionRow, "from_job"> { from_job: { id: string; title: string } | null }
+const S_COLS = "id, scope, dept_key, dept_name, job_id, from_job, source, part, text, why, run_id, created_at";
+const sMissing = (e: { code?: string; message?: string } | null) => !!e && (e.code === "42P01" || e.code === "PGRST205" || (/rule_suggestions/.test(e.message ?? "") && /does not exist|schema cache/.test(e.message ?? "")));
+const fresh = () => new Date(Date.now() - SUGGEST_CAPS.days * 864e5).toISOString();
+
+/** Where a job's suggestions wait: its department's page when it has one (with Only for this job), else its own page. */
+async function targetOfJob(jobId: string): Promise<{ t: Target; title: string } | null> {
+  if (!UUID.test(jobId)) return null;
+  const { data } = await db().from("job_maps").select("title, department").eq("id", jobId).eq("state", "ready").maybeSingle();
+  if (!data) return null;
+  const job = data as { title: string; department: string | null };
+  const label = readDept(job.department);
+  return { t: label ? { scope: "dept", key: deptKey(label), name: label } : { scope: "job", jobId }, title: String(job.title) };
+}
+
+const pageMatch = (t: Target): Record<string, string> => (t.scope === "dept" ? { scope: "dept", dept_key: t.key } : { scope: "job", job_id: t.jobId });
+
+/**
+ * Saves one suggestion from a finished model step's suggest_rule or a send-back note the owner ticked (saved rules slice 3),
+ * on the job's department page (or the job's own page), within SUGGEST_CAPS. Its words are checked like a rule. Never throws:
+ * a suggestion that can't be saved is said in the returned words and stops nothing.
+ */
+export async function suggestRule(o: { jobId: string; from: "run" | "send_back"; text: string; reason?: string | null; runId?: string | null; by: string; tz: string }): Promise<string> {
+  try {
+    const w = readSuggestion(o.text);
+    if ("problem" in w) return `Rule not suggested: ${w.problem}`;
+    const got = await targetOfJob(o.jobId);
+    if (!got) return "Rule not suggested: that job is gone.";
+    const [page, business, dup] = await Promise.all([
+      db().from("rule_suggestions").select("id", { count: "exact", head: true }).eq("state", "waiting").neq("source", "import").gte("created_at", fresh()).match(pageMatch(got.t)),
+      db().from("rule_suggestions").select("id", { count: "exact", head: true }).eq("state", "waiting").neq("source", "import").gte("created_at", fresh()),
+      db().from("rule_suggestions").select("text").eq("state", "waiting").gte("created_at", fresh()).match(pageMatch(got.t)).limit(SUGGEST_CAPS.importMax + SUGGEST_CAPS.perPage),
+    ]);
+    if (sMissing(page.error) || sMissing(business.error)) return "Rule not suggested: suggested rules need a database update first.";
+    for (const r of [page, business, dup]) if (r.error) return `Rule not suggested: ${r.error.message}`;
+    if (!suggestRoom(o.from, { page: page.count ?? 0, business: business.count ?? 0, pageImports: 0 })) return "Rule not suggested: enough rules already wait for the owner.";
+    if (((dup.data ?? []) as { text: string }[]).some((x) => x.text.toLowerCase() === w.text.toLowerCase())) return "Rule not suggested: the same one already waits.";
+    const live = await livePage(got.t);
+    if (!("problem" in live) && live.lines.some((l) => l.text.toLowerCase() === w.text.toLowerCase())) return "Rule not suggested: it's already a rule.";
+    const at = new Date().toISOString();
+    const ins = await db().from("rule_suggestions").insert({
+      scope: got.t.scope, dept_key: got.t.scope === "dept" ? got.t.key : null, dept_name: got.t.scope === "dept" ? got.t.name : null, job_id: got.t.scope === "job" ? got.t.jobId : null,
+      from_job: o.jobId, source: o.from, part: w.part, text: w.text, why: suggestWhy(o.from, { job: got.title, at, tz: o.tz, reason: o.reason ?? null }),
+      run_id: o.runId && UUID.test(o.runId) ? o.runId : null, made_by: o.by.slice(0, 200),
+    });
+    if (ins.error) return `Rule not suggested: ${ins.error.message}`;
+    return got.t.scope === "dept" ? `A rule waits for the owner's Keep on ${got.t.name}'s rules.` : `A rule waits for the owner's Keep on ${got.title}'s rules.`;
+  } catch (e) { return `Rule not suggested: ${e instanceof Error ? e.message : String(e)}`; }
+}
+
+/** An import (saved rules slice 3): every rule line of a pasted CLAUDE.md or SKILL.md waits on the page for the owner's Keep. The caller checks the role (owner). */
+export async function importRules(t: Target, raw: string, file: string, by: string, tz: string): Promise<{ ok: true; n: number; skipped: number } | { ok: false; text: string }> {
+  const r = readImport(raw);
+  if ("problem" in r) return { ok: false, text: r.problem };
+  const cur = await currentPage(t);
+  if ("problem" in cur) return { ok: false, text: cur.problem };
+  const { data, error } = await db().from("rule_suggestions").select("text, source").eq("state", "waiting").gte("created_at", fresh()).match(pageMatch(t)).limit(200);
+  if (sMissing(error)) return { ok: false, text: "Suggested rules need a database update first (supabase/migrations/20270330090000_rule_suggestions.sql)." };
+  if (error) return { ok: false, text: error.message };
+  const waiting = (data ?? []) as { text: string; source: string }[];
+  const have = new Set([...waiting.map((x) => x.text.toLowerCase()), ...(cur.live ? readLines(cur.live.lines).map((l) => l.text.toLowerCase()) : [])]);
+  let room = SUGGEST_CAPS.importMax - waiting.filter((x) => x.source === "import").length;
+  const at = new Date().toISOString();
+  const why = suggestWhy("import", { at, tz, file });
+  const rows = r.lines.filter((l) => !have.has(l.text.toLowerCase())).filter(() => room-- > 0).map((l) => ({
+    scope: t.scope, dept_key: t.scope === "dept" ? t.key : null, dept_name: t.scope === "dept" ? t.name : null, job_id: t.scope === "job" ? t.jobId : null,
+    source: "import", part: l.part, text: l.text, why, made_by: by.slice(0, 200),
+  }));
+  if (!rows.length) return { ok: false, text: room < 0 ? `${SUGGEST_CAPS.importMax} imported rules already wait here. Keep or drop some first.` : "Every rule in it is already on this page or waiting." };
+  const ins = await db().from("rule_suggestions").insert(rows);
+  if (ins.error) return { ok: false, text: ins.error.message };
+  return { ok: true, n: rows.length, skipped: r.skipped + (r.lines.length - rows.length) };
+}
+
+/** A page's waiting suggestions, oldest first, with the job each came from; [] before the migration. */
+export async function loadWaiting(t: Target): Promise<Waiting[]> {
+  const { data, error } = await db().from("rule_suggestions").select(S_COLS).eq("state", "waiting").gte("created_at", fresh()).match(pageMatch(t)).order("created_at").limit(SUGGEST_CAPS.importMax + SUGGEST_CAPS.perPage);
+  if (error) { if (!sMissing(error)) console.error("[rules] waiting", error.message); return []; }
+  const rows = (data ?? []) as SuggestionRow[];
+  const ids = [...new Set(rows.flatMap((r) => (r.from_job ? [r.from_job] : [])))];
+  const titles = new Map<string, string>();
+  if (ids.length) for (const j of ((await db().from("job_maps").select("id, title").in("id", ids)).data ?? []) as { id: string; title: string }[]) titles.set(j.id, j.title);
+  return rows.map((r) => ({ ...r, from_job: r.from_job && titles.has(r.from_job) ? { id: r.from_job, title: titles.get(r.from_job)! } : null }));
+}
+
+/** How many suggestions wait on each department's page (by key), for the Handbook's tiles; {} before the migration. */
+export async function waitingByDept(): Promise<Record<string, number>> {
+  const { data, error } = await db().from("rule_suggestions").select("dept_key").eq("scope", "dept").eq("state", "waiting").gte("created_at", fresh()).limit(500);
+  if (error) return {};
+  const out: Record<string, number> = {};
+  for (const r of (data ?? []) as { dept_key: string | null }[]) if (r.dept_key) out[r.dept_key] = (out[r.dept_key] ?? 0) + 1;
+  return out;
+}
+
+/**
+ * Keep (saved rules slice 3): the suggestion becomes a rule on its page, or, for a department's suggestion from one job, Only
+ * for that job's page, with where it came from as its source; then it is marked kept. Not this drops it. The caller checks
+ * the role (owner) and audits. Claimed first, so two taps keep it once; put back to waiting when the rule can't be saved.
+ */
+export async function decideSuggestion(id: string, how: "page" | "job" | "drop", by: string): Promise<{ ok: true; text: string; target: Target | null } | { ok: false; text: string }> {
+  if (!UUID.test(id)) return { ok: false, text: "That suggestion is gone." };
+  const { data, error } = await db().from("rule_suggestions").select(S_COLS).eq("id", id).eq("state", "waiting").maybeSingle();
+  if (error) return { ok: false, text: error.message };
+  const r = data as SuggestionRow | null;
+  if (!r || suggestionGone(r.created_at, Date.now())) return { ok: false, text: "That suggestion was decided or dropped off." };
+  const now = new Date().toISOString();
+  const claim = await db().from("rule_suggestions").update({ state: how === "drop" ? "dropped" : "kept", decided_by: by.slice(0, 200), decided_at: now }).eq("id", id).eq("state", "waiting").select("id");
+  if (claim.error) return { ok: false, text: claim.error.message };
+  if (!claim.data?.length) return { ok: false, text: "Someone decided that one already." };
+  if (how === "drop") return { ok: true, text: "Not kept.", target: null };
+  const back = () => db().from("rule_suggestions").update({ state: "waiting", decided_by: null, decided_at: null }).eq("id", id);
+  const t: Target | null = how === "job" ? (r.from_job ? { scope: "job", jobId: r.from_job } : null)
+    : r.scope === "dept" ? { scope: "dept", key: r.dept_key!, name: r.dept_name! } : { scope: "job", jobId: r.job_id! };
+  if (!t) { await back(); return { ok: false, text: "That job is gone." }; }
+  const jobTitle = r.from_job ? (((await db().from("job_maps").select("title").eq("id", r.from_job).maybeSingle()).data as { title: string } | null)?.title ?? null) : null;
+  const page = await livePage(t);
+  if ("problem" in page) { await back(); return { ok: false, text: page.problem }; }
+  const next = addRule(page, isPart(r.part) ? r.part : partOfRule(r.text), r.text, keptSrc(r.source, now, r.source === "import" ? null : jobTitle));
+  if ("problem" in next) { await back(); return { ok: false, text: next.problem }; }
+  const saved = await savePage(t, next, r.source === "import" ? "kept an imported rule" : "kept a suggestion", by);
+  if (!saved.ok) { await back(); return saved; }
+  return { ok: true, target: t, text: t.scope === "dept" ? `Kept. Every ${t.name} job reads it from its next run.` : `Kept for ${jobTitle ?? "this job"}. Its steps read it from the next run.` };
+}
+
+/** Suggestions that waited SUGGEST_CAPS.days drop off (the scheduler, per business). */
+export async function expireSuggestions(nowMs = Date.now()): Promise<number> {
+  const { data, error } = await db().from("rule_suggestions").update({ state: "expired", decided_at: new Date(nowMs).toISOString() }).eq("state", "waiting").lt("created_at", new Date(nowMs - SUGGEST_CAPS.days * 864e5).toISOString()).select("id");
+  return error ? 0 : (data ?? []).length;
 }

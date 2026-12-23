@@ -79,13 +79,10 @@ this page grows with them.
 ### Keeping one (`core/lessons.ts` `keepLessonFor`, actions `keepLessonAt` / `discardLessonLine`)
 
 - **Keep for <agent>**: the row stays a `lesson`, now `kept` and loaded as a note in its Lessons group. An approver may.
-- **Keep for…** opens the picker: the agent only; **Everyone in <department>** (the row moves to a `department` line,
-  which its Handbook department page shows); **Everyone** (a `crew` line); **Handbook draft** (a new draft of the
-  department's How we work page with the lesson added to Rules of thumb, which waits for the owner's Keep on the
-  Handbook like every draft; the lesson row closes). These three are the owner's (`keepNeedsOwner`). Department and
-  Handbook read the agent's department from the chart at the tap.
-- Handbook Keep claims the lesson first, then saves the draft on the department's **kept** page (never on an agent's
-  waiting draft), and puts the lesson back to waiting if the draft can't be saved.
+- **Keep for…** opens the picker: the agent only; **Everyone in <department>** (the row moves to a `department` line);
+  **Everyone** (a `crew` line). These two are the owner's (`keepNeedsOwner`), and Department reads the agent's department
+  from the chart at the tap. (**Handbook draft**, a draft of the department's old How we work page, went with those pages
+  in saved rules slice 3, decided 2026-12-22; a job step's suggested rules wait on its rules page instead, `docs/rules.md`.)
 - **Discard** keeps it only in the timeline. Every decision lands in `memory_events`. A kept row keeps its `evidence`
   (with `kept`), so its Desk still lists it wherever it went, and slice 3 can measure whether it helped.
 - A kept lesson is a note: it never changes a cap, grants a tool, moves a Can do level or picks a recipient, URL,

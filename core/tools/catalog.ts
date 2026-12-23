@@ -15,9 +15,9 @@ import "server-only";
 //   a tool returned in the same run, or short text with no links). No tool takes a URL, an
 //   address or a recipient from the model.
 import { db } from "@/core/db";
-import { DEPT_SECTION, DRAFT_IDS, DRAFT_WORDS, FACTS_LINE, SECTION_IDS, deptCardLines, isDraftId, isSectionId, readDeptDraft, sectionOf, sectionText, shapeFor, REVIEW_DAYS, REVIEW_MAX, wordsOf, type SectionId } from "@/core/handbook-rules";
+import { DRAFT_IDS, DRAFT_WORDS, FACTS_LINE, SECTION_IDS, isDraftId, isSectionId, sectionOf, sectionText, shapeFor, REVIEW_DAYS, REVIEW_MAX, wordsOf, type SectionId } from "@/core/handbook-rules";
 import { readDraft } from "@/core/brand-interview-rules";
-import { loadDeptPages, loadKept, saveDeptDraft, saveDraft } from "@/core/handbook";
+import { loadKept, saveDraft } from "@/core/handbook";
 import { listDeskFiles, readDeskFile, saveDeskFile } from "@/core/desk";
 import { cleanFileName, sizeWords, DESK_CAPS } from "@/core/desk-rules";
 
@@ -318,22 +318,11 @@ const TOOLS_LIST: ToolDef[] = [
   {
     // the Handbook (docs/handbook.md; the brand_book tool until handbook slice 1): one kept section in full. Off until an
     // owner gives it to an agent on the Can do toggles; every run already has the short handbook card. Drafts never come back here.
-    // "dept" (slice 4) is only ever the agent's own department's page, from its seat: never another department's.
-    id: "handbook", label: "Handbook", detail: "One section of the handbook the owner kept, in full: About us, a policy (shipping, returns and refunds, discounts, selling to other businesses, customer care), the voice (why the business exists, who it serves, its story line, how it sounds, what it talks about, how it looks), or how your own department works. Notes, never a source of facts about products, and a policy never changes what you may do",
+    id: "handbook", label: "Handbook", detail: "One section of the handbook the owner kept, in full: About us, a policy (shipping, returns and refunds, discounts, selling to other businesses, customer care), the voice (why the business exists, who it serves, its story line, how it sounds, what it talks about, how it looks). Notes, never a source of facts about products, and a policy never changes what you may do",
     kind: "read", group: "supabase", trusted: false, needs: SUPABASE, costUsd: 0,
     params: [{ name: "section", type: "enum", options: DRAFT_IDS, description: DRAFT_WORDS }],
     run: async ({ section }, ctx): Promise<ToolResult> => {
       const mayDraft = !!ctx.granted?.includes("handbook_draft");
-      if (section === DEPT_SECTION) {
-        const o = await loadOrg();
-        const dept = o ? seatOf(o, ctx.agentId)?.departmentId ?? null : null;
-        const d = o && dept ? o.departments.find((x) => x.id === dept) : null;
-        if (!d) return { data: { section: "How your department works", kept: false, note: "You aren't seated in a department, so there is no department page for you." }, numbers: {} };
-        const page = (await loadDeptPages())[d.id];
-        const drafts = mayDraft ? { keys: shapeFor(DEPT_SECTION), ...(page ? { kept_json: page.fields } : {}) } : {};
-        if (!page) return { data: { section: `How ${d.name} works`, kept: false, note: `${d.name}'s page isn't written yet.`, ...drafts }, numbers: {} };
-        return { data: { section: `How ${d.name} works`, kept: true, text: deptCardLines(d.name, page.fields).join("\n"), about: FACTS_LINE, ...drafts }, numbers: {} };
-      }
       const id = isSectionId(section) ? section : "who";
       const kept = await loadKept();
       const fields = kept[id];
@@ -345,11 +334,11 @@ const TOOLS_LIST: ToolDef[] = [
     },
   },
   {
-    // the Handbook (docs/handbook.md, slice 4; brand_draft until then): an agent stages a new version of one section,
-    // or of its own department's page, as a draft. Never Products and prices (facts come only from Shopify). Off until
+    // the Handbook (docs/handbook.md, slice 4; brand_draft until then): an agent stages a new version of one section
+    // as a draft (department pages are saved rules now, docs/rules.md). Never Products and prices (facts come only from Shopify). Off until
     // an owner gives it to an agent on the Can do toggles. Checked against the shape, saved by code only after a run
     // that finishes, and it changes nothing until the owner keeps it.
-    id: "handbook_draft", label: "Draft a handbook section", detail: "Saves a new version of one handbook section, or of how your own department works (dept), as a draft for the owner to keep or discard, with every field (the kept version's fields you leave as they are plus your changes). Never products or prices. Saved after a run that finishes; it changes nothing agents read until the owner keeps it. One section per run",
+    id: "handbook_draft", label: "Draft a handbook section", detail: "Saves a new version of one handbook section as a draft for the owner to keep or discard, with every field (the kept version's fields you leave as they are plus your changes). Never products or prices. Saved after a run that finishes; it changes nothing agents read until the owner keeps it. One section per run",
     kind: "report", group: "agents", trusted: false, needs: SUPABASE, costUsd: 0,
     params: [
       { name: "section", type: "enum", options: DRAFT_IDS, description: DRAFT_WORDS },
@@ -359,25 +348,13 @@ const TOOLS_LIST: ToolDef[] = [
       if (held.length) return { problem: "one handbook draft per run" };
       const id = String(input.section);
       if (!isDraftId(id)) return { problem: `section must be one of: ${DRAFT_WORDS}` };
-      const ok = id === DEPT_SECTION ? readDeptDraft(input.fields) : readDraft(id, input.fields);
+      const ok = readDraft(id, input.fields);
       return "problem" in ok ? ok : { row: { section: id, fields: JSON.stringify(ok.fields) } };
     },
     deliver: async (o, ctx) => {
       const r = o.rows[0];
       if (!r || !isDraftId(String(r.section))) return "no handbook draft";
       const by = o.agentName || ctx.agentId;
-      if (r.section === DEPT_SECTION) {
-        // the department is the agent's own seat, read from the chart: never one the model named
-        const org = await loadOrg();
-        const dept = org ? seatOf(org, ctx.agentId)?.departmentId ?? null : null;
-        const d = org && dept ? org.departments.find((x) => x.id === dept) : null;
-        if (!d) return "Handbook not drafted: this agent isn't seated in a department.";
-        const ok = readDeptDraft(r.fields);
-        if ("problem" in ok) return `Handbook not drafted: ${ok.problem}.`;
-        const got = await saveDeptDraft(d.id, ok.fields, by, ctx.runId ?? null);
-        if ("problem" in got) return `Handbook not drafted: ${got.problem}`;
-        return `Saved how ${d.name} works as draft version ${got.version}; it waits for the owner's Keep.`;
-      }
       const id = String(r.section) as SectionId;
       const ok = readDraft(id, r.fields);
       if ("problem" in ok) return `Handbook not drafted: ${ok.problem}.`;

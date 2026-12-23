@@ -9,7 +9,7 @@ import { atLeast } from "@/core/roles";
 import { getJob, answerStep, answerStepOffer as takeOffer, archiveJob, keepWinner, choosePicture, finishUpload, startUpload, jobPulse, overviewPulse, retryStep, answerStepAsk, skipStepAsk, saveJob, setStepLevel, startRun, stopRun, setStepNote, pauseRun, carryOnRun } from "@/core/jobmaps";
 import { controlsOn } from "./session";
 import type { Problem } from "@/core/jobmap-rules";
-import { asRole } from "./data";
+import { asRole, getTz } from "./data";
 import { preflightFacts } from "./jobmaps";
 import { selfOrigin } from "./aiConnect";
 import { clearLine, startFromRequest } from "./job-starts";
@@ -25,7 +25,7 @@ import { draftInputs } from "./jobmaps";
 import { deskUploadSlot, putRunFileOnDesk, putWordsOnDesk, takeDeskUpload, takeOffDesk } from "@/core/job-desk";
 import { audit } from "@/core/audit";
 import { askAboutRun } from "@/core/run-ask";
-import { rememberAsRule } from "@/core/rule-pages";
+import { rememberAsRule, suggestRule } from "@/core/rule-pages";
 import { deptRulesHref, isWhere, jobRulesHref } from "@/core/rule-page-rules";
 
 interface Result { ok: boolean; text: string; href?: string; problems?: Problem[] }
@@ -135,9 +135,20 @@ export async function startJobRun(id: string, practice: boolean): Promise<Result
 }
 
 /** The member's answer to one of their own steps. Approver. */
-export async function answerJobStep(jobId: string, stepId: string, answer: string): Promise<Result> {
+export async function answerJobStep(jobId: string, stepId: string, answer: string, makeRule = false): Promise<Result> {
   const { me, no } = await asRole("approver"); if (no) return no;
-  try { const res = await answerStep(stepId, answer, me, await selfOrigin()); if (res.ok) redraw(jobId); return res; } catch (e) { return fail(e); }
+  try {
+    const res = await answerStep(stepId, answer, me, await selfOrigin());
+    if (res.ok) redraw(jobId);
+    // Make this a rule? on a send-back note (saved rules slice 3): the owner's only; the note waits as a suggestion for their Keep
+    if (res.ok && makeRule === true && answer !== "ok" && atLeast(me.role, "owner")) {
+      const said = await suggestRule({ jobId, from: "send_back", text: answer, by: me.email, tz: await getTz() });
+      await audit(me, "rule_suggest", jobId, { from: "send_back" });
+      revalidatePath("/handbook", "layout"); revalidatePath(jobRulesHref(jobId));
+      return { ok: true, text: `${res.text} ${said}` };
+    }
+    return res;
+  } catch (e) { return fail(e); }
 }
 
 /**

@@ -62,8 +62,10 @@ function CardLesson({ id, agentName, lesson }: { id: string; agentName: string; 
 }
 
 /** Send back: one line for the agent, then its next revision comes back as a new card. */
-function SendBack({ id, agentName, next, max, className }: { id: string; agentName: string; next: number; max: number; className: string }) {
+function SendBack({ id, agentName, next, max, className, owner = false }: { id: string; agentName: string; next: number; max: number; className: string; owner?: boolean }) {
   const [open, setOpen] = useState(false);
+  // Make this a rule? (saved rules slice 3, owner only): the note also waits on the job's rules page for the owner's Keep
+  const [rule, setRule] = useState(false);
   const swipeSend = useSwipeDown<HTMLDivElement>({ onClose: () => setOpen(false), media: "(max-width: 760px)" });
   const [note, setNote] = useState("");
   const [toast, setToast] = useState<ActionResult | null>(null);
@@ -75,8 +77,8 @@ function SendBack({ id, agentName, next, max, className }: { id: string; agentNa
     const card = dimCard(btn.current);
     start(async () => {
       let r: ActionResult;
-      try { r = await sendBackCard(id, note); } catch (e) { r = { ok: false, text: e instanceof Error ? e.message : "Something went wrong." }; }
-      if (!r.ok) card?.restore(); else setNote("");
+      try { r = await sendBackCard(id, note, owner && rule); } catch (e) { r = { ok: false, text: e instanceof Error ? e.message : "Something went wrong." }; }
+      if (!r.ok) card?.restore(); else { setNote(""); setRule(false); }
       setToast(r);
     });
   };
@@ -94,6 +96,7 @@ function SendBack({ id, agentName, next, max, className }: { id: string; agentNa
               <textarea rows={3} value={note} maxLength={NOTE_MAX} placeholder="e.g. Lead with what they get. Half as long." onChange={(e) => setNote(e.target.value)} />
             </label>
             <span className="ce-chips">{NOTE_CHIPS.map((c) => <button key={c} type="button" className="ce-mini" onClick={() => setNote(note.trim() ? `${note.trim()} ${c}.` : `${c}.`)}>{c}</button>)}</span>
+            {owner && <label className="ce-rule"><input type="checkbox" checked={rule} onChange={(e) => setRule(e.target.checked)} /> Make this a rule? <span>It waits on the job’s rules page for your Keep.</span></label>}
             <span className="ce-sheet-b"><button type="button" className="ce-cancel" onClick={() => setOpen(false)}>Cancel</button><button type="button" className="ce-go" disabled={!note.trim()} onClick={go}>Send back</button></span>
           </div>
         </div>, document.body,
@@ -194,7 +197,7 @@ const KIT = {
  * `draft` is the card's read view; `lead` and `tail` are the buttons drawn before and after Edit in the card's bar,
  * `middle` anything between the draft and the bar. `edit` is null for a kind with no Edit (then the card is as before).
  */
-export function CardEdit({ id, agentName, deptName, edit, draft, middle, lead, tail, kit = "card", sendBack = false, rev = null }: { id: string; agentName: string; deptName: string | null; edit: { fields: CardField[]; locked: string } | null; draft: React.ReactNode; middle?: React.ReactNode; lead?: React.ReactNode; tail?: React.ReactNode; kit?: keyof typeof KIT; sendBack?: boolean; rev?: CardRevision | null }) {
+export function CardEdit({ id, agentName, deptName, edit, draft, middle, lead, tail, kit = "card", sendBack = false, rev = null, owner = false }: { id: string; agentName: string; deptName: string | null; edit: { fields: CardField[]; locked: string } | null; draft: React.ReactNode; middle?: React.ReactNode; lead?: React.ReactNode; tail?: React.ReactNode; kit?: keyof typeof KIT; sendBack?: boolean; rev?: CardRevision | null; owner?: boolean }) {
   const k = KIT[kit];
   const [editing, setEditing] = useState(false);
   const [talking, setTalking] = useState(false);
@@ -228,7 +231,7 @@ export function CardEdit({ id, agentName, deptName, edit, draft, middle, lead, t
       <div className={k.bar}>
         {lead}
         {edit && <button type="button" className={k.edit} onClick={open}><PencilIcon />Edit</button>}
-        {sendBack && <SendBack id={id} agentName={agentName} next={(rev?.n ?? 1) + 1} max={rev?.of ?? 3} className={k.back} />}
+        {sendBack && <SendBack id={id} agentName={agentName} next={(rev?.n ?? 1) + 1} max={rev?.of ?? 3} className={k.back} owner={owner} />}
         {sendBack && <button type="button" className={`${k.talk} ce-talk-b`} aria-pressed={talking} aria-label={`Talk to ${agentName}`} onClick={() => setTalking(!talking)}><TalkIcon /><span>Talk<span className="ce-talk-who"> to {agentName}</span></span></button>}
         {tail}
       </div>

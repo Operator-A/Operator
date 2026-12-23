@@ -7,8 +7,8 @@ import { revalidatePath } from "next/cache";
 import { audit } from "@/core/audit";
 import { readDept } from "@/core/jobmap-rules";
 import { addRule, deptKey, deptRulesHref, forgetRule, isPart, jobRulesHref, keepSources, readRulesText, type RuleSrc } from "@/core/rule-page-rules";
-import { livePage, savePage, versionPage, type Target } from "@/core/rule-pages";
-import { asRole } from "./data";
+import { decideSuggestion, importRules, livePage, savePage, versionPage, type Target } from "@/core/rule-pages";
+import { asRole, getTz } from "./data";
 
 interface Result { ok: boolean; text: string }
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -102,5 +102,36 @@ export async function goBackRules(scope: "dept" | "job", ref: string, version: n
     await audit(me, "rules_back", t.scope === "dept" ? `dept:${t.key}` : `job:${t.jobId}`, { page: nameOf(t), version: r.version, from: version });
     redraw(t);
     return { ok: true, text: saved(t, r.version) };
+  } catch (e) { return fail(e); }
+}
+
+// ---- Suggested rules wait for your Keep (saved rules slice 3)
+
+/** Keep, Only for that job, or Not this on a waiting suggestion. Owner only, audited; the page it lands on redraws. */
+export async function decideRuleSuggestion(id: string, how: string): Promise<Result> {
+  const { me, no } = await asRole("owner"); if (no) return no;
+  if (how !== "page" && how !== "job" && how !== "drop") return { ok: false, text: "Unknown choice." };
+  try {
+    const r = await decideSuggestion(String(id ?? "").slice(0, 40), how, me.email);
+    if (!r.ok) return r;
+    await audit(me, how === "drop" ? "rules_suggest_drop" : "rules_suggest_keep", id, { how, ...(r.target ? { page: r.target.scope === "dept" ? `dept:${r.target.key}` : `job:${r.target.jobId}` } : {}) });
+    revalidatePath("/handbook", "layout");
+    if (r.target) redraw(r.target);
+    return { ok: true, text: r.text };
+  } catch (e) { return fail(e); }
+}
+
+/** Import a CLAUDE.md or SKILL.md (pasted, or a file's text read in the browser): each rule line waits here for the owner's Keep. Owner only, audited. */
+export async function importRulesFile(scope: "dept" | "job", ref: string, text: string, file: string): Promise<Result> {
+  const { me, no } = await asRole("owner"); if (no) return no;
+  const t = targetOf(scope, ref);
+  if (!t) return { ok: false, text: "Unknown page." };
+  try {
+    const name = String(file ?? "").replace(/[^\w .-]/g, "").slice(0, 60) || "a pasted file";
+    const r = await importRules(t, String(text ?? ""), name, me.email, await getTz());
+    if (!r.ok) return r;
+    await audit(me, "rules_import", t.scope === "dept" ? `dept:${t.key}` : `job:${t.jobId}`, { file: name, waiting: r.n, skipped: r.skipped });
+    redraw(t);
+    return { ok: true, text: `${r.n} rule${r.n === 1 ? "" : "s"} wait${r.n === 1 ? "s" : ""} for your Keep below.${r.skipped ? ` ${r.skipped} line${r.skipped === 1 ? " was" : "s were"} left out (a link, an address, a phone number, too long, or already here).` : ""}` };
   } catch (e) { return fail(e); }
 }

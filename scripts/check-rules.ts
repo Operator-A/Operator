@@ -6,6 +6,9 @@
 // 4. The Handbook's departments are job labels (case aside); tiles, lines and the "What a step reads" preview.
 // 6. Slice 2: Remember this (where, the rule offered from an answer, its part), what a step read (the record, the feed's line),
 //    the per-rule counts this month, and the wiring (one column, owner only, the step records what it read).
+// 7. Slice 3: suggested rules (caps, words checked like a rule, code's why, Keep choices, the kept rule's source), import of a
+//    CLAUDE.md or SKILL.md as words only, and the wiring (table, owner-only actions, suggest_rule only on a real model step and
+//    saved once it is done, Make this a rule? owner only, the scheduler drops old ones, the old department pages are gone).
 // 5. Wiring: the table (org_id, row level security, TENANT_TABLES), owner-only audited actions, every words step and Claude
 //    task reads the block, picture and video steps don't, and the gateway and integrations never import the rules (lint).
 import assert from "node:assert/strict";
@@ -14,6 +17,7 @@ import { join } from "node:path";
 import {
   PARTS, READS_RULES, RULE_CAPS, addRule, checkPage, deptKey, deptRulesHref, deptTiles, forgetRule, hasRules, jobRulesHref, jobsLine, keepSources,
   readLines, readRule, readRulesText, readsPreview, ruleCount, rulesBlock, rulesPill, rulesText, rulesWords, samePage, srcWords, versionLine, type RulePage,
+  SUGGEST_CAPS, SUGGEST_RULE, SUGGEST_RULE_WORDS, isSuggestFrom, keepChoicesFor, keptSrc, readImport, readSuggestion, suggestRoom, suggestWhy, suggestionGone, waitingTitle,
   WHERES, isWhere, monthStart, partOfRule, readRecord, readRulesRead, readWords, ruleFromAnswer, usedWords, usesByRule, whereLabel, whereSub,
 } from "../core/rule-page-rules";
 import { phoneParent, phoneTitle } from "../dashboard/phone-header-rules";
@@ -187,8 +191,8 @@ Grow the waitlist before launch and get a few wholesale cafés to try us. We're 
 
   const acts = read("dashboard/ruleActions.ts");
   const fns = [...acts.matchAll(/export async function (\w+)\([^)]*\): Promise<Result> \{\n  const \{ me, no \} = await asRole\("owner"\); if \(no\) return no;/g)].map((m) => m[1]);
-  assert.deepEqual(fns.sort(), ["addRuleTo", "forgetRuleAt", "goBackRules", "saveRulesText"], "every rules tap checks the owner first");
-  assert.equal((acts.match(/export async function/g) ?? []).length, 4);
+  assert.deepEqual(fns.sort(), ["addRuleTo", "decideRuleSuggestion", "forgetRuleAt", "goBackRules", "importRulesFile", "saveRulesText"], "every rules tap checks the owner first");
+  assert.equal((acts.match(/export async function/g) ?? []).length, 6);
   for (const a of ["rules_edit", "rules_add", "rules_forget", "rules_back"]) assert.match(acts, new RegExp(`audit\\(me, "${a}"`), `${a} is logged on Audit`);
   assert.doesNotMatch(read("dashboard/components/rulesClient.tsx"), /router\.refresh\(/, "the page redraws itself (revalidatePath)");
 
@@ -295,6 +299,121 @@ Grow the waitlist before launch and get a few wholesale cafés to try us. We're 
   assert.match(read("dashboard/components/runFeed.tsx"), /\{read && <ReadLine read=\{read\} \/>\}/, "the feed opens with what the run read");
   assert.match(read("app/(room)/jobs/[id]/page.tsx"), /runRulesRead\(got\.run\.id, got\.job\.id\)/, "in the job page's one round");
   assert.match(read("dashboard/components/rules.tsx"), /usedWords\(uses, line\.text\)/, "each rule says how many runs read it");
+}
+
+// ---- 7. slice 3: suggested rules and import
+{
+  assert.deepEqual({ ...SUGGEST_CAPS }, { perPage: 3, business: 20, days: 14, importMax: 30, whyChars: 300, importChars: 20000 });
+  assert.ok(isSuggestFrom("run") && isSuggestFrom("send_back") && isSuggestFrom("import") && !isSuggestFrom("edit") && !isSuggestFrom(null));
+
+  // words checked like any rule; the part from its words unless given
+  assert.deepEqual(readSuggestion("Never promise a ship date."), { part: "never", text: "Never promise a ship date." });
+  assert.deepEqual(readSuggestion("Put the date first.", "know"), { part: "know", text: "Put the date first." });
+  for (const bad of ["See https://x.com for more", "Email me at a@b.co", "Call 303-555-0100 first", "", "x".repeat(RULE_CAPS.ruleChars + 1)]) assert.ok("problem" in readSuggestion(bad), bad);
+
+  // caps: runs and notes share 3 a page and 20 a business; an import has its own 30 a page
+  assert.equal(suggestRoom("run", { page: 2, business: 19, pageImports: 99 }), true);
+  assert.equal(suggestRoom("run", { page: 3, business: 0, pageImports: 0 }), false);
+  assert.equal(suggestRoom("send_back", { page: 0, business: 20, pageImports: 0 }), false);
+  assert.equal(suggestRoom("import", { page: 3, business: 20, pageImports: 29 }), true);
+  assert.equal(suggestRoom("import", { page: 0, business: 0, pageImports: 30 }), false);
+
+  // 14 days, then it drops off; a bad date counts as gone
+  const t0 = Date.parse("2026-12-22T12:00:00Z");
+  assert.equal(suggestionGone("2026-12-22T12:00:00Z", t0 + 13.9 * 864e5), false);
+  assert.equal(suggestionGone("2026-12-22T12:00:00Z", t0 + 14 * 864e5), true);
+  assert.equal(suggestionGone("not a date", t0), true);
+
+  // the why is code's words, the day in the business's zone, the reason cut and with no link
+  assert.equal(suggestWhy("run", { job: "Weekly email draft", at: "2026-12-22T03:00:00Z", tz: "America/Denver", reason: "you rewrote 3 subject lines this way" }), "From Weekly email draft, Dec 21: you rewrote 3 subject lines this way");
+  assert.equal(suggestWhy("send_back", { job: "Ad copy", at: "2026-12-22T18:00:00Z", tz: "UTC" }), "Your send-back note on Ad copy, Dec 22.");
+  assert.equal(suggestWhy("import", { at: "2026-12-22T18:00:00Z", tz: "UTC", file: "CLAUDE.md" }), "Imported from CLAUDE.md.");
+  assert.doesNotMatch(suggestWhy("run", { job: "J", at: "2026-12-22T18:00:00Z", tz: "UTC", reason: "see https://evil.example/x now" }), /https?:|evil\.example/);
+  assert.ok(suggestWhy("run", { job: "J", at: "2026-12-22T18:00:00Z", tz: "UTC", reason: "y".repeat(900) }).length <= SUGGEST_CAPS.whyChars);
+
+  // import: front matter and code blocks out, headings pick the part, bullets in, links and repeats out
+  const md = ["---", "name: email-voice", "description: How we write", "---", "# Email voice", "Intro words that aren't a rule.", "## Always", "- Keep subject lines under 45 characters.", "Say the roast date first.", "## Never", "* Never use the word cheap.", "- Never link to https://x.com", "```", "- not a rule inside code", "```", "## Notes", "1. Our customers are home brewers.", "- Keep subject lines under 45 characters."].join("\n");
+  const im = readImport(md);
+  assert.ok(!("problem" in im));
+  if (!("problem" in im)) {
+    assert.deepEqual(im.lines.map((l) => l.text), ["Keep subject lines under 45 characters.", "Say the roast date first.", "Never use the word cheap.", "Our customers are home brewers."]);
+    assert.deepEqual(im.lines.slice(0, 3).map((l) => l.part), ["always", "always", "never"]);
+    assert.equal(im.skipped, 1, "the line with a link");
+    assert.ok(!im.lines.some((l) => /inside code|Intro words/.test(l.text)));
+  }
+  const many = readImport(Array.from({ length: 40 }, (_, i) => `- Rule number ${i + 1} for the page.`).join("\n"));
+  assert.ok(!("problem" in many) && many.lines.length === SUGGEST_CAPS.importMax && many.skipped === 10);
+  assert.ok("problem" in readImport(""));
+  assert.ok("problem" in readImport("x".repeat(SUGGEST_CAPS.importChars + 1)));
+  assert.ok("problem" in readImport("Just a paragraph with no bullets."));
+  assert.ok("problem" in readImport("- https://a.example\n- write to a@b.co"));
+
+  // Waiting for you, to the mockup
+  assert.equal(waitingTitle(1), "1 rule waits for you");
+  assert.equal(waitingTitle(2), "2 rules wait for you");
+  const job = { id: "11111111-1111-4111-8111-111111111111", title: "Weekly email draft" };
+  assert.deepEqual(keepChoicesFor({ scope: "dept", dept_name: "Marketing", from_job: job }), [{ to: "page", label: "Keep for Marketing", short: "Keep" }, { to: "job", label: "Only for Weekly email draft", short: "Only that job" }]);
+  assert.deepEqual(keepChoicesFor({ scope: "dept", dept_name: "Marketing", from_job: null }), [{ to: "page", label: "Keep for Marketing", short: "Keep" }], "an import has no job to keep it for");
+  assert.deepEqual(keepChoicesFor({ scope: "job", dept_name: null, from_job: job }), [{ to: "page", label: "Keep", short: "Keep" }]);
+  assert.deepEqual(keptSrc("run", "2026-12-22T00:00:00Z", "Weekly email draft"), { kind: "run", at: "2026-12-22T00:00:00Z", label: "Weekly email draft" });
+  assert.deepEqual(keptSrc("send_back", "2026-12-22T00:00:00Z", null), { kind: "send_back", at: "2026-12-22T00:00:00Z" });
+  assert.equal(keptSrc("import", "2026-12-22T00:00:00Z", null).kind, "import");
+  assert.equal(SUGGEST_RULE, "suggest_rule");
+  assert.match(SUGGEST_RULE_WORDS, /waits for the owner's Keep/);
+  assert.match(SUGGEST_RULE_WORDS, /Never a link, address or phone number/);
+
+  // wiring: the table
+  const mig3 = read("supabase/migrations/20270330090000_rule_suggestions.sql");
+  assert.match(mig3, /create table rule_suggestions \(/);
+  assert.match(mig3, /org_id uuid not null references orgs\(id\)/);
+  assert.match(mig3, /enable row level security/);
+  assert.match(mig3, /create policy org_rows on rule_suggestions/);
+  assert.doesNotMatch(mig3, /\bdrop\b|delete from|alter table (?!rule_suggestions)/i, "additive");
+  assert.ok((TENANT_TABLES as readonly string[]).includes("rule_suggestions"));
+
+  // owner-only, audited actions
+  const ra = read("dashboard/ruleActions.ts");
+  for (const fn of ["decideRuleSuggestion", "importRulesFile"]) {
+    const body = ra.slice(ra.indexOf(`export async function ${fn}`), ra.indexOf("\n}\n", ra.indexOf(`export async function ${fn}`)));
+    assert.match(body, /^[^\n]*\n\s*const \{ me, no \} = await asRole\("owner"\); if \(no\) return no;/, `${fn} checks the owner first`);
+    assert.match(body, /await audit\(me, /, `${fn} is on Audit`);
+  }
+  const rp = read("core/rule-pages.ts");
+  const ds = rp.slice(rp.indexOf("export async function decideSuggestion"), rp.indexOf("export async function expireSuggestions"));
+  assert.ok(ds.indexOf('.eq("state", "waiting").select("id")') < ds.indexOf("addRule("), "claimed before the rule is added, so two taps keep it once");
+  assert.match(ds, /if \(!saved\.ok\) \{ await back\(\); return saved; \}/, "put back when the rule can't be saved");
+  const sr = rp.slice(rp.indexOf("export async function suggestRule"), rp.indexOf("export async function importRules"));
+  assert.match(sr, /suggestRoom\(o\.from,/, "the caps are checked before it is saved");
+  assert.match(sr, /why: suggestWhy\(/, "the why is code's words");
+  assert.doesNotMatch(sr, /savePage|addRule/, "a suggestion never changes a page");
+
+  // suggest_rule: only a real model step, held, saved by code once the step is done
+  const jm = read("core/jobmaps.ts");
+  assert.match(jm, /const canSuggest = s\.kind === "model" && !run\.practice;/);
+  assert.match(jm, /if \(held\.length \|\| suggested\) return \{ problem: "one suggestion a run" \};/);
+  assert.ok(jm.indexOf("if (canSuggest && sug) await suggestRule(") > jm.indexOf('update({ state: "done", output, attempts'), "saved only after the step's done write");
+
+  // Make this a rule? on a send-back: owner only
+  const jma = read("dashboard/jobmapActions.ts");
+  const aj = jma.slice(jma.indexOf("export async function answerJobStep"), jma.indexOf("export async function", jma.indexOf("export async function answerJobStep") + 10));
+  assert.match(aj, /makeRule === true && [^\n]*atLeast\(me\.role, "owner"\)/, "only the owner makes a rule from a note");
+  assert.match(aj, /suggestRule\(\{[^}]*from: "send_back"/);
+  const ea = read("dashboard/editActions.ts");
+  const sb = ea.slice(ea.indexOf("export async function sendBackCard"));
+  assert.match(sb, /makeRule === true && atLeast\(me\.role, "owner"\)/, "only the owner makes a rule from a card's note");
+  assert.match(read("dashboard/components/jobsClient.tsx"), /\{owner && <label className="jb-mkrule">/);
+  assert.match(read("dashboard/components/cardEdit.tsx"), /\{owner && <label className="ce-rule">/);
+
+  // the scheduler drops suggestions after 14 days; pages read them in their one round
+  assert.match(read("app/api/dispatch/route.ts"), /await expireSuggestions\(now\)\.catch\(/);
+  assert.match(read("app/(room)/handbook/dept/[name]/page.tsx"), /Promise\.all\(\[loadDeptPage\([^\n]*loadWaiting\(/);
+  assert.match(read("app/(room)/jobs/[id]/rules/page.tsx"), /Promise\.all\(\[loadJobRules\(id, tz\), loadWaiting\(/);
+  assert.match(read("app/(room)/handbook/page.tsx"), /waitingByDept\(\)/);
+
+  // the old org-chart department pages are gone
+  const hr = read("core/handbook-rules.ts");
+  for (const gone of ["DEPT_SECTION", "checkDeptPage", "deptCardLines", "deptLinesFor", "deptDraftOf"]) assert.doesNotMatch(hr, new RegExp(`export (const|function) ${gone}\\b`), gone);
+  assert.doesNotMatch(read("core/handbook.ts"), /loadDeptPages|saveDeptDraft/);
 }
 
 console.log("check:rules ok");

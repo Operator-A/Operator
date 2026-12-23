@@ -12,7 +12,7 @@ import {
   EVIDENCE_CAPS, FIRST_LOOK_DAYS, MAX_LOOK_DAYS, RATED_CHIP, EVIDENCE_TRIGGERS, clip, evidenceBlock, evidenceSince, gatherEvidence, isWorkTrigger,
   failedWorkRuns, previousWorkRun, ratedOf, ratedRuns, scrubEvidence, type EvidenceIn, type RunSeen,
   CARD_HOUR, EFFECT, LEARNED_HREF, cardSpan, cardWeek, learnedCard, lessonEffect, lessonsToLook, readEvidence, weekLine, whoLine, type EffectIn, type Evidence,
-  LESSON_CAPS, cleanLesson, holdsPointer, isKeepWhere, keepChoices, keepNeedsOwner, keptWhereWords, lessonEvidence, lessonRoom, lessonsView, sendBackLesson, thumbsWith, type LessonRow,
+  LESSON_CAPS, cleanLesson, holdsPointer, isKeepWhere, keepChoices, keepNeedsOwner, keptWhereWords, lessonEvidence, lessonRoom, lessonsView, sendBackLesson, type LessonRow,
 } from "../core/learning-rules";
 
 import { AGENT_ID, effectWindow, numberFor, ratingsAt } from "../core/learning-effect-rules";
@@ -252,10 +252,9 @@ assert.equal(lv.waiting.find((l) => l.id === "w2")!.tag, "From outside", "a run 
 assert.equal(lv.waiting.find((l) => l.id === "w3")!.tag, "From Nova’s send-back");
 assert.equal(lv.waiting.find((l) => l.id === "w1")!.dropsOff, "2026-12-23T10:00:00.000Z", "drops off after 14 days");
 assert.deepEqual(lv.waiting.find((l) => l.id === "w1")!.items.map((i) => [i.mark, i.href]), [["ok", "/inbox#history"], ["no", "/inbox#history"]]);
-assert.deepEqual(lv.kept.map((l) => [l.id, l.kept]), [["k3", "handbook"], ["k2", "department"], ["k1", "agent"]], "kept ones, newest decision first; a plain discard isn't kept");
+assert.deepEqual(lv.kept.map((l) => [l.id, l.kept]), [["k2", "department"], ["k1", "agent"]], "kept ones, newest decision first; a discard isn't kept (an old Handbook-draft keep included)");
 assert.equal(keptWhereWords("agent", "Kit", "Marketing"), "Kit only");
 assert.equal(keptWhereWords("department", "Kit", "Marketing"), "Marketing");
-assert.equal(keptWhereWords("handbook", "Kit", null), "Handbook draft");
 assert.equal(keptWhereWords("everyone", "Kit", "Marketing"), "Everyone");
 assert.equal(keptWhereWords("department", "Kit", null), "Its department");
 const lv2 = lessonsView([lrow({ id: "c1", grp: "crew", state: "kept", decided_at: "2026-12-06T10:00:00Z", evidence: { by: "kit", items: [{ kind: "failed", text: "A run failed", at: "x", ref: { run: "r9" } }] } }), lrow({ id: "x1", state: "expired" })], "Kit");
@@ -264,15 +263,11 @@ assert.deepEqual(lv2.kept[0].items.map((i) => [i.mark, i.href]), [["no", "/runs/
 assert.deepEqual(lv2.waiting, []);
 
 // ---- Keep: where, and who may
-assert.deepEqual(keepChoices("Kit", "Marketing").map((c) => [c.where, c.label, c.owner]), [["agent", "Kit only", false], ["department", "Everyone in Marketing", true], ["everyone", "Everyone", true], ["handbook", "Handbook draft", true]]);
-assert.deepEqual(keepChoices("Kit", null).map((c) => c.where), ["agent", "everyone"], "no department, no department or Handbook choice");
+assert.deepEqual(keepChoices("Kit", "Marketing").map((c) => [c.where, c.label, c.owner]), [["agent", "Kit only", false], ["department", "Everyone in Marketing", true], ["everyone", "Everyone", true]], "no Handbook draft choice: department pages are saved rules (saved rules slice 3)");
+assert.deepEqual(keepChoices("Kit", null).map((c) => c.where), ["agent", "everyone"], "no department, no department choice");
 assert.equal(keepNeedsOwner("agent"), false);
-for (const w of ["department", "everyone", "handbook"] as const) assert.equal(keepNeedsOwner(w), true, w);
-assert.equal(isKeepWhere("crew"), false); assert.equal(isKeepWhere("handbook"), true);
-assert.deepEqual(thumbsWith("", "One hero a week.", 400), { text: "One hero a week." });
-assert.deepEqual(thumbsWith("Plan Mondays.", "One hero a week.", 400), { text: "Plan Mondays.\nOne hero a week." });
-assert.ok("problem" in thumbsWith("x".repeat(390), "One hero a week.", 400), "won't fit: refused, never cut");
-assert.ok(!("problem" in thumbsWith("x".repeat(383), "One hero a week.", 400)), "exactly the cap fits");
+for (const w of ["department", "everyone"] as const) assert.equal(keepNeedsOwner(w), true, w);
+assert.equal(isKeepWhere("crew"), false); assert.equal(isKeepWhere("handbook"), false, "the Handbook draft keep is gone");
 
 // ---- wiring
 const runner = read("core/runner.ts");
@@ -299,11 +294,11 @@ const lessonsTsx = read("dashboard/components/lessons.tsx");
 assert.ok(!lessonsTsx.includes("router.refresh"), "no refresh after Keep or Discard");
 assert.match(lessonsTsx, /Keep for \{name\}/); assert.match(lessonsTsx, /Keep for…/); assert.match(lessonsTsx, /Since its last run/);
 assert.match(lessonsTsx, /useEffect\(\(\) => \{ let on = true; readSince\(\)/, "read once when the Desk opens");
-assert.match(lessonsTsx, /forget && k\.kept !== "handbook"/, "a kept lesson can be forgotten on the Desk");
+assert.match(lessonsTsx, /\{forget && \(owner \|\| !keepNeedsOwner/, "a kept lesson can be forgotten on the Desk");
 assert.match(read("dashboard/agentMap.ts"), /href: agentHref\(x\.agentId\)/, "the map's notes box opens the agent's runs"); assert.ok(!read("dashboard/agentMap.ts").includes("tab=memory"), "no link to the old Memory tab");
 assert.match(mem, /\.in\("id", due\.map\(\(r\) => r\.id\)\)\.eq\("state", "proposed"\)/, "expiry: only lessons still waiting, by id");
 assert.match(mem, /const trust = fromOutside\(r\.source_tag\) \|\| r\.source === "approval" \? "data" : "note";/, "outside words and send-backs stay data when kept");
-assert.match(read("core/lessons.ts"), /claim the lesson first[\s\S]*await keepLesson\(id, "handbook"[\s\S]*saveDeptDraft[\s\S]*reopenLesson/, "Handbook: claim, then draft, put back on failure");
+assert.doesNotMatch(read("core/lessons.ts"), /saveDeptDraft|loadDeptPages|"handbook"/, "no lesson goes into an old department page");
 assert.match(mig, /update agent_memory set evidence = jsonb_build_object\('by', agent_id, 'items', '\[\]'::jsonb\)\n {2}where grp = 'lesson' and agent_id is not null and evidence is null;/, "earlier lessons stay findable");
 assert.match(runsSrc, /select\("id, started_at"\)\.single\(\);/, "evidence as of the run's start, first hop too");
 
