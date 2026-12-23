@@ -152,7 +152,7 @@ only customer emails any action causes are Shopify's own shipping and refund con
   and are never promoted. A custom tool's reply is untrusted data and never chooses a recipient,
   URL, product or category. Hosted servers (Klaviyo, Mercury) are used where they fit;
   where one reaches more than the profile needs or doesn't fit, we run our own in the app
-  (Notion, Gmail with one send tool the gateway alone calls, Google Analytics read only, Google Calendar with one private hold tool, Shopify with one fixed query or mutation per tool,
+  (Notion, Gmail with one send tool the gateway alone calls and two reads any job step may be given (Search mail, Read an email: the step writes the search, mail is untrusted, and code takes out links, email addresses and phone numbers and reads PDFs; decided 2026-12-23), Google Analytics read only, Google Calendar with one private hold tool, Shopify with one fixed query or mutation per tool,
   Mercury receipt files, Klaviyo campaign drafts, Stripe with one fixed request per read tool and a
   drafts-only invoice key, Mailchimp reads and campaign drafts, WooCommerce reads and private order notes,
   HubSpot deal reads and deal moves, Apollo with two free searches (people at companies and saved contacts, never an

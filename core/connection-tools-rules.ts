@@ -84,9 +84,9 @@ export const SERVER_TOOL_TEXT: Record<McpId, Texts> = {
     shopify_refund: { label: "Refund an order", line: "Refunds to the original payment, inside caps" },
   },
   gmail_read: {
-    gmail_search: { label: "Search mail", line: "Finds emails by sender, words and date", by: ["report_books_sync"] },
-    gmail_message: { label: "Open a message", line: "Reads one email", by: ["report_books_sync"] },
-    gmail_attachment: { label: "Download an attachment", line: "Gets a file from one email", by: ["report_books_sync"] },
+    gmail_search: { label: "Search mail", line: "Finds emails by sender, words and date", by: ["gmail_search_mail", "report_books_sync"] },
+    gmail_message: { label: "Open a message", line: "Reads one email", by: ["gmail_search_mail", "gmail_read_mail", "report_books_sync"] },
+    gmail_attachment: { label: "Download an attachment", line: "Gets a file from one email", by: ["gmail_read_mail", "report_books_sync"] },
   },
   gmail: {
     gmail_create_draft: { label: "Create a draft", line: "Puts an email in your Drafts folder" },

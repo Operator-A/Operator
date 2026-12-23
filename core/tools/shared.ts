@@ -11,6 +11,8 @@ export const QUICKBOOKS = ["QUICKBOOKS_CONNECTED"];
 export const SQUARE = ["SQUARE_CONNECTED"];
 export const CALENDAR = ["CALENDAR_CONNECTED"];
 export const CALENDAR_HOLDS = ["CALENDAR_HOLDS_CONNECTED"];
+/** Gmail (read only): the gmail.readonly sign-in, apart from the drafts-and-sends one GMAIL names. */
+export const GMAIL_READ = ["GMAIL_READ_CONNECTED"];
 export const MAILCHIMP = ["MAILCHIMP_CONNECTED"];
 export const MAILCHIMP_DRAFTS = ["MAILCHIMP_DRAFTS_CONNECTED"];
 export const WOO = ["WOO_CONNECTED"];

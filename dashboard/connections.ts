@@ -60,12 +60,12 @@ export const CONNECTIONS: Connection[] = [
     checks: [{ key: "mercury", label: "Bank", setup: "Tap Connect and sign in to Mercury, picking the business’s Mercury org. Pick the accounts that count as cash (all, or a comma list) on Settings > Where things go." }],
   },
   {
-    id: "gmail", name: "Gmail", sub: "Receipts in, emails out", builtIn: false, mcp: "gmail_read", mcpMore: ["gmail"],
-    does: "Finds receipts in your mailbox, and drafts or sends lead emails when you say so.",
+    id: "gmail", name: "Gmail", sub: "Mail in, emails out", builtIn: false, mcp: "gmail_read", mcpMore: ["gmail"],
+    does: "Job steps search and read your mail, and draft or send lead emails when you say so.",
     never: ["Email an address a web page or email gave it", "Delete or archive mail", "Change Gmail settings"],
     floor: { title: "Email floor", line: "Stop replies end all messages. Daily email cap. Code adds a stop line." },
     checks: [
-      { key: "gmail_read", label: "Receipts (read only)", setup: "Tap Connect under Gmail (read only) and sign in to the business’s mailbox. Needs GMAIL_CLIENT_ID and GMAIL_CLIENT_SECRET in Vercel.", tools: ["report_books_sync"] },
+      { key: "gmail_read", label: "Read mail", setup: "Tap Connect under Gmail (read only) and sign in to the business’s mailbox. Needs GMAIL_CLIENT_ID and GMAIL_CLIENT_SECRET in Vercel.", tools: ["gmail_search_mail", "gmail_read_mail", "report_books_sync"] },
       { key: "gmail", label: "Drafts and sends", tools: ["gmail_draft_lead", "gmail_send_lead"], setup: "Tap Connect under Gmail drafts and sends and sign in to the same mailbox." },
     ],
   },
