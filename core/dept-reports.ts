@@ -71,11 +71,12 @@ const pageOf = (r: ShownReport, tz: string): PageReport => ({ id: r.id, state: r
  * earlier one `id` names; up to REPORT_CAPS.past earlier finished ones; and each range chip with the runs it would read. One
  * read round: the department's reports beside its jobs, then its real runs of the last 30 days (counted per chip in code).
  */
-export async function reportView(dept: string, id: string | null, tz: string, now: number = Date.now()): Promise<{ report: PageReport | null; newest: boolean; past: PastReport[]; ranges: RangeChip[]; jobs: number; titles: string[]; goals: GoalView[]; numbers: GoalPick[]; missing?: string }> {
-  const [r, j, g] = await Promise.all([
+export async function reportView(dept: string, id: string | null, tz: string, now: number = Date.now()): Promise<{ report: PageReport | null; newest: boolean; past: PastReport[]; ranges: RangeChip[]; jobs: number; titles: string[]; goals: GoalView[]; numbers: GoalPick[]; waiting: number; missing?: string }> {
+  const [r, j, g, w] = await Promise.all([
     db().from("dept_reports").select(COLS).eq("department", dept).order("created_at", { ascending: false }).limit(REPORT_CAPS.past + 4),
     db().from("job_maps").select("id, title").eq("state", "ready").eq("department", dept).order("updated_at", { ascending: false }).limit(100),
     goalRows(dept),
+    db().from("approvals").select("id", { count: "exact", head: true }).eq("status", "pending"),
   ]);
   const ids = (j.data ?? []).map((x) => x.id as string);
   const c = ids.length ? await db().from("job_map_runs").select("started_at").in("job_id", ids).eq("practice", false).neq("state", "running").gte("started_at", new Date(now - 30 * 864e5).toISOString()).limit(1000) : { data: [] };
@@ -92,7 +93,7 @@ export async function reportView(dept: string, id: string | null, tz: string, no
   const past = list.filter((x) => x.state === "ready" && x.body && x.id !== report?.id).slice(0, REPORT_CAPS.past)
     .map((x) => ({ id: x.id, written: timeIn(x.endedAt ?? x.at, tz), range: rangeWords(x.body!.from, x.body!.to), headline: x.body!.headline }));
   return { report: report ? pageOf(report, tz) : null, newest: !report || report.id === list[0]?.id, past, ranges, jobs: ids.length,
-    titles: (j.data ?? []).slice(0, 4).map((x) => String(x.title ?? "")), goals, numbers, ...(r.error ? { missing: MISSING } : {}) };
+    titles: (j.data ?? []).slice(0, 4).map((x) => String(x.title ?? "")), goals, numbers, waiting: w.error ? 0 : w.count ?? 0, ...(r.error ? { missing: MISSING } : {}) };
 }
 async function one(id: string, dept: string, now: number): Promise<ShownReport | null> {
   const { data, error } = await db().from("dept_reports").select(COLS).eq("id", id).eq("department", dept).maybeSingle();

@@ -244,7 +244,14 @@ const TONES: ReadonlySet<string> = new Set(["good", "bad", "plain"]);
 const KINDS: Readonly<Record<string, SugKind>> = { you: "you", change: "change", new: "new" };
 const ACT: Readonly<Record<SugKind, string>> = { you: "Open Inbox", change: "Open in job chat", new: "Start in job chat" };
 
-/** A suggestion's button, built here from the department's own job ids: never a link the model wrote. */
+/**
+ * A suggestion's button, built here from the department's own job ids: never a link the model wrote. A For you suggestion is a
+ * to-do for the owner; it gets the Inbox button only while cards wait there (`youAct`, decided 2026-12-23), never by itself.
+ */
+export function youAct(waiting: number): { label: string; href: string } | null {
+  return waiting > 0 ? { label: `Open Inbox · ${waiting} waiting`, href: "/inbox" } : null;
+}
+
 export function sugHref(kind: SugKind, title: string, jobId: string | null): string {
   if (kind === "you") return "/inbox";
   const say = encodeURIComponent(title);
@@ -300,7 +307,7 @@ export function readReport(raw: string, c: { dept: string; days: number; jobs: r
     const j = jobOf(x.job);
     // a change names one of this department's jobs, or it is dropped
     if (kind === "change" && !j) return [];
-    const where = kind === "you" ? "Inbox" : kind === "change" ? j!.title : `New ${c.dept} job`;
+    const where = kind === "you" ? "To-do" : kind === "change" ? j!.title : `New ${c.dept} job`;
     return [{ kind, where, title, why, act: ACT[kind], href: sugHref(kind, title, kind === "change" ? j!.id : null) }];
   });
   // a goal no job measures gets code's own suggestion: a new job that saves its number (slice 3)

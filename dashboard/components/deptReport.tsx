@@ -11,7 +11,7 @@ import { dropDeptGoal, setDeptGoal, writeReport } from "@/dashboard/reportAction
 import { Select } from "@/dashboard/components/select";
 import { GOAL_CAPS, type GoalPick, type GoalView } from "@/core/dept-goal-rules";
 import { setPhoneTitle } from "@/dashboard/phone-title-store";
-import { REPORT_CAPS, rangeWords, reportAt, reportHref, stageWords, type PageReport, type PastReport, type RangeChip, type ReportBody, type ReportRange, type ReportState } from "@/core/dept-report-rules";
+import { REPORT_CAPS, youAct, rangeWords, reportAt, reportHref, stageWords, type PageReport, type PastReport, type RangeChip, type ReportBody, type ReportRange, type ReportState } from "@/core/dept-report-rules";
 
 const POLL_MS = 2500;
 const START_EVENT = "dr:start";
@@ -81,7 +81,7 @@ function useLive(on: boolean, round = 0): LiveReport[] | null {
 }
 
 /** What a report page and the Jobs side panel show (core/dept-reports.ts reportView). */
-export interface ReportViewData { report: PageReport | null; newest: boolean; past: readonly PastReport[]; ranges: readonly RangeChip[]; jobs: number; titles: readonly string[]; goals: readonly GoalView[]; numbers: readonly GoalPick[]; missing?: string }
+export interface ReportViewData { report: PageReport | null; newest: boolean; past: readonly PastReport[]; ranges: readonly RangeChip[]; jobs: number; titles: readonly string[]; goals: readonly GoalView[]; numbers: readonly GoalPick[]; waiting: number; missing?: string }
 
 /**
  * The report: what it would read and Write a report, the writing screen, the report, or why it stopped; on its own page (the
@@ -109,7 +109,7 @@ export function ReportPage({ dept, view, canWrite, owner, where }: { dept: strin
       {!view.newest && <p className="dr-older">An earlier report. <Link href={to} scroll={false}>See the newest</Link></p>}
       {report?.state === "ready" && view.newest && canWrite && <WriteBar dept={dept} ranges={view.ranges} range={range} pick={setRange} to={to} label="Write again" dark={false} />}
       {writing ? <Writing dept={dept} report={report} titles={view.titles} where={where} onDone={done} />
-        : report?.state === "ready" && report.body ? <Report body={report.body} meta={`Written ${report.written} · ${report.model} · ${report.cents} · every number counted in code`} owner={owner}
+        : report?.state === "ready" && report.body ? <Report body={report.body} meta={`Written ${report.written} · ${report.model} · ${report.cents} · every number counted in code`} owner={owner} waiting={view.waiting}
             goals={view.newest ? <Goals dept={dept} goals={view.goals} numbers={view.numbers} owner={owner} /> : null} />
         : <Start dept={dept} jobs={view.jobs} runs={chip?.runs ?? 0} canWrite={canWrite} stopped={report?.state === "failed" ? report.error : null}
             bar={<WriteBar dept={dept} ranges={view.ranges} range={range} pick={setRange} to={to} label={report?.state === "failed" ? "Try again" : "Write a report"} />} />}
@@ -250,7 +250,8 @@ function Goals({ dept, goals, numbers, owner }: { dept: string; goals: readonly 
 const KIND_WORDS: Readonly<Record<string, string>> = { you: "For you", change: "Change a job", new: "New job" };
 
 /** The report: Results, then Job runs, then Suggestions (the order decided 2026-12-22). */
-export function Report({ body, meta, owner, goals }: { body: ReportBody; meta: string; owner: boolean; goals?: ReactNode }) {
+export function Report({ body, meta, owner, goals, waiting = 0 }: { body: ReportBody; meta: string; owner: boolean; goals?: ReactNode; waiting?: number }) {
+  const inbox = youAct(waiting);
   return (
     <div className="dr-report">
       <span className="dr-meta">{meta}</span>
@@ -292,10 +293,12 @@ export function Report({ body, meta, owner, goals }: { body: ReportBody; meta: s
           <span className="dr-lab sug">Suggestions · nothing changes until you save</span>
           {body.sugs.map((s) => (
             <article key={s.title} className="dr-sug">
-              <div className="dr-stop"><span className={`dr-kind ${s.kind}`}>{KIND_WORDS[s.kind]}</span><span className="dr-small dr-where">{s.where}</span></div>
+              <div className="dr-stop"><span className={`dr-kind ${s.kind}`}>{KIND_WORDS[s.kind]}</span><span className="dr-small dr-where">{s.kind === "you" ? "To-do" : s.where}</span></div>
               <b>{s.title}</b>
               {s.why && <span className="dr-note">{s.why}</span>}
-              {s.kind === "you" || owner ? <Link href={s.href} className="dr-pill dark dr-act">{s.act}</Link> : <span className="dr-small">An owner can make this change.</span>}
+              {s.kind === "you"
+                ? inbox ? <Link href={inbox.href} className="dr-pill dark dr-act">{inbox.label}</Link> : null
+                : owner ? <Link href={s.href} className="dr-pill dark dr-act">{s.act}</Link> : <span className="dr-small">An owner can make this change.</span>}
             </article>
           ))}
         </section>
