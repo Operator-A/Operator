@@ -412,6 +412,20 @@ export function TargetForm({ label, current, save }: { label: string; current: n
   );
 }
 
+/** A pasted Notion page link, saved by `save` (the default page for job pages, every connector tool in jobs slice 2). */
+export function PageLinkForm({ label, has, save }: { label: string; has: boolean; save: (link: string) => Promise<ActionResult> }) {
+  const [v, setV] = useState("");
+  return (
+    <span className="row wrap" style={{ gap: 8 }}>
+      <input className="input" type="url" inputMode="url" autoComplete="off" spellCheck={false} value={v} onChange={(e) => setV(e.target.value)} placeholder="https://www.notion.so/…" aria-label={label} maxLength={300}
+        style={{ flex: "1 1 220px", minWidth: 0, background: "var(--card)", border: "1px solid var(--bd)", fontSize: 16 }} />
+      <ActionButton className={`btn ${has ? "outline" : "dark"} sm`} disabled={!v.trim()} action={async () => { const r = await save(v); if (r.ok) setV(""); return r; }}>
+        {has ? "Change" : "Use this page"}
+      </ActionButton>
+    </span>
+  );
+}
+
 export function KeyForm({ label, save, replace, placeholder = "ntn_…" }: { label: string; save: (key: string) => Promise<ActionResult>; replace?: boolean; placeholder?: string }) {
   const [v, setV] = useState("");
   return (

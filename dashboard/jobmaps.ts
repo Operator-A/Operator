@@ -37,6 +37,8 @@ import { EVENTS, type EventType } from "@/core/event-rules";
 import { EVENT_START_WORDS } from "@/core/job-start-rules";
 import { EXTRA_SERVERS, hostedToolId, isAddedToolId, offList } from "@/core/hosted-tool-rules";
 import { taskFacts } from "@/core/claude-tasks";
+import { isStepReport, type StepPage } from "@/core/job-report-rules";
+import { defaultJobPage } from "@/core/job-pages";
 
 /** The named seats a fixed action is held to, in words: "the Bookkeeper and CFO agents". */
 const SEAT_WORDS: Readonly<Record<string, string>> = { bookkeeper: "Bookkeeper", cfo: "CFO", wholesale_hunter: "lead finder" };
@@ -86,7 +88,8 @@ export function toolFixes(h: Record<IntegrationId, boolean>): Record<string, Too
   return out;
 }
 
-export interface MenuTool { id: string; label: string; detail: string; connected: boolean }
+/** `after`: a report tool code delivers once the step finishes (every connector tool in jobs slice 2), ticked with the reads. */
+export interface MenuTool { id: string; label: string; detail: string; connected: boolean; after?: true }
 /** A tool the connection has that a step can't pick now, and why: off on its server, or one only code may hold. */
 export interface UnusableTool { name: string; label: string; line: string; why: string }
 /**
@@ -110,6 +113,8 @@ export interface EditorMenu {
   actions: MenuTool[];
   /** reads and writes grouped by the connection they belong to; connected ones first */
   groups: ToolGroupView[];
+  /** The default page for job pages on Connections › Notion (every connector tool in jobs slice 2), or null. */
+  notionDefault: StepPage | null;
   /** department names to offer: the old departments' and the labels already on jobs */
   departments: string[];
   /** Teammates the owner may put on a step (jobs slice 3b), each with its how as it holds it now */
@@ -161,10 +166,11 @@ async function hostedLists(): Promise<Map<McpId, HostedExtras>> {
  * an action any step may be given; the rest of each connection's tools show with why a step can't pick them.
  */
 export async function editorMenu(): Promise<EditorMenu> {
-  const [h, keys, departments, teammates, custom, lists, tasks, hooks, thinking] = await Promise.all([getHealth(), builderModelKeys(), deptNames().catch(() => [] as string[]), teammateChoices().catch(() => [] as TeammateChoice[]), customMenuFor().catch((): CustomMenu => ({ tools: [], conns: [] })), hostedLists().catch(() => new Map<McpId, HostedExtras>()), taskFacts().catch(() => ({})), hookStates().catch(() => []), thinkingSetting().catch(() => THINKING_START)]);
+  const [h, keys, departments, teammates, custom, lists, tasks, hooks, thinking, notionDefault] = await Promise.all([getHealth(), builderModelKeys(), deptNames().catch(() => [] as string[]), teammateChoices().catch(() => [] as TeammateChoice[]), customMenuFor().catch((): CustomMenu => ({ tools: [], conns: [] })), hostedLists().catch(() => new Map<McpId, HostedExtras>()), taskFacts().catch(() => ({})), hookStates().catch(() => []), thinkingSetting().catch(() => THINKING_START), defaultJobPage().catch(() => null)]);
   const menu = builderMenu([], h, custom, keys);
-  const tool = (t: (typeof menu.tools)[number]) => ({ id: t.id, label: t.label, detail: t.detail, connected: t.connected });
-  const readsAll = menu.tools.filter((t) => (t.kind === "read" || t.kind === "calculate") && !NOT_IN_JOBS.has(t.group));
+  const tool = (t: (typeof menu.tools)[number]): MenuTool => ({ id: t.id, label: t.label, detail: t.detail, connected: t.connected, ...(t.kind === "report" ? { after: true as const } : {}) });
+  // reads, then the report tools a step may tick: code delivers those after the step, with no approval card
+  const readsAll = menu.tools.filter((t) => ((t.kind === "read" || t.kind === "calculate") && !NOT_IN_JOBS.has(t.group)) || (t.kind === "report" && isStepReport(t.id)));
   const acts = menu.tools.filter((t) => t.kind === "action" && t.agents === "granted");
   const fixed = menu.tools.filter((t) => t.kind === "action" && t.agents !== "granted");
   const connFor = (t: (typeof menu.tools)[number]): string => (t.kind === "calculate" ? NEED_CONN[t.needs.find((n) => NEED_CONN[n]) ?? ""] ?? t.conn : t.conn);
@@ -209,6 +215,7 @@ export async function editorMenu(): Promise<EditorMenu> {
     reads: readsAll.map(tool),
     actions: acts.map(tool),
     groups: [...groups.values()].sort((a, b) => Number(b.connected) - Number(a.connected)),
+    notionDefault,
     departments,
     teammates,
     pictures: pictureChoices(keys),
@@ -224,7 +231,7 @@ export async function draftInputs(): Promise<{ tools: DraftTool[]; models: strin
   const menu = await editorMenu();
   const tools: DraftTool[] = [
     // a draft holds catalog tools only (docs/job-maps.md): a turned-on server tool is picked by the owner in the editor
-    ...menu.reads.filter((t) => t.connected && !isAddedToolId(t.id)).map((t) => ({ id: t.id, label: t.label, detail: t.detail, kind: "read" as const })),
+    ...menu.reads.filter((t) => t.connected && !t.after && !isAddedToolId(t.id)).map((t) => ({ id: t.id, label: t.label, detail: t.detail, kind: "read" as const })),
     ...menu.actions.filter((t) => t.connected).map((t) => ({ id: t.id, label: t.label, detail: t.detail, kind: "action" as const })),
   ];
   // the business's thinking model first (docs/thinking-model.md), then OPERATOR's own order

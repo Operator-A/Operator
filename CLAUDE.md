@@ -258,7 +258,9 @@ only customer emails any action causes are Shopify's own shipping and refund con
   OPERATOR runs in order; in code, job maps (`core/jobmaps.ts`, `JOBMAP_CAPS` in `core/jobmap-rules.ts`: 40 steps, a run's
   budget start $5 and at most $50, $2 a step, 3 steps at once, one retry, 10 runs at once per business). Only the owner saves
   a map, and saving is the grant: each model or tool step gets its own hidden doer (an `agents` row, `shown = false`) holding
-  only the step's read tools and its one action any agent may be given, which starts at Ask me like any new write tool. Every
+  only the step's read tools, the report tools it ticks (Write a Notion page, Email me the result, Add leads; delivered by code
+  after a real run's step, no card; the Notion page only the owner's save picks, checked with Notion, or the default on
+  Connections › Notion; decided 2026-12-23) and its one action any agent may be given, which starts at Ask me like any new write tool. Every
   step is a run of its doer through `withRun`; a tool step only proposes through the gateway and holds until its card is
   applied. A tool step's Ask me / Allow is its doer's
   level for that action, set like any other (Allow: owner only, real runs on, a confirm, with an undo window), read from the

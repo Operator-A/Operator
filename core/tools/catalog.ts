@@ -1069,7 +1069,7 @@ const TOOLS_LIST: ToolDef[] = [
 
   // ---- Reports (slice 5): code delivers the finished result; the model never calls these
   {
-    id: "report_email_owner", label: "Email the owner the result", detail: "After a run that finishes, code emails its result and traced numbers to the owner email on Settings. No other recipient is possible",
+    id: "report_email_owner", label: "Email me the result", detail: "After the step finishes, code emails its result and traced numbers to the owner email on Settings. No other recipient is possible",
     kind: "report", group: "email", params: [], trusted: true, needs: EMAIL, costUsd: 0,
     deliver: async (o) => {
       const nums = o.numbers.map((n) => `${n.label}: ${n.value}`);
@@ -1080,10 +1080,10 @@ const TOOLS_LIST: ToolDef[] = [
     },
   },
   {
-    id: "report_notion_page", label: "Write a Notion page", detail: "After a run that finishes, code writes its result and traced numbers as a new page under the Notion page picked in this agent's setup",
+    id: "report_notion_page", label: "Write a Notion page", detail: "After the step finishes, code writes its result and traced numbers as a new page under the step's own Notion page, or the default page on Connections › Notion",
     kind: "report", group: "notion", params: [], trusted: true, needs: NOTION, costUsd: 0,
     deliver: async (o, ctx) => {
-      if (!ctx.reportPage) throw new Error("No Notion page is picked to write under.");
+      if (!ctx.reportPage) throw new Error("No Notion page to write under: pick one on the step, or set a default page on Connections › Notion.");
       // the run's brief laid out by code arrives as heads and "- " lines (docs/run-briefs.md, slice 2)
       const blocks = [...reportParts(o.summary).map((x) => (x.kind === "head" ? h3(x.text) : x.kind === "item" ? li(x.text) : para(x.text))), ...o.numbers.map((n) => li(`${n.label}: ${n.value}`))];
       const url = await notionPage(reportTitle(o).slice(0, 150), blocks, ctx.reportPage.id);
