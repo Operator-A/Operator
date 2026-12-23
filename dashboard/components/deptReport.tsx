@@ -6,7 +6,7 @@
 // stop it. The writing screen and the pill ask /live/reports every few seconds while one writes; only they redraw.
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition, type CSSProperties, type ReactNode } from "react";
 import { dropDeptGoal, setDeptGoal, writeReport } from "@/dashboard/reportActions";
 import { Select } from "@/dashboard/components/select";
 import { GOAL_CAPS, type GoalPick, type GoalView } from "@/core/dept-goal-rules";
@@ -20,7 +20,7 @@ const SEEN_KEY = "dr-seen";
 interface LiveReport { id: string; dept: string; state: ReportState; stage: number; runs: number; sugs: number }
 
 /** Write a report: starts it over the picked range, tells the pill, and opens the report (its page, or the Jobs side panel). */
-export function WriteReport({ dept, range = "30", to, label = "Write a report", className = "dr-pill dark", arrow = false, onError }: { dept: string; range?: ReportRange; to?: string; label?: string; className?: string; arrow?: boolean; onError?: (t: string) => void }) {
+export function WriteReport({ dept, range = "30", to, label = "Write a report", className = "dr-pill dark", arrow = false, redo = false, onError }: { dept: string; range?: ReportRange; to?: string; label?: string; className?: string; arrow?: boolean; redo?: boolean; onError?: (t: string) => void }) {
   const router = useRouter();
   const [busy, start] = useTransition();
   const [err, setErr] = useState<string | null>(null);
@@ -33,24 +33,30 @@ export function WriteReport({ dept, range = "30", to, label = "Write a report", 
   });
   return (
     <>
-      <button type="button" className={className} disabled={busy} onClick={go}>{busy ? "Starting…" : label}{arrow && !busy && <Arrow />}</button>
+      <button type="button" className={className} disabled={busy} onClick={go}>{redo && !busy && <Redo />}{busy ? "Starting…" : label}{arrow && !busy && <Arrow />}</button>
       {err && <p className="dr-err" role="alert">{err}</p>}
     </>
   );
+}
+
+/** The small redo mark on Write again (desktop report page, compact, decided 2026-12-23); hidden on phones and in the panel. */
+function Redo() {
+  return <svg className="dr-redo" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6" /></svg>;
 }
 
 /** The range chips and the write button (slice 2): 7 days, 30 days, or since the last report, each with the runs it would read. */
 function WriteBar({ dept, ranges, range, pick, to, label, dark = true }: { dept: string; ranges: readonly RangeChip[]; range: ReportRange; pick: (r: ReportRange) => void; to: string; label: string; dark?: boolean }) {
   return (
     <div className="dr-bar">
-      <div className="dr-ranges" role="radiogroup" aria-label="Report on">
+      <div className="dr-ranges" role="radiogroup" aria-label="Report on" style={{ "--n": ranges.length, "--i": Math.max(0, ranges.findIndex((r) => r.range === range)) } as CSSProperties}>
+        <i className="dr-thumb" aria-hidden="true" />
         {ranges.map((r) => (
           <button key={r.range} type="button" role="radio" aria-checked={r.range === range} className={`dr-rg${r.range === range ? " on" : ""}`} onClick={() => pick(r.range)}>
             {r.label}<span>{r.runs} {r.runs === 1 ? "run" : "runs"}</span>
           </button>
         ))}
       </div>
-      <WriteReport dept={dept} range={range} to={to} label={label} className={`dr-pill dr-write${dark ? " dark" : ""}`} />
+      <WriteReport dept={dept} range={range} to={to} label={label} className={`dr-pill dr-write${dark ? " dark" : ""}`} redo={!dark} />
     </div>
   );
 }
