@@ -31,7 +31,7 @@ import { JOB_ASK_CAPS, MISSING_WORDS, missingOf, type Missing } from "@/core/job
 import { COORD_CAPS, COORD_START, type CoordSetting } from "@/core/coordinator-rules";
 import { VIDEO_SECONDS, videoCostWords, type VideoSeconds } from "@/core/video-rules";
 import { START_CAPS, type EventStart, type WhenBusy } from "@/core/job-start-rules";
-import { ACTION_DONE, ASKS, ASK_WORDS, CLAUDE_DONE, CLAUDE_WAIT_HOURS, TASKS_HREF, PICTURE_DONE, givesPictures, givesWords, PICK_FROM, CALC_OPS, CALC_WORDS, BY_HAND, DEPT_MAX, JOBMAP_CAPS, PULSE_MS, SHAPES, SHAPE_WORDS, jobDaySet, jobDaysOf, outWords, preflightRows, startWords, withBack, type Ask, type CalcOp, type JobStep, type JobStart, type Problem, type Shape } from "@/core/jobmap-rules";
+import { ACTION_DONE, ASKS, ASK_WORDS, CLAUDE_DONE, CLAUDE_WAIT_HOURS, TASKS_HREF, PICTURE_DONE, givesPictures, givesWords, PICK_FROM, CALC_OPS, CALC_WORDS, BY_HAND, DEPT_MAX, JOBMAP_CAPS, PULSE_MS, RELOAD_HREF, SHAPES, SHAPE_WORDS, jobDaySet, jobDaysOf, outWords, preflightRows, startWords, withBack, type Ask, type CalcOp, type JobStep, type JobStart, type Problem, type Shape } from "@/core/jobmap-rules";
 import { NOTION_REPORT, afterWords } from "@/core/job-report-rules";
 import { notionPageId } from "@/core/notion-blocks";
 
@@ -89,7 +89,7 @@ export function PreflightBox({ jobId, problems, onClose }: { jobId: string; prob
               <div key={i} className="jb-wait">
                 <span className="jb-dot" style={{ background: "#E5484D" }} />
                 <div className="jb-grow"><b>{p.title}</b><span>{p.why}</span></div>
-                {p.fix.href.startsWith("?") ? <Link className="jb-btn" href={`/jobs/${jobId}`} onClick={() => onClose()}>Close</Link> : <Link className="jb-btn" href={withBack(p.fix.href, jobId)}>{p.fix.label}</Link>}
+                {p.fix.href === RELOAD_HREF ? <button type="button" className="jb-btn" onClick={() => window.location.assign(`/jobs/${jobId}`)}>{p.fix.label}</button> : p.fix.href.startsWith("?") ? <Link className="jb-btn" href={`/jobs/${jobId}`} onClick={() => onClose()}>Close</Link> : <Link className="jb-btn" href={withBack(p.fix.href, jobId)}>{p.fix.label}</Link>}
               </div>
             ))}
             <span className="jb-sub">Preflight lists every missing key before a run starts, with one button each.</span>

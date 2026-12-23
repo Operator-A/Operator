@@ -512,7 +512,7 @@ export interface PreflightFacts {
   realRunsOn: boolean;
   /**
    * For a tool that isn't ready: what is missing and the page that fixes it (the connection's Sign-ins tab), worked out
-   * from the connections in code. A tool without one falls back to the Connections list.
+   * from the connections in code, so a button always opens one connection, never the whole list.
    */
   fixes?: Readonly<Record<string, ToolFix>>;
   /** Sites the owner marked Can send forms (docs/browser.md). A step whose action is in `formTools` needs one. */
@@ -564,18 +564,23 @@ export function preflight(map: JobMap, facts: PreflightFacts, practice: boolean,
     if (!facts.modelsReady.has(s.model)) out.push({ ...at, why: "Its model's provider has no key saved.", ...keyFix(facts, s.model) });
     // one row per thing to fix: two tools behind the same missing sign-in are one problem, with one button
     const byFix = new Map<string, { labels: string[]; fix?: ToolFix }>();
+    let unknown = false, off = false;
     for (const t of s.kind === "action" ? [...s.tools, s.action] : s.tools) {
       if (facts.connected.has(t)) continue;
+      // a tool this version has no name for: never its raw id, and never "isn't connected", which no connection fixes
+      if (!cat.tools[t]) { if (ADDED_TOOL.test(t)) off = true; else unknown = true; continue; }
       const fix = facts.fixes?.[t];
       const key = fix?.href ?? CONNECTIONS_HREF;
       const row = byFix.get(key) ?? { labels: [], fix };
-      row.labels.push(cat.tools[t]?.label ?? t);
+      row.labels.push(cat.tools[t].label);
       byFix.set(key, row);
     }
     for (const [href, { labels, fix }] of byFix) {
       const tools = listWords(labels);
       out.push({ ...at, why: fix ? `${tools} ${labels.length > 1 ? "need" : "needs"} ${fix.what}, and it isn't connected.` : `${tools} ${labels.length > 1 ? "aren't" : "isn't"} connected.`, fix: { label: fix ? `Connect ${fix.conn}` : "Connect it", href } });
     }
+    if (unknown) out.push({ ...at, why: "This page may be out of date: the step uses a tool this version of OPERATOR doesn't have. Reload the page and start again. If this comes back, edit the map and pick another tool.", fix: { label: "Reload the page", href: RELOAD_HREF } });
+    if (off) out.push({ ...at, why: "It uses a tool from a connected server that was turned off or removed. Turn it on again on that connection's Tools tab, or pick another on Edit map.", fix: { label: "Edit the map", href: EDIT_MAP_HREF } });
     // a step that writes a Notion page needs a page OPERATOR can reach (its own, or the default); only a real run writes
     const page = !practice && facts.connected.has(NOTION_REPORT) && facts.notionDefault !== undefined ? pageProblem(s, facts.notionDefault, facts.notionReach) : null;
     if (page) out.push({ ...at, why: page, fix: s.page ? { label: "Edit the map", href: EDIT_MAP_HREF } : { label: "Pick a default page", href: NOTION_HREF } });
@@ -604,6 +609,10 @@ function keyFix(facts: PreflightFacts, model: string): Pick<Problem, "fix" | "ke
 
 /** Where a preflight fix opens the job's own map editor; the box turns it into /jobs/<id>/edit (withBack). */
 export const EDIT_MAP_HREF = "edit";
+/** The fix for a page left open across an update: the box loads the job's page again in full, which brings the current version. */
+export const RELOAD_HREF = "reload";
+/** An id of a tool the owner turned on from a server (core/hosted-tool-rules.ts `isAddedToolId`), which leaves the catalog when it is off. */
+const ADDED_TOOL = /^[ch]_[a-z0-9_]+?__/;
 /** Steps the engine can't run yet: a model, tool, picture, compare or video step with no doer, so the owner's save never set it up. */
 export function unsetSteps(map: JobMap): number[] {
   const out: number[] = [];

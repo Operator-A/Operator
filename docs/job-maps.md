@@ -44,7 +44,10 @@ comes back with one fix link, and nothing starts until all are fixed. A cost und
 tool needs (the Browser's own key for Look at web pages), and for an action the gateway's write sign-in that applies it
 (Klaviyo campaign drafts, Stripe invoice drafts…). Tools behind the same missing sign-in fold into one row whose button
 opens that connection's Sign-ins tab with a Back to the job link; a step that sends a form also needs a site marked Can
-send forms (Web's Sites tab). `check:preflight-tools`.
+send forms (Web's Sites tab). The button always opens one connection, a server's own page for a tool turned on from it,
+never the whole list. A tool this version has no name for (a page left open across an update is answered by the version it
+was loaded from) says the page may be out of date with Reload the page, and a server tool that was turned off or removed
+says so with Edit the map; neither ever shows the tool's id. `check:preflight-tools`.
 
 Then `advance` moves the run: a step starts once every step it waits on is done. Your steps wait for you; code steps work
 out their number at once; model and tool steps are queued as `jobmap_step` work (at most 3 at once per run), each a run of
