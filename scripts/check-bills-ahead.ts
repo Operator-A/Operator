@@ -6,7 +6,7 @@
 // payee. No database, no network.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { BILL_LIMITS, BILL_QUERY, billAmount, billDue, billerOf, billsAhead, mainWord, paymentFor, readBill, repeats, sameBiller, type BillMail, type BillTxn } from "../core/bills-ahead-rules";
+import { BILL_LIMITS, BILL_QUERY, billAmount, billDue, billerOf, billsAhead, mainWord, notABill, paymentFor, readBill, repeats, sameBiller, type BillMail, type BillTxn } from "../core/bills-ahead-rules";
 import { checkMailQuery } from "../core/gmail-reads-rules";
 
 // ---- amounts
@@ -17,6 +17,9 @@ assert.equal(billAmount("Thanks for your order of $19.99."), 19.99, "one amount 
 assert.equal(billAmount("Plans from $10.00 to $20.00 a month"), null, "two amounts and no label: amount not found");
 assert.equal(billAmount("Your bill is ready to view."), null);
 assert.equal(billAmount("Amount due: $0.00"), null, "nothing owed is no amount");
+
+assert.equal(billAmount("Your invoice is attached.\nInvoice number: 5762\nSubtotal in USD $27.00\nTotal in USD $29.04"), 29.04, "the total, not the subtotal above it");
+assert.equal(billAmount("Sub-total: $10.00\nTotal: $11.00"), 11);
 
 // ---- due dates
 assert.equal(billDue("Payment due: January 15, 2027", "2026-12-20"), "2027-01-15");
@@ -90,6 +93,36 @@ assert.equal(noCash.numbers.days, BILL_LIMITS.horizonMax, "the horizon is capped
 assert.ok(!("cash_after_usd" in noCash.numbers) && /Cash isn't set up/.test(String(noCash.data.note)));
 assert.equal(billsAhead({ today: "2026-12-23", days: 30, cash: 0, mails: Array.from({ length: 30 }, (_, i) => mail(`id${i}`, `S${i}`, `s${i}.com`, "Bill", "2026-12-20", `Amount due: $${i + 1}.00`)), txns: [] }).numbers.bills_found, BILL_LIMITS.emails, "at most 20 emails a run");
 assert.ok(!JSON.stringify(out).includes("@"), "no address in what it returns");
+
+// ---- emails that aren't money owed (fix 2026-12-23: these were added up as owed on a first real run)
+for (const [s, t, why] of [
+  ["We received your subscription payment!", "Total: $40.51", /receipt/],
+  ["Payment received", "Amount: $9.00", /receipt/],
+  ["Your receipt from Acme", "Total $12.00", /receipt/],
+  ["Your credit note is available", "Total: $34.18", /credit/],
+  ["Your refund is on its way", "$20.00", /credit or refund/],
+  ["Payment processing has resumed", "We sent a $1 test.", /doesn't say/],
+  ["Fwd: Your store bill", "Subtotal $129.37\nTotal due $0.00 USD", /nothing is due/],
+] as const) assert.match(notABill(s, `${s}\n${t}`, null) ?? "", why, s);
+for (const [s, t] of [
+  ["Your bill is ready", "See it online."], ["Invoice 42", "Total $12.00"], ["Monthly update", "Amount due: $5.00"],
+  ["We haven't received your payment", "Amount due: $80.00"], ["Payment not received: invoice 9", "Total $80.00"],
+  ["Payment failed", "Balance due $15.00"], ["Your bill", "Previous balance due $0.00\nAmount due: $44.00"],
+] as const) assert.equal(notABill(s, `${s}\n${t}`, null), null, `${s} is still a bill`);
+assert.equal(notABill("Account notice", "Please pay by then.", "2027-01-05"), null, "a due date makes it a bill");
+const real = billsAhead({
+  today: "2026-12-23", days: 30, cash: 100, txns: monthly,
+  mails: [
+    mail("n1", "Bank", "bank.com", "Payment processing has resumed", "2026-12-11", "We sent a $1 test."),
+    mail("n2", "Books Co", "books.com", "Your credit note is available", "2026-12-02", "Total: $34.18"),
+    mail("n3", "Cloud Host", "cloudhost.com", "We received your subscription payment!", "2026-11-28", "Total: $40.51"),
+    mail("n4", "City Power", "citypower.com", "Your bill", "2026-12-10", "Amount due: $20.00"),
+  ],
+});
+assert.equal(real.numbers.bills_owed_usd, 20, "only the bill is owed");
+assert.equal(real.numbers.total_ahead_usd, 69, "the receipt doesn't hide the same biller's repeat");
+assert.deepEqual([real.numbers.bills_found, real.numbers.emails_not_bills, real.numbers.amounts_not_found], [1, 3, 0]);
+assert.equal(real.data.notCounted.length, 3, "each is still listed, with why");
 
 // ---- the wiring
 assert.ok(!("problem" in checkMailQuery(BILL_QUERY)), "the usual search is a valid Gmail search");

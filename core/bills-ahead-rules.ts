@@ -38,6 +38,8 @@ export interface Bill {
   amount: number | null;
   /** YYYY-MM-DD, read from the email in code; null when code can't find one. */
   due: string | null;
+  /** Why it isn't money owed (a receipt, a credit, a notice); null for a bill. */
+  not: string | null;
 }
 
 const cents = (n: number) => Math.round(n * 100);
@@ -61,12 +63,34 @@ const AMOUNT_LABELS = [
 /** The amount a bill asks for, in dollars: the first one beside the strongest label, else the only amount in it; else null. */
 export function billAmount(text: string): number | null {
   const t = String(text ?? "");
+  // a subtotal (before tax) is never the total
   for (const label of AMOUNT_LABELS) {
-    const m = new RegExp(String.raw`(?:${label})[^$\n]{0,40}?${MONEY}`, "i").exec(t);
+    const m = new RegExp(String.raw`(?<!sub[ -]?)\b(?:${label})[^$\n]{0,40}?${MONEY}`, "i").exec(t);
     if (m) { const n = Number(m[1].replace(/,/g, "")); if (Number.isFinite(n) && n > 0) return n; }
   }
   const all = [...new Set([...t.matchAll(new RegExp(MONEY, "g"))].map((m) => Number(m[1].replace(/,/g, ""))).filter((n) => n > 0))];
   return all.length === 1 ? all[0] : null;
+}
+
+/** Labels that only stand beside money owed: the ones that say an email asks to be paid. */
+const OWED_LABEL = AMOUNT_LABELS.slice(0, 3).join("|");
+const BILL_SUBJECT = /\b(?:e-?bills?|bills?|invoices?|statements?|past\s+due|overdue|due|renewals?|renews)\b/i;
+const UNPAID_SUBJECT = /\b(?:not|never|unpaid|overdue|past\s+due|failed|declined|unsuccessful|missed)\b|n['’]t\b|\bunable\b/i;
+const RECEIPT_SUBJECT = /\b(?:receipts?|payment\s+(?:was\s+|has\s+been\s+)?(?:received|confirmed|confirmation|successful|complete|completed|processed)|received\s+(?:your|a|the)\b[^\n]{0,60}\bpayment|(?:thanks|thank\s+you)\s+for\s+(?:your|the)\s+payment)\b/i;
+const CREDIT_SUBJECT = /\b(?:credit\s+(?:note|memo)s?|refund(?:s|ed)?)\b/i;
+
+/**
+ * Why an email the search found isn't money owed, or null when it reads as a bill (fix 2026-12-23: a receipt, a credit note
+ * and a service notice were added up as owed). The subject says a receipt or a credit; the body says nothing is due; and an
+ * email counts as a bill only when its subject names one, it has an amount beside "due" words, or it names a due date.
+ */
+export function notABill(subject: string, text: string, due: string | null): string | null {
+  const s = String(subject ?? ""), t = String(text ?? "");
+  if (CREDIT_SUBJECT.test(s)) return "looks like a credit or refund, not a bill";
+  if (RECEIPT_SUBJECT.test(s) && !UNPAID_SUBJECT.test(s)) return "looks like a receipt, not a bill";
+  const asked = [...t.matchAll(new RegExp(String.raw`(?:${OWED_LABEL})[^$\n]{0,40}?${MONEY}`, "gi"))].map((m) => Number(m[1].replace(/,/g, "")));
+  if (asked.length && asked.every((n) => n === 0)) return "says nothing is due";
+  return BILL_SUBJECT.test(s) || asked.length || due ? null : "doesn't say it's a bill";
 }
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
@@ -130,7 +154,8 @@ export function mainWord(domain: string): string {
 export function readBill(m: BillMail): Bill {
   const text = `${m.subject}\n${m.text}`;
   const emailed = (dayOf(m.date) != null ? isoDay(dayOf(m.date)!) : m.date.slice(0, 10));
-  return { id: m.id, biller: billerOf(m.from, m.domain), subject: m.subject.slice(0, 120), emailed, amount: billAmount(text), due: billDue(text, emailed) };
+  const due = billDue(text, emailed);
+  return { id: m.id, biller: billerOf(m.from, m.domain), subject: m.subject.slice(0, 120), emailed, amount: billAmount(text), due, not: notABill(m.subject, text, due) };
 }
 
 // ---- matching payments and finding repeats
@@ -217,9 +242,11 @@ export function billsAhead(x: BillsAheadIn) {
   const owed: (Bill & { overdue: boolean })[] = [];
   const later: Bill[] = [];
   const noAmount: Bill[] = [];
+  const notBills: Bill[] = [];
   for (const b of bills) {
     const p = paymentFor(b, domains.get(b.id) ?? "", x.txns);
     if (p) { paid.push({ biller: b.biller, amount: b.amount!, paidOn: p.date.slice(0, 10), merchant: p.merchant.slice(0, 60) }); continue; }
+    if (b.not) { notBills.push(b); continue; }
     if (b.amount == null) { noAmount.push(b); continue; }
     if (b.due && b.due > end) { later.push(b); continue; }
     owed.push({ ...b, overdue: !!b.due && b.due < x.today });
@@ -237,12 +264,13 @@ export function billsAhead(x: BillsAheadIn) {
   const totalC = owedC + estC;
   const numbers: Record<string, number> = {
     days,
-    bills_found: bills.length,
+    bills_found: bills.length - notBills.length,
     bills_paid: paid.length,
     bills_owed: owed.length,
     bills_owed_usd: dollars(owedC),
     bills_overdue_usd: dollars(overdueC),
     amounts_not_found: noAmount.length,
+    emails_not_bills: notBills.length,
     repeats_ahead: estimates.length,
     repeats_ahead_usd: dollars(estC),
     total_ahead_usd: dollars(totalC),
@@ -257,6 +285,7 @@ export function billsAhead(x: BillsAheadIn) {
       notCounted: [
         ...noAmount.slice(0, BILL_LIMITS.rows).map((b) => ({ biller: b.biller, subject: b.subject, emailed: b.emailed, why: "amount not found" })),
         ...later.slice(0, BILL_LIMITS.rows).map((b) => ({ biller: b.biller, subject: b.subject, due: b.due, amountUsd: b.amount, why: `due after ${end}` })),
+        ...notBills.slice(0, BILL_LIMITS.rows).map((b) => ({ biller: b.biller, subject: b.subject, emailed: b.emailed, ...(b.amount != null ? { amountUsd: b.amount } : {}), why: b.not! })),
       ],
       ...(x.cash == null ? { note: "Cash isn't set up (Mercury accounts on Settings), so there's no cash left after." } : {}),
     },

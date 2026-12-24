@@ -62,7 +62,7 @@ import { ordersBetween } from "@/integrations/shopify/orders";
 import { stripeBalance, stripeCustomers, stripeMoneyIn, stripeOpenInvoices, stripeSubscriptions } from "@/integrations/stripe";
 import { INVOICE_CURRENCIES, INVOICE_LIMITS, MAX_INVOICE_USD, STRIPE_PERIODS, invoiceCents, type InvoiceLine, type StripePeriod } from "@/core/stripe-rules";
 import type { Ga4Period } from "@/core/ga4-rules";
-import { REPORT_PERIODS } from "@/core/mcp-rules";
+import { REPORT_PERIODS, scrubSecrets } from "@/core/mcp-rules";
 import type { Param, Pick, ReportInput, ToolDef, ToolResult } from "./types";
 import { ANALYTICS, CALENDAR, CALENDAR_HOLDS, EMAIL, MAILCHIMP, MAILCHIMP_DRAFTS, WOO, WOO_NOTES, HUBSPOT, HUBSPOT_DEALS, APOLLO, META, META_PAUSES, GITHUB, GMAIL, GMAIL_READ, KLAVIYO, MERCURY, NOTION, QUICKBOOKS, SHOPIFY, SQUARE, STRIPE, SUPABASE, daysParam, usd } from "./shared";
 import { qboExpenseAccounts, qboProfitLoss, qboReceivables, qboUncategorized, qboUnpaidBills } from "@/integrations/quickbooks";
@@ -82,6 +82,22 @@ import { discountCodes } from "@/integrations/shopify/discounts";
 import { ordersToRefund } from "@/integrations/shopify/refunds";
 import { BROWSER_TOOL } from "@/core/browser-rules";
 import { BROWSER_SUBMIT, BROWSER_SUBMIT_GRANT, FORM_LIMITS, formPreview, type FormArgs, type FormField } from "@/core/browser-form-rules";
+
+/** The text of one PDF on an email, read in code, or which part failed; the reason is logged, with no mail in it. */
+async function mailPdf(gmail: GmailReader, messageId: string, attachmentId: string): Promise<{ text: string | null; failed?: "fetch" }> {
+  let bytes: Buffer;
+  try { bytes = await gmail.attachment(messageId, attachmentId); } catch (e) {
+    console.warn("[gmail] an email's PDF couldn't be downloaded:", scrubSecrets(e instanceof Error ? e.message : String(e)).slice(0, 200));
+    return { text: null, failed: "fetch" };
+  }
+  try {
+    const { extractText, getDocumentProxy } = await import("unpdf");
+    return { text: (await extractText(await getDocumentProxy(new Uint8Array(bytes)), { mergePages: true })).text };
+  } catch (e) {
+    console.warn("[gmail] an email's PDF couldn't be opened:", e instanceof Error ? e.name : "error");
+    return { text: null };
+  }
+}
 
 const LEAD_TYPES = ["cafe", "restaurant", "office", "grocery", "other"] as const;
 const html = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -1063,11 +1079,8 @@ const TOOLS_LIST: ToolDef[] = [
       const gmail = await GmailReader.open();
       const m = await gmail.read(String(p.id), 20000);
       const pdfs = await Promise.all(pdfsToRead(m.attachments).map(async (a) => {
-        try {
-          const { extractText, getDocumentProxy } = await import("unpdf");
-          const doc = await getDocumentProxy(new Uint8Array(await gmail.attachment(m.id, a.id)));
-          return pdfText(a.filename, (await extractText(doc, { mergePages: true })).text);
-        } catch { return pdfText(a.filename, null); }
+        const got = await mailPdf(gmail, m.id, a.id);
+        return pdfText(a.filename, got.text, got.failed);
       }));
       return { data: mailView(m, pdfs) };
     },
@@ -1092,13 +1105,8 @@ const TOOLS_LIST: ToolDef[] = [
           const m = await gmail.read(id, 20000);
           // the bill's own PDF often holds the amount and due date: its text is read in code, like Read an email's
           const pdf = pdfsToRead(m.attachments)[0];
-          let pdfWords = "";
-          if (pdf) {
-            try {
-              const { extractText, getDocumentProxy } = await import("unpdf");
-              pdfWords = (await extractText(await getDocumentProxy(new Uint8Array(await gmail.attachment(m.id, pdf.id))), { mergePages: true })).text.slice(0, MAIL_LIMITS.pdfText);
-            } catch { /* a PDF that can't be read leaves the email's own words */ }
-          }
+          // a PDF that can't be read leaves the email's own words
+          const pdfWords = pdf ? ((await mailPdf(gmail, m.id, pdf.id)).text ?? "").slice(0, MAIL_LIMITS.pdfText) : "";
           const from = senderOf(m.from);
           return { id: m.id, from: from.name, domain: from.domain, subject: scrubMail(m.subject).slice(0, 200), date: m.date, text: scrubMail(`${m.text}\n${pdfWords}`).slice(0, 20000) };
         })));

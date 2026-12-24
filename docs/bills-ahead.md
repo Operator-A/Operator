@@ -11,6 +11,9 @@ Gmail (read only) connected, and sits in Mercury's box in the job editor.
 2. Reads each email and the text of its first PDF in code, with links, email addresses and phone numbers taken out
    (`scrubMail`), and finds the amount (`billAmount`: a labelled amount first, then a lone amount, else "amount not
    found") and the due date (`billDue`: four date shapes, a missing year rolled to the next one).
+   An email that isn't money owed is set aside with why (`notABill`, fix 2026-12-23): a receipt or a credit by its
+   subject, one that says $0.00 is due, or one that never says it's a bill (no bill word in the subject, no amount
+   beside "due" words, no due date).
 3. Reads 120 days of Mercury transactions. A bill is paid when money out to the same biller (a key word of its sender
    name or domain in the merchant's name) for the same amount (to the cent, or 1%) landed three days before the email or later.
 4. Finds monthly repeats in Mercury (twice or more, 25 to 35 days apart, amounts within 25%) and adds the next one as
@@ -26,7 +29,8 @@ Gmail (read only) connected, and sits in Mercury's box in the job editor.
 
 ## Not counted
 
-Bills with no amount found, and bills due after the window, are listed under `notCounted` with why. Paid bills are
+Bills with no amount found, bills due after the window, and emails that aren't bills are listed under `notCounted` with
+why, never in a total. An email that isn't a bill doesn't hide a repeat from the same biller either. Paid bills are
 listed under `paid`. QuickBooks unpaid bills are not read yet.
 
 Tests: `npm run check:bills-ahead`.
