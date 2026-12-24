@@ -58,7 +58,7 @@ export const PAGE_SKELS: readonly PageSkel[] = [
 ];
 
 /** Pages that only send you on to another page: they draw nothing, so they need no loading screen of their own. */
-export const REDIRECT_ONLY: readonly string[] = ["approvals", "runs", "status", "handbook/walk"];
+export const REDIRECT_ONLY: readonly string[] = ["handbook/walk"];
 
 /** The source of one exported function (from its `export function` line to the next top-level `export`). */
 export function functionSource(src: string, name: string): string | null {
