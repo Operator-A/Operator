@@ -23,15 +23,13 @@ job saved with that department label (`job_maps.department`) and is laid out in 
   2026-12-23). A fresh report, one with no real run of the department's jobs finished since its window ended, shows only Open
   the report; Write a report comes back once one finishes, with a chip saying how many runs finished since. No report yet shows
   only Write a report; one writing shows Writing the report · View.
-- **Jobs**: each department has a Report link. On a wide screen it opens the report in the side panel beside the map
-  (`/jobs?report=<department>`), the map still usable; a toast says when a report written there is ready. On a phone it opens
-  the report page.
+- **Jobs**: each department has a Report link. It opens the report page on every screen (decided 2026-12-24; it was a side
+  panel beside the map on a wide screen, and an old `/jobs?report=<department>` link now goes to the page).
 - **The report page**, `/reports/<department>`: Write a report, the writing screen, then the report. On a phone the back
   arrow goes to the Feed. From 900px wide (desktop report page, decided 2026-12-23) it is one 1,056px column: the title row
   holds the range picker (one segmented control) and Write again; Results spans the column (the headline's first sentence
   bold, `reportLead`; tile labels without their unit tag, `tileLabel`; each change as an arrow chip, `changeWay`); then What
-  it means and Job runs sit left of Your goals and Earlier reports, and Suggestions close it two by two. Narrower, and in the
-  Jobs side panel, the same cards stack: Results, goals, what it means, job runs, suggestions, earlier reports.
+  it means and Job runs sit left of Your goals and Earlier reports, and Suggestions close it two by two. Narrower, the same cards stack: Results, goals, what it means, job runs, suggestions, earlier reports.
   Sizes there are compact, like a dashboard (decided 2026-12-23): small type and tight outlined cards; the range picker's white
   thumb slides to the picked range (none when motion is turned off); Write again is a small outlined button with a redo mark,
   and only Write a report or Try again, with no report to show, is the coral one.
