@@ -153,6 +153,6 @@ cards come there with an Open in OPERATOR button. The Inbox stays where cards ar
 - `dashboard/components/answerCard.tsx`: an Answer card's options and Send answer; `dashboard/questionActions.ts`.
 - `core/question-rules.ts` (pure), `core/questions.ts`, `core/question-tool.ts`, `core/answer-run.ts`; migration
   `20270207090000_questions.sql`. Tested by `npm run check:questions`.
-- `/approvals`, `/proposals` and `/?tab=approvals` redirect to `/inbox`.
+- `/?tab=approvals` redirects to `/inbox`; the old `/approvals` and `/proposals` pages are gone (2026-12-24).
 
 On a phone the list and the open card are each a page (`data-picked`), with the buttons pinned at the bottom.
