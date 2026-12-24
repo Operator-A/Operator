@@ -65,10 +65,8 @@ assert.deepEqual(rangeStart("last", "2026-12-23T00:00:00Z", now).words, "in the 
 assert.equal(readSince("2026-12-19T08:00:00Z", now), Date.parse("2026-12-19T08:00:00Z"));
 assert.equal(readSince("2026-10-01T00:00:00Z", now), null, "the worker never reads past 30 days");
 assert.equal(readSince("2026-12-23T00:00:00Z", now), null); assert.equal(readSince("soon", now), null); assert.equal(readSince(null, now), null);
-assert.equal(reportAt("Paid ads", "page"), "/reports/Paid%20ads");
-assert.equal(reportAt("Paid ads", "panel"), "/jobs?report=Paid%20ads");
-assert.equal(reportAt("Finance", "panel", "abc"), "/jobs?report=Finance&id=abc");
-assert.equal(reportAt("Finance", "page", "abc"), "/reports/Finance?id=abc");
+assert.equal(reportAt("Paid ads"), "/reports/Paid%20ads");
+assert.equal(reportAt("Finance", "abc"), "/reports/Finance?id=abc");
 assert.equal(REPORT_CAPS.past, 5);
 
 const jobs: InJob[] = [
@@ -200,17 +198,18 @@ assert.match(client, /router\.refresh\(\); \/\/ refresh-ok:/, "the writing scree
 assert.doesNotMatch(client, /dangerouslySetInnerHTML/);
 assert.match(read("dashboard/components/overviewFeed.tsx"), /<DeptReportCard /, "the Feed's department card");
 const ovSrc = read("dashboard/components/overview.tsx");
-assert.match(ovSrc, /reportAt\(d\.name, "panel"\)[\s\S]{0,200}reportAt\(d\.name, "page"\)/, "Report on each department: the side panel on a wide screen, the page on a phone");
-assert.match(ovSrc, /report \? <aside className="ov-side dr-side"/, "the report takes the side panel");
+// Jobs' Report opens the report page on every screen (decided 2026-12-24): no side panel, no wide/narrow pair of links
+assert.match(ovSrc, /<Link href=\{reportAt\(d\.name\)\} className="ov-rep"/, "Report on each department opens the report page");
+assert.doesNotMatch(ovSrc, /dr-side|ov-rep wide|ov-rep narrow/, "the Jobs side panel report is gone");
 const jobsPage = read("app/(room)/jobs/page.tsx");
-assert.match(jobsPage, /readDept\(typeof q\.report === "string"/, "the panel's department is read in code");
-assert.match(jobsPage, /reportView\(dept, [\s\S]{0,1600}where="panel"/, "read in the page's one round and shown in the panel");
-assert.match(client, /setToast\(true\)/, "a toast says when the panel's report is ready");
+assert.match(jobsPage, /readDept\(typeof q\.report === "string"[\s\S]{0,200}redirect\(reportAt\(dept, /, "an old side panel link goes to the report page");
+assert.doesNotMatch(jobsPage, /ReportPage|reportView/, "Jobs reads no report");
+assert.doesNotMatch(client, /where === "panel"|dr-panel|dr-toast/, "the report has one place: its page");
 assert.match(client, /role="radiogroup" aria-label="Report on"/, "the range chips");
 assert.match(client, /Earlier reports/, "earlier reports under a report");
 assert.match(read("app/(room)/reports/[dept]/page.tsx"), /reportView\(dept, typeof id === "string" \? id : null, tz\)/, "the page opens an earlier report by ?id=");
 const css = read("app/globals.css");
-assert.match(css, /\.ov-rep\.wide/); assert.match(css, /\.dr-side/);
+assert.match(css, /\.ov-rep \{/); assert.doesNotMatch(css, /\.dr-side|\.dr-panel|\.dr-toast|\.ov-rep\.wide/);
 
 // Claude's get_report reads the new reports; the old ones are gone (slice 2)
 const mcp = read("core/operator-mcp.ts");
@@ -346,8 +345,8 @@ assert.equal(tileLabel("Cash ($)"), "Cash"); assert.equal(tileLabel("Now session
 assert.equal(tileLabel("Runway months"), "Runway months"); assert.equal(tileLabel("Now"), "Now", "a bare Now stays"); assert.equal(tileLabel("Click rate (%)"), "Click rate");
 assert.equal(changeWay("up from $45.96"), "up"); assert.equal(changeWay("down from 5"), "down"); assert.equal(changeWay("same all range"), "flat"); assert.equal(changeWay("one reading"), null);
 const page = read("dashboard/components/deptReport.tsx");
-assert.match(page, /className=\{where === "page" \? "dp jb of dr dr-page" : "dr dr-panel"\}/, "only the report page gets the wide layout; the Jobs side panel stays one column");
-assert.match(page, /\{where === "page" && again\}/, "on the page, Write again and the ranges sit in the title row");
+assert.match(page, /<div className="dp jb of dr dr-page">/, "the report page gets the wide layout");
+assert.match(page, /<p>\{sub\}<\/p><\/div>\n\s*\{again\}/, "on the page, Write again and the ranges sit in the title row");
 assert.match(page, /<div className="dr-cols">[\s\S]*className="dr-col dr-left"[\s\S]*className="dr-col dr-right"[\s\S]*\{goals\}[\s\S]*\{past\}/, "two sides: what it means and job runs, then goals and earlier reports");
 assert.match(css, /\.dr-cols, \.dr-col \{ display: contents; \}/, "narrow screens fold the two sides back into one column");
 assert.match(css, /\.dr-res \{ order: 1; \} \.dr-goals \{ order: 2; \} \.dr-meanssec \{ order: 3; \} \.dr-runs \{ order: 4; \} \.dr-sugs \{ order: 5; \} \.dr-past \{ order: 6; \}/, "the phone keeps the report's order");

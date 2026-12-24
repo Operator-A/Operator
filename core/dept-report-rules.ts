@@ -91,13 +91,13 @@ export function readSince(v: unknown, now: number): number | null {
   const t = typeof v === "string" ? Date.parse(v) : NaN;
   return Number.isFinite(t) && t < now && t >= now - 30 * 864e5 - 6e4 ? t : null;
 }
-/** The address of one report: the department's page, or the Jobs side panel on a wide screen. `id` opens an earlier one. */
-export function reportAt(dept: string, where: "page" | "panel", id?: string | null): string {
-  const base = where === "panel" ? `/jobs?report=${encodeURIComponent(dept)}` : reportHref(dept);
-  return id ? `${base}${base.includes("?") ? "&" : "?"}id=${encodeURIComponent(id)}` : base;
+/** The address of one report, on the department's report page. `id` opens an earlier one. */
+export function reportAt(dept: string, id?: string | null): string {
+  const base = reportHref(dept);
+  return id ? `${base}?id=${encodeURIComponent(id)}` : base;
 }
 
-/** A report as a page or the side panel shows it (times and cost in words worked out on the server). */
+/** A report as its page shows it (times and cost in words worked out on the server). */
 export interface PageReport { id: string; state: ReportState; stage: number; runs: number; body: ReportBody | null; error: string | null; written: string; model: string; cents: string }
 /** An earlier finished report in the list under a report. */
 export interface PastReport { id: string; written: string; range: string; headline: string }

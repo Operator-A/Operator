@@ -21,5 +21,5 @@ export default async function DeptReport({ params, searchParams }: { params: Pro
   if (!dept) notFound();
   const [me, got] = await Promise.all([requireSession(), orgTz().then((tz) => reportView(dept, typeof id === "string" ? id : null, tz))]);
   if (!got.jobs && !got.report) notFound();
-  return <ReportPage dept={dept} view={got} canWrite={atLeast(me.role, "approver")} owner={atLeast(me.role, "owner")} where="page" />;
+  return <ReportPage dept={dept} view={got} canWrite={atLeast(me.role, "approver")} owner={atLeast(me.role, "owner")} />;
 }

@@ -4888,20 +4888,8 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
 .dr-x { all: unset; cursor: pointer; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 999px; color: var(--mut); flex: none; }
 /* phones: the floating pill names the report (setPhoneTitle), so the page's own title hides and Write again sits at the right */
 @media (max-width: 720px) { .dr-head .jb-title { display: none; } .dr-head { justify-content: flex-end; } .dr-head .dr-pill { height: 40px; } }
-/* the Report link on each department of the Jobs map */
+/* the Report link on each department of the Jobs map: it opens the report page (decided 2026-12-24) */
 .ov-rep { margin-left: auto; align-self: center; display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--jb-line); font-size: 13px; font-weight: 600; color: inherit; text-decoration: none; }
-/* slice 2: the Report link opens the side panel on a wide screen and the page on a phone; the open department is ringed */
-.ov-rep.narrow { display: none; }
-@media (max-width: 720px) { .ov-rep.wide { display: none; } .ov-rep.narrow { display: inline-flex; } }
-.ov-rep[aria-current] { background: var(--jb-dark); color: var(--jb-on-dark); border-color: var(--jb-dark); }
-.ov-dept.dr-on { box-shadow: 0 0 0 2px var(--dr-blue, #3B4CC0); } :root[data-theme="dark"] .ov-dept.dr-on { box-shadow: 0 0 0 2px #AEB8FF; }
-/* the report in the Jobs side panel (the mockup's desktop board): wider than the step card, the map stays usable beside it */
-.ov-side.dr-side { flex: 1 1 420px; max-width: 500px; min-width: 340px; position: sticky; top: 16px; max-height: calc(100dvh - 32px); overflow-y: auto; overscroll-behavior: contain; }
-.dr-panel { display: flex; flex-direction: column; gap: 12px; }
-.dr-panel .dr-head { display: flex; align-items: center; gap: 10px; } .dr-panel .dr-head .jb-title { flex: 1; min-width: 0; }
-.dr-panel .dr-head h2 { margin: 0; font-size: 22px; }
-.dr-panel .dr-anim { height: 200px; } .dr-panel .dr-writing { padding: 0 0 12px; }
-@media (max-width: 720px) { .ov-side.dr-side { position: static; max-height: none; min-width: 0; max-width: none; } .dr-panel .dr-head .jb-title { display: block; } }
 /* the range chips and the write button */
 .dr-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .dr-ranges { display: inline-flex; flex-wrap: wrap; gap: 6px; }
@@ -4915,12 +4903,7 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
 .dr-prow { display: flex; flex-direction: column; gap: 2px; padding-top: 10px; border-top: 1px solid var(--jb-line); color: inherit; text-decoration: none; }
 .dr-ph { font-size: 14px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .dr-prow:hover .dr-ph { text-decoration: underline; }
-/* the toast when the panel's report is ready (the mockup's dark toast, top right) */
-.dr-toast { position: fixed; z-index: 61; top: 20px; right: 24px; border-radius: 16px; background: #17171F; color: #fff; padding: 10px 10px 10px 16px; display: flex; align-items: center; gap: 12px; font-size: 14px; box-shadow: 0 10px 30px rgba(23, 23, 31, .25); animation: dr-toast .3s ease-out; }
-.dr-toast .dr-ready { background: #7FE0B0; } .dr-toast .dr-pill { height: 34px; background: #fff; color: #17171F; border-color: #fff; }
-:root[data-theme="dark"] .dr-toast { background: #F2F2F7; color: #14141A; } :root[data-theme="dark"] .dr-toast .dr-ready { background: #1F7A52; } :root[data-theme="dark"] .dr-toast .dr-pill { background: #14141A; color: #fff; border-color: #14141A; }
-@keyframes dr-toast { from { opacity: 0; transform: translateY(8px); } }
-@media (prefers-reduced-motion: reduce) { .dr-fly, .dr-wr, .dr-spin, .dr-doc, .dr-card, .dr-feedcard, .dr-dock, .dr-toast { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .dr-fly, .dr-wr, .dr-spin, .dr-doc, .dr-card, .dr-feedcard, .dr-dock { animation: none !important; } }
 
 /* Saved rules for departments and jobs (saved rules slice 1, docs/rules.md), to the approved mockup: the Handbook's
    Departments tiles, a department's rules page and a job's rules page, desktop and phone. */

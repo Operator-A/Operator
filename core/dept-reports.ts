@@ -83,7 +83,7 @@ const pageOf = (r: ShownReport, tz: string): PageReport => ({ id: r.id, state: r
   model: r.model ? modelDef(r.model)?.label ?? r.model : "", cents: `${Math.max(1, Math.round(r.usd * 100))}¢` });
 
 /**
- * One department's report as its page and the Jobs side panel show it (department reports slice 2): the newest report, or the
+ * One department's report as its page shows it (department reports slice 2): the newest report, or the
  * earlier one `id` names; up to REPORT_CAPS.past earlier finished ones; and each range chip with the runs it would read. One
  * read round: the department's reports beside its jobs, then its real runs of the last 30 days (counted per chip in code).
  */
