@@ -6,7 +6,7 @@
 // payee. No database, no network.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { BILL_LIMITS, BILL_QUERY, billAmount, billDue, billerOf, billsAhead, mainWord, notABill, paymentFor, readBill, repeats, sameBiller, type BillMail, type BillTxn } from "../core/bills-ahead-rules";
+import { BILL_LIMITS, BILL_QUERY, billAmount, billDue, billerOf, billsAhead, forwardedFrom, mainWord, notABill, paymentFor, readBill, repeats, sameBiller, type BillMail, type BillTxn } from "../core/bills-ahead-rules";
 import { checkMailQuery } from "../core/gmail-reads-rules";
 
 // ---- amounts
@@ -123,6 +123,30 @@ assert.equal(real.numbers.bills_owed_usd, 20, "only the bill is owed");
 assert.equal(real.numbers.total_ahead_usd, 69, "the receipt doesn't hide the same biller's repeat");
 assert.deepEqual([real.numbers.bills_found, real.numbers.emails_not_bills, real.numbers.amounts_not_found], [1, 3, 0]);
 assert.equal(real.data.notCounted.length, 3, "each is still listed, with why");
+
+// ---- a PDF read out in columns, a forwarded bill, and a bill charged automatically (fix 2026-12-24, from a real run)
+const COLUMNS = "Invoice\n$28.14\nHost Suite\nTotal in USD\n$26.40\n$1.32\n$0.42\n$28.14\nSummary for Nov 1, 2026 - Nov 30, 2026\nSubtotal in USD\nState sales tax (6.25%)\nLocal sales tax (2%)\nTotal in USD\nYou will be automatically charged for any amount due.\nPage 2 of 2\n$26.40\n$1.32\n$0.42\n$28.14\nSubtotal in USD\nState sales tax (6.25%)\nLocal sales tax (2%)\nTotal in USD\nSubscription Description Interval Quantity Amount($)\nHost Suite Plus Usage Nov 1 - Nov 30 1 26.40";
+assert.equal(billAmount(COLUMNS), 28.14, "amounts and labels in columns pair up");
+assert.equal(billAmount("$5.00\n$6.00\nSubtotal\nTotal\n$7.00\n$8.00\nSubtotal\nTotal"), null, "two tables that disagree: not found");
+assert.equal(billAmount("$10.00\n$20.00\nBasic plan\nPlus plan"), null, "a price list is no total");
+const FWD = "---------- Forwarded message ---------\r\nFrom: Shop Host Billing <[email address]>\r\nDate: Tue, Nov 17, 2026\r\n\r\nYour store has been charged *$129.37 USD*.\r\nTotal due\r\n\r\n$0.00 USD\r\nTOTAL DUE\n$129.37 USD\nTotal $129.37 USD";
+assert.equal(forwardedFrom("Fwd: Nov bill", FWD), "Shop Host Billing");
+assert.equal(forwardedFrom("Nov bill", FWD), null, "only a forward is read this way");
+const fwd = (text: string) => mail("f1", "A Person", "mailbox.com", "Fwd: Nov bill", "2026-11-18", text);
+const auto = mail("g1", "Host Payments", "host.com", "Your invoice is available", "2026-12-01", COLUMNS);
+const run = (mails: BillMail[], txns: BillTxn[]) => billsAhead({ today: "2026-12-23", days: 30, cash: 50, mails, txns });
+let o = run([fwd(FWD), auto], [{ date: "2026-11-18", merchant: "Shop Host", amount: -129.37 }, { date: "2026-12-02", merchant: "Host Suite", amount: -29.04 }]);
+assert.deepEqual(o.data.paid.map((p) => [p.biller, p.amount, p.charged]), [["Host Payments", 28.14, 29.04], ["Shop Host Billing", 129.37, undefined]], "both paid; a differing charge is shown");
+assert.equal(o.numbers.total_ahead_usd, 0);
+assert.equal(run([auto], [{ date: "2026-12-02", merchant: "Host Suite", amount: -35 }]).numbers.bills_owed_usd, 28.14, "too far off: still owed");
+assert.equal(run([auto], [{ date: "2026-12-20", merchant: "Host Suite", amount: -29.04 }]).numbers.bills_owed_usd, 28.14, "too late: still owed");
+assert.equal(run([{ ...auto, text: COLUMNS.replace("automatically charged", "billed") }], [{ date: "2026-12-02", merchant: "Host Suite", amount: -29.04 }]).numbers.bills_owed_usd, 28.14, "a bill the owner pays needs the same amount");
+o = run([fwd(FWD)], []);
+assert.equal(o.numbers.bills_owed_usd, 129.37, "a charge in passing isn't proof it was paid");
+o = run([fwd(`${FWD}\nBill paid Nov 18, 2026`)], []);
+assert.deepEqual([o.numbers.bills_owed_usd, o.data.notCounted[0].why], [0, "says it was already paid"], "paid on another card");
+assert.equal(notABill("Your bill", "Last bill paid Nov 3, 2026\nAmount due: $44.00", "2027-01-05"), null, "an older payment doesn't pay this one");
+assert.equal(notABill("Your bill", "Your last bill paid Nov 3, 2026\nAmount due: $44.00", null), null);
 
 // ---- the wiring
 assert.ok(!("problem" in checkMailQuery(BILL_QUERY)), "the usual search is a valid Gmail search");
