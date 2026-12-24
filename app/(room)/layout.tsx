@@ -2,7 +2,7 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 import { jobTools, toConnect } from "@/dashboard/connections";
 import { toolStepUses, type ToolStepUse } from "@/core/jobmaps";
-import { getFloor, requireSession } from "@/dashboard/data";
+import { getCounts, getFrame, getHealth, requireSession } from "@/dashboard/data";
 import { INBOX_HREF, redOfFloor } from "@/dashboard/inbox-rules";
 import { isLive } from "@/dashboard/status";
 import { HeaderPop, LiveRefresher, MenuButton, MenuRoot, SideLink, SideMenu, ThemeToggle, type RecentRun } from "@/dashboard/components/client";
@@ -35,10 +35,11 @@ export const maxDuration = 300;
 
 export default async function RoomLayout({ children }: { children: React.ReactNode }) {
   // one round for everything the frame shows (card 202, docs/speed.md); a bad session still redirects before anything is drawn
+  // the frame's own small crew read (rule 19): recent runs and agents' names, not the whole roster; the counts and tools beside it
   // the thinking model switcher (docs/thinking-model.md): the pick and every model's cost, in the same round
   // department reports (slice 1): the ones started in the last 30 minutes, for the pill that follows you across pages
   // the saved jobs' step tools, for the Connections count (the same tiles the Connections page shows as Not set up)
-  const [floor, jar, biz, me, broken, mine, thinking, reports, uses] = await Promise.all([getFloor(), cookies(), loadBusiness().catch(() => UNKNOWN_BUSINESS), requireSession(), alertCount().catch(() => 0), requireSession().then((m) => myBusinesses(m, "")),
+  const [floor, counts, healthOf, jar, biz, me, broken, mine, thinking, reports, uses] = await Promise.all([getFrame(), getCounts(), getHealth(), cookies(), loadBusiness().catch(() => UNKNOWN_BUSINESS), requireSession(), alertCount().catch(() => 0), requireSession().then((m) => myBusinesses(m, "")),
     requireSession().then((m) => thinkingView(atLeast(m.role, "owner"))).catch(() => ({ model: null, picked: null, effort: THINKING_START.effort, canEdit: false, groups: [] })),
     liveReports().catch(() => []), toolStepUses().catch((): ToolStepUse[] => [])]);
   // the business menu (business switcher slice 1): every business this sign-in can open, the current one checked
@@ -55,12 +56,12 @@ export default async function RoomLayout({ children }: { children: React.ReactNo
     .filter((r) => floor.now - Date.parse(r.started_at) < 10 * 6e4)
     .map((r) => ({ id: r.id, name: floor.byId[r.agent_id]?.name ?? r.agent_id, status: r.status, live: isLive(r, floor.now) }));
   // the red count: everything to Approve or Answer in the Inbox (decided 2026-12-09), from the floor's counts, no extra read
-  const waiting = redOfFloor(floor);
+  const waiting = redOfFloor(counts);
   // the menu (dashboard/nav-rules.ts, simpler menu, decided 2026-12-22): Feed is home, then Jobs, the Inbox with the red
   // count (everything to Approve or Answer) and the Handbook; Settings sits apart at the bottom
   const nav = NAV_TOP.map((it) => (it.href === INBOX_HREF ? { ...it, count: waiting ? String(waiting) : undefined, red: true } : it));
   // Activity is the Ops check and Runs on one page (docs/ops.md): a red dot only while something cheap to count is broken (failed or late jobs, paused connections)
-  const connect = toConnect(floor.health, jobTools(uses));
+  const connect = toConnect(healthOf, jobTools(uses));
   const more = [
     { href: ACTIVITY_HREF, match: [ACTIVITY_HREF, "/runs*"], icon: "activity", label: "Activity", dot: broken ? `${broken} need${broken === 1 ? "s" : ""} a look` : undefined },
     { href: "/connections", match: "/connections", icon: "plug", label: "Connections", count: connect ? String(connect) : undefined, hint: connect ? `${connect} to connect` : undefined },

@@ -77,23 +77,15 @@ export async function standingOf(agentId: string, tool: string, row?: TrustRow |
 
 /**
  * Where many agent and tool pairs stand at once (click-speed slice 3): the same answer as standingOf for each pair, in
- * one round. Pairs at Draft read their agent's decided approvals once per agent, with each action's tool alongside,
- * instead of two queries per pair one after another. Each approvals read takes the oldest `since` among that agent's
- * pairs, so every pair's newest 120 are in it (newer rows come first). A pair that fails carries its error.
+ * one round. Pairs at Draft read every Draft agent's decided approvals in one query, with each action's tool alongside
+ * (decidedOf, docs/speed.md rule 19), instead of two queries per pair one after another. Each agent keeps the oldest
+ * `since` among its pairs, so every pair's newest 120 are in it (newer rows come first). A pair that fails carries its error.
  */
 export async function standingsOf(pairs: { agentId: string; tool: string }[], rows: TrustRow[]): Promise<{ agentId: string; tool: string; level: Level; standing: Standing; row: TrustRow | null; error?: string }[]> {
   const rowFor = (a: string, t: string) => rows.find((r) => r.agent_id === a && r.tool === t) ?? null;
   const items = pairs.map((p) => { const row = rowFor(p.agentId, p.tool); return { ...p, row, level: effectiveLevel(row?.level) }; });
-  type Decided = { action_id: string; status: string; reject_kind: string | null; decided_at: string; decided_by: string | null; agent_actions: { tool: string } | { tool: string }[] | null };
   const draftAgents = [...new Set(items.filter((i) => i.level === "draft").map((i) => i.agentId))];
-  const byAgent = new Map<string, Decided[] | Error>(await Promise.all(draftAgents.map(async (a) => {
-    const sinces = items.filter((i) => i.agentId === a && i.level === "draft").map((i) => i.row?.changed_at ?? null);
-    const since = sinces.includes(null) ? null : (sinces as string[]).sort()[0];
-    let q = db().from("approvals").select("action_id, status, reject_kind, decided_at, decided_by, agent_actions(tool)").eq("agent_id", a).in("status", DECIDED).order("decided_at", { ascending: false }).limit(120);
-    if (since) q = q.gt("decided_at", since);
-    const { data, error } = await q;
-    return [a, error ? new Error(missing(error.message)) : ((data ?? []) as Decided[]).filter(byPerson)] as const;
-  })));
+  const byAgent = await decidedOf(draftAgents, items);
   const toolOf = (d: Decided) => (Array.isArray(d.agent_actions) ? d.agent_actions[0]?.tool : d.agent_actions?.tool) ?? null;
   return Promise.all(items.map(async (i) => {
     try {
@@ -110,6 +102,45 @@ export async function standingsOf(pairs: { agentId: string; tool: string }[], ro
     } catch (e) {
       return { agentId: i.agentId, tool: i.tool, level: i.level, row: i.row, standing: standing({ level: i.level, suggests: suggests(i.tool), outcomes: [], sinceDecline: null }), error: e instanceof Error ? e.message : String(e) };
     }
+  }));
+}
+
+type Decided = { action_id: string; status: string; reject_kind: string | null; decided_at: string; decided_by: string | null; agent_actions: { tool: string } | { tool: string }[] | null };
+const DECIDED_COLS = "action_id, status, reject_kind, decided_at, decided_by, agent_actions(tool)";
+/** At most this many decided cards in the one read for every agent (docs/speed.md rule 19); past it, one read per agent. */
+export const DECIDED_ONE_READ = 2000;
+
+/**
+ * Every Draft agent's decided approvals (its newest 120, after the oldest `since` among its pairs), in one query for all
+ * of them (docs/speed.md rule 19, decided 2026-12-24): a job page or the Jobs map read one per doer, about 15 queries a
+ * render. The one read takes the oldest `since` of all the agents, and each agent's own is applied in code. When the one
+ * read fills (DECIDED_ONE_READ), an agent's newest 120 may not all be in it, so it reads one query per agent as before.
+ */
+async function decidedOf(agents: string[], items: { agentId: string; level: Level; row: TrustRow | null }[]): Promise<Map<string, Decided[] | Error>> {
+  if (!agents.length) return new Map();
+  const sinceOf = (a: string) => {
+    const sinces = items.filter((i) => i.agentId === a && i.level === "draft").map((i) => i.row?.changed_at ?? null);
+    return sinces.includes(null) ? null : (sinces as string[]).sort()[0];
+  };
+  const sinces = new Map(agents.map((a) => [a, sinceOf(a)] as const));
+  const one = async (a: string, since: string | null) => {
+    let q = db().from("approvals").select(DECIDED_COLS).eq("agent_id", a).in("status", DECIDED).order("decided_at", { ascending: false }).limit(120);
+    if (since) q = q.gt("decided_at", since);
+    const { data, error } = await q;
+    return [a, error ? new Error(missing(error.message)) : ((data ?? []) as Decided[]).filter(byPerson)] as const;
+  };
+  const all = [...sinces.values()];
+  const oldest = all.includes(null) ? null : (all as string[]).sort()[0];
+  let q = db().from("approvals").select(`agent_id, ${DECIDED_COLS}`).in("agent_id", agents).in("status", DECIDED).order("decided_at", { ascending: false }).limit(DECIDED_ONE_READ);
+  if (oldest) q = q.gt("decided_at", oldest);
+  const { data, error } = await q;
+  if (error) return new Map(agents.map((a) => [a, new Error(missing(error.message))] as const));
+  const rows = (data ?? []) as (Decided & { agent_id: string })[];
+  if (rows.length >= DECIDED_ONE_READ) return new Map(await Promise.all(agents.map((a) => one(a, sinces.get(a) ?? null))));
+  return new Map(agents.map((a) => {
+    const since = sinces.get(a) ?? null;
+    const mine = rows.filter((d) => d.agent_id === a && (!since || d.decided_at > since)).slice(0, 120);
+    return [a, mine.filter(byPerson) as Decided[]] as const;
   }));
 }
 
