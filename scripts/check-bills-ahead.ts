@@ -18,6 +18,9 @@ assert.equal(billAmount("Plans from $10.00 to $20.00 a month"), null, "two amoun
 assert.equal(billAmount("Your bill is ready to view."), null);
 assert.equal(billAmount("Amount due: $0.00"), null, "nothing owed is no amount");
 
+assert.equal(billAmount("Your invoice is attached.\nInvoice number: 5762\nSubtotal in USD $27.00\nTotal in USD $29.04"), 29.04, "the total, not the subtotal above it");
+assert.equal(billAmount("Sub-total: $10.00\nTotal: $11.00"), 11);
+
 // ---- due dates
 assert.equal(billDue("Payment due: January 15, 2027", "2026-12-20"), "2027-01-15");
 assert.equal(billDue("Due date 01/05/2027", "2026-12-20"), "2027-01-05");

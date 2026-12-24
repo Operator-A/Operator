@@ -63,8 +63,9 @@ const AMOUNT_LABELS = [
 /** The amount a bill asks for, in dollars: the first one beside the strongest label, else the only amount in it; else null. */
 export function billAmount(text: string): number | null {
   const t = String(text ?? "");
+  // a subtotal (before tax) is never the total
   for (const label of AMOUNT_LABELS) {
-    const m = new RegExp(String.raw`(?:${label})[^$\n]{0,40}?${MONEY}`, "i").exec(t);
+    const m = new RegExp(String.raw`(?<!sub[ -]?)\b(?:${label})[^$\n]{0,40}?${MONEY}`, "i").exec(t);
     if (m) { const n = Number(m[1].replace(/,/g, "")); if (Number.isFinite(n) && n > 0) return n; }
   }
   const all = [...new Set([...t.matchAll(new RegExp(MONEY, "g"))].map((m) => Number(m[1].replace(/,/g, ""))).filter((n) => n > 0))];

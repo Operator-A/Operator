@@ -88,6 +88,7 @@ const picked = pdfsToRead([att(1, { mimeType: "image/png", filename: "logo.png" 
 assert.deepEqual(picked.map((a) => a.id), ["att3xx", "att4xx"], "image and too-big PDF skipped; a .pdf name counts; at most 2");
 assert.equal(pdfText("scan.pdf", "  \n ").text, "This PDF has no text (it may be a scan).");
 assert.equal(pdfText("x.pdf", null).text, "This PDF couldn't be read.");
+assert.equal(pdfText("x.pdf", null, "fetch").text, "This PDF couldn't be downloaded from Gmail.", "a download that failed isn't blamed on the PDF");
 const big = pdfText("big.pdf", "Total due $90.00 ".repeat(1000));
 assert.ok(big.cut && big.text.length <= MAIL_LIMITS.pdfText + 2);
 assert.ok(!pdfText("p.pdf", "Pay https://evil.example/x now").text.includes("evil"));

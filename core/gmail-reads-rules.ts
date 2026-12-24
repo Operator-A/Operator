@@ -89,9 +89,10 @@ export function searchRow(m: Mail) {
   };
 }
 
-/** A PDF's text as the step sees it, or why there is none. */
-export function pdfText(name: string, raw: string | null): { name: string; text: string; cut?: boolean } {
+/** A PDF's text as the step sees it, or why there is none: Gmail didn't hand it over (`"fetch"`), or it couldn't be opened (null). */
+export function pdfText(name: string, raw: string | null, failed?: "fetch"): { name: string; text: string; cut?: boolean } {
   const n = scrubMail(name).slice(0, 120);
+  if (raw === null && failed === "fetch") return { name: n, text: "This PDF couldn't be downloaded from Gmail." };
   if (raw === null) return { name: n, text: "This PDF couldn't be read." };
   const t = scrubMail(raw);
   if (!t) return { name: n, text: "This PDF has no text (it may be a scan)." };
