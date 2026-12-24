@@ -2,7 +2,8 @@
 // Jobs (docs/job-maps.md, slice 1): the parts that need the browser. Start a run (practice or real) with preflight's
 // fixes, stop it, answer your own step, run a blocked step again, and the map editor. Each tap is one server action; the
 // page is redrawn by revalidatePath, never by a refresh from here.
-import { createContext, useContext, useEffect, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
+import { keyOf, settleKeys } from "@/dashboard/step-keys";
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
 import Link from "next/link";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
@@ -620,7 +621,10 @@ export function StepOffer({ jobId, stepKey, words = ["Allow it", "Keep asking"],
 // ---- The map editor
 
 type Draft = {
-  key?: string; title: string; kind: JobStep["kind"]; goesIn: string; comesOut: string; doneWhen: string; waitsOn: string[];
+  key?: string;
+  /** a new step's own id until the save gives it a key, so "waits on" keeps pointing at the same step when steps are removed or moved */
+  tmp?: string;
+  title: string; kind: JobStep["kind"]; goesIn: string; comesOut: string; doneWhen: string; waitsOn: string[];
   model: string; instructions: string; tools: string[]; action: string; shape: Shape; check: boolean; doer?: string;
   /** If something's missing (jobs unblock slice 2): "" is where the step's kind starts (missingOf) */
   missing: Missing | "";
@@ -1023,11 +1027,13 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
   const [when, setWhen] = useState<JobStart>(st0);
   const [recap, setRecap] = useState<RecapLayout | null>(r0);
   const [coord, setCoord] = useState<CoordSetting>(c0);
-  const [steps, setSteps] = useState<Draft[]>(s0.length ? s0.map((s) => toDraft(s, firstModel, firstPic, firstVid)) : [blank(firstModel, firstPic, firstVid)]);
+  const [steps, setSteps] = useState<Draft[]>(() => (s0.length ? s0.map((s) => toDraft(s, firstModel, firstPic, firstVid)) : [blank(firstModel, firstPic, firstVid)]).map((d, i) => (d.key ? d : { ...d, tmp: `new_${i}_0` })));
   const [busy, start] = useTransition();
   const [toast, setToast] = useState<ActionResult | null>(null);
   const put = (i: number, patch: Partial<Draft>) => setSteps((xs) => xs.map((x, k) => (k === i ? { ...x, ...patch } : x)));
-  const keyOf = (d: Draft, i: number) => d.key ?? `new_${i}`;
+  // a new step gets an id that stays with it, never its place in the list (dashboard/step-keys.ts)
+  const tmpN = useRef(0);
+  const addStep = () => setSteps((xs) => [...xs, { ...blank(firstModel, firstPic), tmp: `new_${xs.length}_${++tmpN.current}`, waitsOn: xs.length ? [keyOf(xs[xs.length - 1], xs.length - 1)] : [] }]);
   // the connections' tools; a server tool the owner turns on here becomes a read every step may pick, without a reload
   const [groups, setGroups] = useState(menu.groups);
   const turnOn: TurnOn = async (g, t) => {
@@ -1036,11 +1042,9 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
     return r;
   };
   const move = (i: number, by: number) => setSteps((xs) => { const j = i + by; if (j < 0 || j >= xs.length) return xs; const c = [...xs]; [c[i], c[j]] = [c[j], c[i]]; return c; });
-  // the map as it stands: new steps get their keys from code; "waits on" names steps above by their place until then
+  // the map as it stands: new steps get their keys from code, and every "waits on" follows (dashboard/step-keys.ts)
   const current = () => {
-    const withKeys = steps.map((d, i) => ({ ...d, key: d.key ?? undefined, _k: keyOf(d, i) }));
-    const keyMap = new Map(withKeys.map((d, i) => [d._k, d.key ?? `s${i + 1}`]));
-    const mapped = withKeys.map((d, i) => ({ ...d, key: d.key ?? `s${i + 1}`, waitsOn: d.waitsOn.map((w) => keyMap.get(w) ?? w), from: keyMap.get(d.from) ?? d.from, a: d.a.startsWith("@") ? `@${keyMap.get(d.a.slice(1)) ?? d.a.slice(1)}` : d.a, b: d.b.startsWith("@") ? `@${keyMap.get(d.b.slice(1)) ?? d.b.slice(1)}` : d.b }));
+    const mapped = settleKeys(steps);
     return { title, why, department: dept, budgetUsd: Number(budget), start: when, steps: mapped.map(fromDraft), recap, ...(embed ? {} : { coordinator: coord }) };
   };
   const phone = useNarrow();
@@ -1387,10 +1391,10 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
         ? <details className="jb-glass rc-pdet"><summary>Recap: what a run shows</summary><RecapPanel steps={current().steps as unknown as JobStep[]} layout={recap} onChange={setRecap} nums={recapNums} lastRun={lastRun} /></details>
         : <RecapPanel steps={current().steps as unknown as JobStep[]} layout={recap} onChange={setRecap} nums={recapNums} lastRun={lastRun} />)}
       {banner?.left && banner.left.length > 0 && <section className="lb-left" aria-label="Left out of the draft"><b>Left out of the draft</b>{banner.left.map((l, i) => <span key={i}>{l}</span>)}</section>}
-      {rows && <button type="button" className="jc-add" onClick={() => { setSteps((xs) => [...xs, { ...blank(firstModel, firstPic), waitsOn: xs.length ? [keyOf(xs[xs.length - 1], xs.length - 1)] : [] }]); setOpen(steps.length); }} disabled={steps.length >= JOBMAP_CAPS.steps}>+ Add a step</button>}
+      {rows && <button type="button" className="jc-add" onClick={() => { addStep(); setOpen(steps.length); }} disabled={steps.length >= JOBMAP_CAPS.steps}>+ Add a step</button>}
       {embed && <div className="jc-legend" aria-label="Colors"><span><i className="w-ai" /> AI does it</span><span><i className="w-check" /> AI drafts, you check</span><span><i className="w-you" /> You do it</span><span><i className="w-code" /> Code works it out</span></div>}
       {!rows && <div className="jb-row wrap">
-        <button type="button" className="jb-btn" onClick={() => setSteps((xs) => [...xs, { ...blank(firstModel, firstPic), waitsOn: xs.length ? [keyOf(xs[xs.length - 1], xs.length - 1)] : [] }])} disabled={steps.length >= JOBMAP_CAPS.steps}>+ Add a step</button>
+        <button type="button" className="jb-btn" onClick={addStep} disabled={steps.length >= JOBMAP_CAPS.steps}>+ Add a step</button>
         <span className="jb-grow" />
         {id && <button type="button" className="jb-btn ghost" onClick={archive} disabled={busy}>Archive job</button>}
         <button type="button" className="jb-btn dark tall" onClick={() => save()} disabled={busy}>{busy ? "Saving…" : "Save map"}</button>
