@@ -330,6 +330,10 @@ assert.doesNotMatch(card, /<polyline/, "the drawing is decoration, not a hand-ma
 assert.match(read("app/(room)/page.tsx"), /runsSince\(r\)/, "the Feed counts runs since each report in the same round");
 assert.match(read("core/dept-reports.ts"), /export async function runsSince[\s\S]{0,900}\.eq\("practice", false\)\.neq\("state", "running"\)/, "practice and running runs don't count");
 assert.match(css, /@container \(min-width: 560px\)/, "the buttons sit side by side once the card is wide");
+// compact Feed card (decided 2026-12-23): only the first sentence is bold, small type and buttons
+assert.match(card, /last\?\.headline \? reportLead\(last\.headline\) : null/, "the card's bold lead is the headline's first sentence");
+assert.match(css, /\.dr-fc-lead \{ margin: 0; font-size: 17px;/, "a 17px lead on phones");
+assert.match(css, /@container \(min-width: 560px\) \{[\s\S]*?\.dr-fc-btn \{ height: 34px;/, "34px buttons once the card is wide");
 assert.match(css, /:root\[data-theme="dark"\] \.dr-feedcard \{/, "the card has its own dark look");
 
 // 5. the desktop report page (decided 2026-12-23)

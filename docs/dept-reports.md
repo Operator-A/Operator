@@ -18,7 +18,8 @@ job saved with that department label (`job_maps.department`) and is laid out in 
 ## Where you find it
 
 - **Feed**: tap a department chip; its report card sits above the runs, with the last report's headline (a bold lead and a
-  lighter follow-on, cut in code at its first ", but", ";" or ":") and two clear buttons (report card redesign, decided
+  lighter follow-on: the first sentence, `reportLead`, else a cut at its first ", but", ";" or ":") and two clear buttons, at
+  compact sizes like the report page (17 to 18px lead, 34px buttons once the card is wide; decided 2026-12-23) (report card redesign, decided
   2026-12-23). A fresh report, one with no real run of the department's jobs finished since its window ended, shows only Open
   the report; Write a report comes back once one finishes, with a chip saying how many runs finished since. No report yet shows
   only Write a report; one writing shows Writing the report · View.
