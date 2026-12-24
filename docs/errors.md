@@ -21,6 +21,8 @@ Off until `NEXT_PUBLIC_SENTRY_DSN` is set (self-hosted installs send nothing unl
 - What leaves (`core/error-report-rules.ts`, `cleanEvent` as `beforeSend`): the error's words and where in the code it
   was. Sign-in values, email addresses, query strings, cookies, headers, form bodies, the user, breadcrumbs and stack
   variables are taken out. No traces, session replay or feedback widget, and no source maps upload.
+- What is never sent: Node's own runtime warnings, and Safari's note that it skipped a page slide because the page was
+  hidden (phone locked, tab switched; decided 2026-12-24). Neither is a failure.
 
 `npm run check:errors` tests the cleaning and that it stays off without the address.
 
