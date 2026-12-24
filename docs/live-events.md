@@ -144,6 +144,7 @@ published, each `{link, title, note}`. Only a claude.ai artifact link is taken (
 (`core/claude-artifact-rules.ts`), so nothing else rides along. A bad link drops that artifact, named in the answer, and
 the rest saves. Title and line are the session's words, with links, email addresses and phone numbers taken out. The run
 feed, a job's Steps tab and the run page show them as Made in Claude cards with Open in Claude; `get_run` lists them.
+The run's Recap has a Made in Claude block and its Feed card a chip that opens it (slice 2, `docs/run-recaps.md`).
 OPERATOR can't read a private artifact, so a card has no preview. The next step gets the result's words, never the
 artifact, and the gateway and integrations never read it. The fire note asks for one only when the session made
 something to look at.
