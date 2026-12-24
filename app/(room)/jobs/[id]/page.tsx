@@ -1,3 +1,4 @@
+import { savedArtifacts } from "@/core/claude-artifact-rules";
 import { notFound } from "next/navigation";
 import { runAsksOf } from "@/core/run-ask";
 import { getTz, requireSession } from "@/dashboard/data";
@@ -56,7 +57,7 @@ export default async function Job({ params, searchParams }: { params: Promise<{ 
   const recap = recapping && got.run ? recapOf({ map: got.run.steps, rows: got.steps, practice: got.run.practice, spentUsd: got.run.spent_usd, startedAt: got.run.started_at, endedAt: got.run.ended_at,
     metrics: reads?.metrics ?? {}, cards: reads?.cards ?? {}, files, models: MODELS, layout: got.job.recap, summary: got.run.summary,
     history: past.map((h) => ({ at: h.at, numbers: Object.fromEntries(h.numbers.map((x) => [x.key, x.value])) })) }) : null;
-  const inClaude = Object.fromEntries(got.steps.flatMap((r) => { const x = r.agent_run_id ? (sessions as Record<string, ClaudeSession>)[r.agent_run_id] : null; return x ? [[r.key, { url: x.url, firedAt: x.fired_at, finishedAt: x.finished_at ?? null }]] : []; }));
+  const inClaude = Object.fromEntries(got.steps.flatMap((r) => { const x = r.agent_run_id ? (sessions as Record<string, ClaudeSession>)[r.agent_run_id] : null; return x ? [[r.key, { url: x.url, firedAt: x.fired_at, finishedAt: x.finished_at ?? null, artifacts: savedArtifacts(x.artifacts) }]] : []; }));
   return <JobPage job={got.job} runs={got.runs} run={got.run} steps={got.steps} tz={tz} canAct={atLeast(me.role, "approver")} owner={atLeast(me.role, "owner")} models={MODELS} tools={TOOLS} marks={stepsMarks(got.run?.steps ?? got.job.steps)}
     handoffs={handoffs} checks={checks} mates={mates} files={files} scores={scores} desk={desk} onDesk={onDesk} recap={recap} runCards={rowsOf} undoMinutes={caps?.undo_window_minutes.value ?? 10} tasks={tasks} inClaude={inClaude} changes={changes} coords={coords} feedCalls={calls} feedCards={cards} notesOk={got.notesOk} asks={asked.asks} asksOk={asked.ok} line={line} started={started} rules={ruleN} deptJobs={deptJobs} read={read} />;
 }

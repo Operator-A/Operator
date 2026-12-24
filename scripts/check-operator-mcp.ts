@@ -42,7 +42,22 @@ const run = async () => {
   assert.equal(numbersProp.type, "string");
   assert.equal(numbersProp.maxLength, 600);
   assert.match(numbersProp.description, /up to 12 numbers/);
-  assert.match(mcpSrc, /finishRun\(f\.runId, f\.status, f\.result, f\.numbers, pr, f\.leftOff, f\.lesson, f\.brief\)/, "finish_run saves the numbers it read");
+  assert.match(mcpSrc, /finishRun\(f\.runId, f\.status, f\.result, f\.numbers, pr, f\.leftOff, f\.lesson, f\.brief, f\.artifacts\)/, "finish_run saves the numbers and artifacts it read");
+  // Claude task artifacts slice 1 (decided 2026-12-24): a list of {link, title, note}, at most 3, checked by checkArgs as objects
+  const artProp = TOOL_BY_NAME.finish_run.inputSchema.properties.artifacts as { type: string; maxItems: number; items: { type: string; required: string[]; additionalProperties: boolean } };
+  assert.equal(artProp.type, "array");
+  assert.equal(artProp.maxItems, 3);
+  assert.equal(artProp.items.type, "object");
+  assert.deepEqual(artProp.items.required, ["link"]);
+  assert.equal(artProp.items.additionalProperties, false);
+  {
+    const ok = checkArgs(TOOL_BY_NAME.finish_run, { run: "11111111-1111-4111-8111-111111111111", status: "ok", line: "Done.", artifacts: [{ link: "https://claude.ai/artifact/Fe6x1RPGB8BZPiK3hnnTcX", title: "Cafés" }] });
+    assert.ok("args" in ok && Array.isArray(ok.args.artifacts), "artifacts reach readFinish");
+    const four = checkArgs(TOOL_BY_NAME.finish_run, { run: "11111111-1111-4111-8111-111111111111", status: "ok", line: "Done.", artifacts: [1, 2, 3, 4].map(() => ({ link: "x" })) });
+    assert.ok("problem" in four, "more than 3 is refused by the schema");
+  }
+  assert.match(mcpSrc, /artifacts: a\.map\(\(x\) => \(\{ title: x\.title, note: x\.note, link: artifactLink\(x\) \}\)\)/, "get_run lists artifacts with links built in code");
+  assert.match(mcpSrc, /artifacts_not_saved/, "a dropped artifact is named in the answer");
   // creating, changing and trying agents (part 3e), and reading agents, the company and proposals (part 3f), left with the agents
   for (const t of ["get_company", "list_agents", "get_agent", "propose"]) assert.ok(!(t in TOOL_BY_NAME), `${t} is gone`);
   for (const t of ["create_agent", "update_agent", "try_agent"]) assert.ok(!(t in TOOL_BY_NAME), `${t} is gone`);
