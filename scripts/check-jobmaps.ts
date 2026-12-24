@@ -310,11 +310,11 @@ const rows = (states: Record<string, RunStepRow["state"]>): RunStepRow[] => map.
   assert.equal(pulseKey([{ key: "a", state: "done" }, { key: "b", state: "doing" }]), "a:done,b:doing");
   assert.ok(PULSE_MS >= 2000, "the page asks no more than every 2 seconds");
   const acts = read("dashboard/jobmapActions.ts");
-  assert.match(acts, /export async function pulseOf\([^)]*\)[^\n]*\n\s*const \{ no \} = await asRole\("viewer"\)/, "the pulse checks the role first");
-  assert.match(read("scripts/check-speed.ts"), /"dashboard\/jobmapActions\.ts:pulseOf"/, "the pulse only reads");
+  assert.match(read("app/(room)/live/job/route.ts"), /export async function GET\(req: Request\) \{\n\s*if \(!\(await memberFromCookie\(/, "the pulse checks the sign-in first");
+  assert.doesNotMatch(acts, /export async function pulseOf\b/, "the pulse is a GET route, not a server action (docs/speed.md rule 18)");
   const cl = read("dashboard/components/jobsClient.tsx");
   assert.match(cl, /visibilityState !== "visible"/, "the pulse rests while the page is hidden");
-  assert.match(cl, /p\.sig !== sig[\s\S]{0,80}router\.refresh\(\); \/\/ refresh-ok/, "the page is drawn again only when a step changed");
+  assert.match(cl, /p\.sig !== sig[\s\S]{0,80}askRefresh\(\(\) => router\.refresh\(\)\); \/\/ refresh-ok/, "the page is drawn again only when a step changed");
   assert.match(cl, /type=\{one \? "radio" : "checkbox"\}/, "a tool step picks one write; reads are ticks");
   const css = read("app/globals.css");
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.jb \*, \.jb \*::after \{ animation: none !important; transition: none !important; \}/, "no motion for people who ask for none");

@@ -12,14 +12,12 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { statusMap } from "../core/mcp-rules";
-import { liveKey, runOfPath, shouldRefresh } from "../dashboard/live-rules";
+import { REFRESH_GAP_MS, liveKey, refreshWait, runOfPath, runSig, shouldRefresh } from "../dashboard/live-rules";
 
 // actions that change nothing the page shows: they answer with text only
 const READ_ONLY = new Set([
   // the Inbox one by one (docs/inbox.md): what became of cards decided there, read while one is still being written
   "dashboard/inboxActions.ts:writeStatus",
-  // the Overview map's poll (docs/overview.md): it only reads what is moving
-  "dashboard/jobmapActions.ts:overviewPulseOf",
   // New job's chat (decided 2026-12-14): it saves a draft and its talk, which only the chat shows; the chat draws the
   // turns and map it gets back itself
   "dashboard/jobmapActions.ts:talkJob", "dashboard/jobmapActions.ts:noteJobEdits", "dashboard/jobmapActions.ts:undoJobChange", "dashboard/jobmapActions.ts:putBackJobStep", "dashboard/jobmapActions.ts:startDeskUpload",
@@ -41,8 +39,6 @@ const READ_ONLY = new Set([
   "dashboard/mcpActions.ts:myAppStatus",
   // the brand book step's Start: reads the book and returns where the walk opens; with the book done it hands on to setupBrandDone, which revalidates
   "dashboard/setupActions.ts:setupBrandStart",
-  // a running job's movement (jobs step editor slice): reads what its working steps are doing; the page redraws only on a state change
-  "dashboard/jobmapActions.ts:pulseOf",
 ]);
 
 /** Exported server actions in one "use server" file that neither refresh nor redirect. */
@@ -204,15 +200,45 @@ assert.equal(liveKey(["b", "a", "b"]), "a,b");
 assert.equal(shouldRefresh({ shown: "a", got: "a", lastAsked: null, watching: false }), false);
 assert.equal(shouldRefresh({ shown: "a", got: "", lastAsked: null, watching: false }), true);
 assert.equal(shouldRefresh({ shown: "a", got: "", lastAsked: "", watching: false }), false);
-assert.equal(shouldRefresh({ shown: "a", got: "a", lastAsked: "a", watching: true }), true);
+assert.equal(shouldRefresh({ shown: "a", got: "a", lastAsked: "a", watching: true, sig: "running:3", lastSig: null }), false, "a run's page only notes where the run is on the first tick");
+assert.equal(shouldRefresh({ shown: "a", got: "a", lastAsked: "a", watching: true, sig: "running:3", lastSig: "running:3" }), false, "a run's page isn't drawn again when no step arrived");
+assert.equal(shouldRefresh({ shown: "a", got: "a", lastAsked: "a", watching: true, sig: "running:4", lastSig: "running:3" }), true, "a run's page is drawn again when a step arrived");
+assert.equal(shouldRefresh({ shown: "a", got: "", lastAsked: null, watching: false, pageWatches: true }), false, "a page with its own poll is left to it");
+assert.equal(shouldRefresh({ shown: "a", got: "a", lastAsked: null, watching: false, always: true }), true, "setup's first job still draws every tick");
+assert.equal(runSig("ok", 7), "ok:7");
+assert.equal(refreshWait(10_000, 0), 0, "a render long after the last goes at once");
+assert.equal(refreshWait(10_000, 8_000), REFRESH_GAP_MS - 2_000, "a render asked for moments after the last waits out the gap");
+assert.ok(REFRESH_GAP_MS >= 3000 && REFRESH_GAP_MS <= 10_000, "the gap stays a few seconds");
 assert.equal(runOfPath("/runs/982823c3-a066-461d-9a63-d770274d7c6d"), "982823c3-a066-461d-9a63-d770274d7c6d");
 assert.equal(runOfPath("/runs"), null);
 for (const f of ["app", "dashboard"].filter(existsSync).flatMap(walk)) {
   for (const n of timerRefreshes(readFileSync(f, "utf8"))) problems.push(`${f}:${n}: router.refresh() on a timer renders the whole app every tick. Poll a small route and refresh only when something changed (rule 10).`);
 }
 const lr = read("dashboard/components/client.tsx").match(/export function LiveRefresher\b[\s\S]*?\n\}/)?.[0] ?? "";
-if (!/fetch\("\/live"/.test(lr) || !/shouldRefresh\(/.test(lr)) problems.push("dashboard/components/client.tsx: LiveRefresher should ask /live and refresh only when the live runs change (rule 10).");
+if (!/fetch\([^)]*"\/live"/.test(lr) || !/shouldRefresh\(/.test(lr)) problems.push("dashboard/components/client.tsx: LiveRefresher should ask /live and refresh only when the live runs change (rule 10).");
 if (!existsSync("app/(room)/live/route.ts")) problems.push("app/(room)/live/route.ts is missing: LiveRefresher has nothing small to poll (rule 10).");
+
+// 18. A running job doesn't slow the app (decided 2026-12-24). Polls ask small GET routes, never server actions: Next.js
+//     runs a page's server actions one at a time, so a poll in that line held up the person's own taps. Every render a
+//     poll asks for goes through the refresh gate (dashboard/refresh-gate.ts), at most one every REFRESH_GAP_MS, and a
+//     page with its own poll is left to it, so two polls seeing one change cost one render.
+const POLLERS: [string, RegExp, string][] = [
+  ["dashboard/components/client.tsx", /export function LiveRefresher\b[\s\S]*?\n\}/, "/live"],
+  ["dashboard/components/jobsClient.tsx", /export function JobPulse\b[\s\S]*?\n\}/, "/live/job"],
+  ["dashboard/components/overview.tsx", /function useMovement\b[\s\S]*?\n\}/, "/live/map"],
+];
+for (const [f, re, route] of POLLERS) {
+  const body = read(f).match(re)?.[0] ?? "";
+  if (!body) { problems.push(`${f}: its poll is gone; update rule 18 in scripts/check-speed.ts.`); continue; }
+  if (!body.includes(`"${route}`) && !body.includes(`\`${route}`)) problems.push(`${f}: the poll should ask the GET route ${route}, not a server action (rule 18).`);
+  if (/router\.refresh\(\)/.test(body) && !/askRefresh\(\(\) => router\.refresh\(\)\)/.test(body)) problems.push(`${f}: a poll's render goes through askRefresh (dashboard/refresh-gate.ts), one per REFRESH_GAP_MS (rule 18).`);
+}
+for (const r of ["app/(room)/live/job/route.ts", "app/(room)/live/map/route.ts"]) {
+  const src = existsSync(r) ? read(r) : "";
+  if (!/export async function GET\b/.test(src) || !/memberFromCookie\(/.test(src)) problems.push(`${r}: the poll's GET route should exist and check the sign-in first (rule 18).`);
+  if (/\.(insert|update|upsert|delete)\(/.test(src)) problems.push(`${r}: a poll only reads (rule 18).`);
+}
+if (!/pagePolling\(\)/.test(lr)) problems.push("dashboard/components/client.tsx: LiveRefresher should leave a page with its own poll to it (pagePolling, rule 18).");
 
 // 11. A tap shows at once (slice 2 of the click-speed fix): an approval card fades the moment Approve or Reject is pressed
 //     (ActionButton `dim`, RejectButton) and comes back if refused; the agent sheet's duty switch flips at once

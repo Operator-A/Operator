@@ -9,7 +9,7 @@ import { useRouter } from "next/navigation";
 import { Toast } from "@/dashboard/components/client";
 import { RULE_CAPS, WHERES, ruleFromAnswer, whereLabel, whereSub, type RememberWhere } from "@/core/rule-page-rules";
 import type { ActionResult } from "@/dashboard/actions";
-import { answerJobStep, answerStepOffer, keepCompareWinner, archiveJobMap, chooseJobPicture, finishJobUpload, startJobUpload, setJobStepLevel, pulseOf, retryJobStep, answerJobAsk, skipJobAsk, saveJobMap, startJobRun, stopJobRun, noteJobStep, pauseJobRun, carryOnJobRun, askJobRun, clearJobLine, makeStartToken, sendStartTest } from "@/dashboard/jobmapActions";
+import { answerJobStep, answerStepOffer, keepCompareWinner, archiveJobMap, chooseJobPicture, finishJobUpload, startJobUpload, setJobStepLevel, retryJobStep, answerJobAsk, skipJobAsk, saveJobMap, startJobRun, stopJobRun, noteJobStep, pauseJobRun, carryOnJobRun, askJobRun, clearJobLine, makeStartToken, sendStartTest } from "@/dashboard/jobmapActions";
 import { LINK_CAPS, exampleCurl, startPath } from "@/core/start-link-rules";
 import type { EditorMenu, EventChoice, ToolGroupView } from "@/dashboard/jobmaps";
 import { hostedToolUse } from "@/dashboard/connectionActions";
@@ -31,6 +31,7 @@ import { JOB_ASK_CAPS, MISSING_WORDS, missingOf, type Missing } from "@/core/job
 import { COORD_CAPS, COORD_START, type CoordSetting } from "@/core/coordinator-rules";
 import { VIDEO_SECONDS, videoCostWords, type VideoSeconds } from "@/core/video-rules";
 import { START_CAPS, type EventStart, type WhenBusy } from "@/core/job-start-rules";
+import { askRefresh, pagePoller } from "@/dashboard/refresh-gate";
 import { ACTION_DONE, ASKS, ASK_WORDS, CLAUDE_DONE, CLAUDE_WAIT_HOURS, TASKS_HREF, PICTURE_DONE, givesPictures, givesWords, PICK_FROM, CALC_OPS, CALC_WORDS, BY_HAND, DEPT_MAX, JOBMAP_CAPS, PULSE_MS, RELOAD_HREF, SHAPES, SHAPE_WORDS, jobDaySet, jobDaysOf, outWords, preflightRows, startWords, withBack, type Ask, type CalcOp, type JobStep, type JobStart, type Problem, type Shape } from "@/core/jobmap-rules";
 import { NOTION_REPORT, afterWords } from "@/core/job-report-rules";
 import { notionPageId } from "@/core/notion-blocks";
@@ -1402,30 +1403,34 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
   );
 }
 
-// ---- Movement on a running job (step editor slice): while a run goes and the page is visible, ask every PULSE_MS what its
-// working steps are doing. The lines show under those steps; the page is drawn again only when a step's state changed.
+// ---- Movement on a running job (step editor slice): while a run goes and the page is visible, ask /live/job every
+// PULSE_MS what its working steps are doing (a GET, so it never waits in the line of the person's own taps, docs/speed.md
+// rule 18). The lines show under those steps; the page is drawn again, through the refresh gate, only when a step's state changed.
 const PulseCtx = createContext<Record<string, string>>({});
 export function JobPulse({ runId, sig, children }: { runId: string; sig: string; children: ReactNode }) {
   const router = useRouter();
   const [lines, setLines] = useState<Record<string, string>>({});
   useEffect(() => {
     let dead = false, busy = false;
+    const gone = pagePoller();
     const tick = async () => {
       if (dead || busy || document.visibilityState !== "visible") return;
       busy = true;
       try {
-        const p = await pulseOf(runId);
+        const res = await fetch(`/live/job?run=${encodeURIComponent(runId)}`, { cache: "no-store" });
+        if (!res.ok) return;
+        const p = ((await res.json()) as { pulse?: { sig: string; going: boolean; lines: Record<string, string> } | null }).pulse;
         if (dead || !p) return;
         setLines(p.lines);
         if (p.sig !== sig || !p.going) {
           dead = true;
-          router.refresh(); // refresh-ok: a job step changed state, seen by the pulse poll
+          askRefresh(() => router.refresh()); // refresh-ok: a job step changed state, seen by the pulse poll
         }
       } catch { /* offline or signed out: try again on the next tick */ } finally { busy = false; }
     };
     void tick();
     const h = setInterval(tick, PULSE_MS);
-    return () => { dead = true; clearInterval(h); };
+    return () => { dead = true; gone(); clearInterval(h); };
   }, [runId, sig, router]);
   return <PulseCtx.Provider value={lines}>{children}</PulseCtx.Provider>;
 }

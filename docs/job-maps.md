@@ -122,8 +122,9 @@ The editor builds each step from what the business's connections can actually do
 While a run goes, its page moves: the working step lifts with a sweeping bar and its dot rings, a done step's dot pops and
 the line below it fills, and a step waiting on you glows. Under a working step a line in code's words says what it is doing
 now (Starting, Reading Products, Staging a card: Product copy, Writing, Wrapping up), from its run's own steps. The page asks
-`pulseOf` every 3 seconds (`PULSE_MS`) while it is visible; it only reads, and the page is drawn again only when a step's
-state changed. All motion is off under prefers-reduced-motion.
+`/live/job` (a GET route, not a server action, so it never holds up your own taps) every 3 seconds (`PULSE_MS`) while it is
+visible; it only reads, and the page is drawn again only when a step's state changed, at most once every 5 seconds through
+the refresh gate (docs/speed.md rule 18). All motion is off under prefers-reduced-motion.
 
 ## When a job starts, and chains moved in (slice 2, part 2)
 
