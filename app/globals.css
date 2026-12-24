@@ -1687,6 +1687,25 @@ textarea.input { height: auto; min-height: 84px; padding: 12px 16px; border-radi
 :root[data-theme="dark"] .rp-st.merged { background: #2A2140; color: #B79CF5; }
 .rp-sk { margin-left: auto; width: 56px; height: 18px; border-radius: 99px; background: var(--soft); animation: rpPulse 1.4s ease-in-out infinite; }
 @keyframes rpPulse { 50% { opacity: .45; } }
+/* Claude task artifacts (slice 1, decided 2026-12-24): what a session made in Claude, opened on claude.ai */
+.ca { display: flex; flex-direction: column; gap: 8px; }
+.ca-card { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border: 1px solid var(--bd); border-radius: 16px; background: var(--soft); }
+.ca-ic { flex: none; width: 48px; height: 48px; border-radius: 12px; display: grid; place-items: center; background: var(--acc-soft); color: var(--acc-ink); }
+.ca-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.ca-lab { font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--mut); }
+.ca-t { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.ca-n { font-size: 13px; color: var(--ink2); line-height: 1.4; overflow-wrap: anywhere; }
+.ca-go { flex: none; }
+.jb-btn.dark.ca-go { background: var(--jb-dark, #14141A); color: var(--jb-on-dark, #fff) !important; border-color: var(--jb-dark, #14141A); }
+:root[data-theme="dark"] .jb-btn.dark.ca-go { background: var(--jb-dark, #F2F2F4); color: var(--jb-on-dark, #14141A) !important; border-color: var(--jb-dark, #F2F2F4); }
+.ca-who { font-size: 12px; color: var(--mut); }
+.ca-who a { color: var(--report, #3B4CC0) !important; }
+@media (max-width: 640px) {
+  .ca-card { flex-wrap: wrap; padding: 14px; gap: 10px; }
+  .ca-ic { width: 40px; height: 40px; border-radius: 10px; }
+  .ca-txt { flex-basis: calc(100% - 50px); }
+  .ca-go { width: 100%; }
+}
 .rp-t { font-size: 13.5px; color: var(--ink2); overflow-wrap: anywhere; }
 .rp-n { font-size: 12px; color: var(--mut); }
 

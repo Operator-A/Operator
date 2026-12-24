@@ -16,6 +16,8 @@ import { inClaude, runLook } from "@/dashboard/status";
 import { runTitle, runWhy } from "@/dashboard/activity-rules";
 import { ClaudeLive } from "@/dashboard/components/claudeLive";
 import { RunPullRequest } from "@/dashboard/components/runPr";
+import { ClaudeArtifacts } from "@/dashboard/components/claudeArtifacts";
+import { savedArtifacts } from "@/core/claude-artifact-rules";
 import { readRunPr } from "@/core/code-work-rules";
 import { DryRun } from "@/dashboard/components/client";
 import { Icon } from "@/dashboard/components/Icon";
@@ -122,6 +124,7 @@ export default async function Replay({ params }: { params: Promise<{ id: string 
       <RunBrief b={brief} agent={a.name} needs={needs} numbers={numbers} numbersWord={fromSession ? "Numbers the Claude session gave" : "Numbers worked out in code"} bySession={fromSession}
         live={live && run.claude_fired_at ? <ClaudeLive runId={run.id} firedAt={run.claude_fired_at} url={run.claude_url ?? null} /> : undefined}>
         {runPr && <RunPullRequest pr={runPr} agentId={a.id} runId={run.id} />}
+        <ClaudeArtifacts items={savedArtifacts(run.claude_artifacts)} />
         {run.error && <div style={{ padding: "12px 14px", borderRadius: 14, background: "var(--red-soft)", fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", fontSize: 12.5, color: "var(--red-ink)", overflowWrap: "anywhere" }}>{run.error}</div>}
         <div className="row wrap" style={{ gap: 6 }}>
           {leads != null && <span className="pill sm" style={{ background: "var(--soft)", fontWeight: 500 }}>{leads} leads on the leads list</span>}

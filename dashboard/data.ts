@@ -90,6 +90,8 @@ export interface Run {
   hops?: number | null;
   /** The pull request the session named at finish_run, checked against the run's branch (engineering isolation slice 3). Read with readRunPr. */
   claude_pr?: unknown;
+  /** Claude artifacts the session handed back (Claude task artifacts slice 1), read again with savedArtifacts. */
+  claude_artifacts?: unknown;
 }
 export interface RunMemory {
   budget: number; tokens: number; dropped: number; over_budget: boolean;
@@ -150,7 +152,7 @@ export interface Floor extends Roster, Counts {
 }
 
 // a run in Claude: only the session's start, end and link (not its result or chain), so lists stay small
-export const RUN_COLS = "id, agent_id, trigger, started_at, ended_at, status, tokens_in, tokens_out, cost_usd, summary, error, memory_json, claude_fired_at:claude_session->>fired_at, claude_finished_at:claude_session->>finished_at, claude_url:claude_session->>url, claude_pr:claude_session->pr";
+export const RUN_COLS = "id, agent_id, trigger, started_at, ended_at, status, tokens_in, tokens_out, cost_usd, summary, error, memory_json, claude_fired_at:claude_session->>fired_at, claude_finished_at:claude_session->>finished_at, claude_url:claude_session->>url, claude_pr:claude_session->pr, claude_artifacts:claude_session->artifacts";
 /** The org chart, read once per request however many pieces ask for it (the roster, approvals, goals; click-speed slice 3). */
 export const orgChartOnce = cache(() => loadOrg());
 

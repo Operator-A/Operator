@@ -138,6 +138,15 @@ Agents are gone, so a routine is no longer an agent's way of running. Claude cal
 The session posts its result with `finish_run` on OPERATOR's MCP server: once per run, within 24 hours, only
 on a run that started a session. The result is saved as the run's summary, labelled as the session's words.
 Its optional `numbers` (up to 12 named numbers, read in code) join the run's metrics, labelled as the session's.
+Its optional `artifacts` (Claude task artifacts slice 1, decided 2026-12-24): up to 3 Claude artifacts the session
+published, each `{link, title, note}`. Only a claude.ai artifact link is taken (`/artifact/`, `/public/artifacts/` or
+`/code/artifact/`), and only its id is kept in `claude_session.artifacts`; code builds the link again
+(`core/claude-artifact-rules.ts`), so nothing else rides along. A bad link drops that artifact, named in the answer, and
+the rest saves. Title and line are the session's words, with links, email addresses and phone numbers taken out. The run
+feed, a job's Steps tab and the run page show them as Made in Claude cards with Open in Claude; `get_run` lists them.
+OPERATOR can't read a private artifact, so a card has no preview. The next step gets the result's words, never the
+artifact, and the gateway and integrations never read it. The fire note asks for one only when the session made
+something to look at.
 Anything outward the session wants goes through `propose`, so a person decides it in OPERATOR. What the
 session does with its own Claude connectors is outside OPERATOR's gateway; the sheet says so.
 
