@@ -105,9 +105,9 @@ from the bottom that shows only after a tap and closes with ×; nothing covers t
 
 ## Moving
 
-While a step works, the map asks `overviewPulseOf` every `PULSE_MS` (3 s) with the tab visible. It only reads: the
-steps of every running run, as one signature (`overviewSig`). The page is drawn again only when it changed; with nothing
-working, nothing polls. The pulse stops under prefers-reduced-motion.
+While a step works, the map asks `/live/map` (a GET route, docs/speed.md rule 18) every `PULSE_MS` (3 s) with the tab visible. It only reads: the
+steps of every running run, as one signature (`overviewSig`). The page is drawn again only when it changed, at most once every 5 seconds
+through the refresh gate; with nothing working, nothing polls. The pulse stops under prefers-reduced-motion.
 
 ## Jobs change over time (slice 2)
 

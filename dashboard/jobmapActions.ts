@@ -6,7 +6,7 @@
 // client never refreshes the page itself: revalidatePath redraws it.
 import { revalidatePath } from "next/cache";
 import { atLeast } from "@/core/roles";
-import { getJob, answerStep, answerStepOffer as takeOffer, archiveJob, keepWinner, choosePicture, finishUpload, startUpload, jobPulse, overviewPulse, retryStep, answerStepAsk, skipStepAsk, saveJob, setStepLevel, startRun, stopRun, setStepNote, pauseRun, carryOnRun } from "@/core/jobmaps";
+import { getJob, answerStep, answerStepOffer as takeOffer, archiveJob, keepWinner, choosePicture, finishUpload, startUpload, retryStep, answerStepAsk, skipStepAsk, saveJob, setStepLevel, startRun, stopRun, setStepNote, pauseRun, carryOnRun } from "@/core/jobmaps";
 import { controlsOn } from "./session";
 import type { Problem } from "@/core/jobmap-rules";
 import { asRole, getTz } from "./data";
@@ -318,20 +318,6 @@ export async function clearJobLine(jobId: string): Promise<Result> {
 export async function stopJobRun(jobId: string, runId: string): Promise<Result> {
   const { me, no } = await asRole("approver"); if (no) return no;
   try { const res = await stopRun(runId, me, await selfOrigin()); if (res.ok) redraw(jobId); return res; } catch (e) { return fail(e); }
-}
-
-/** What a running job's working steps are doing now, polled by its page for movement (step editor slice). Reads only:
- *  any member may look; the page draws itself again only when a step's state changed. */
-export async function pulseOf(runId: string): Promise<{ sig: string; going: boolean; lines: Record<string, string> } | null> {
-  const { no } = await asRole("viewer"); if (no) return null;
-  try { return await jobPulse(runId); } catch { return null; }
-}
-
-/** What is moving on the Overview map, polled while a step works (docs/overview.md). Reads only: any member may look; the
- *  map is drawn again only when a running step's state changed. */
-export async function overviewPulseOf(): Promise<string | null> {
-  const { no } = await asRole("viewer"); if (no) return null;
-  try { return await overviewPulse(); } catch { return null; }
 }
 
 // ---- The job desk (picture references slice 2, decided 2026-12-15): owner only, like the map. Each is logged on Audit.

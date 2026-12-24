@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { reportAt } from "@/core/dept-report-rules";
 import { useRouter } from "next/navigation";
-import { overviewPulseOf } from "@/dashboard/jobmapActions";
+import { askRefresh, pagePoller } from "@/dashboard/refresh-gate";
 import { PULSE_MS } from "@/core/jobmap-rules";
 import { TRUST } from "@/core/trust-rules";
 import { SplitBar } from "@/dashboard/components/charts";
@@ -33,22 +33,25 @@ function DoerIcon({ who }: { who: Who }) {
 const RepIcon = () => <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 19V5M4 19h16M8 15l4-4 3 3 5-6" /></svg>;
 const Swatch = ({ cls }: { cls: string }) => <i className={`ov-sw ${cls}`} aria-hidden="true" />;
 
-/** Polls while a step works; draws the page again only when a running step's state changed. */
+/** Polls /live/map while a step works (a GET, so it never waits in the line of the person's own taps, docs/speed.md rule 18);
+ *  draws the page again, through the refresh gate, only when a running step's state changed. */
 function useMovement(working: boolean, sig: string) {
   const router = useRouter();
   useEffect(() => {
     if (!working) return;
     let dead = false, busy = false;
+    const gone = pagePoller();
     const tick = async () => {
       if (dead || busy || document.visibilityState !== "visible") return;
       busy = true;
       try {
-        const s = await overviewPulseOf();
-        if (!dead && s !== null && s !== sig) { dead = true; router.refresh(); } // refresh-ok: a running step changed state, seen by the map's poll
+        const res = await fetch("/live/map", { cache: "no-store" });
+        const s = res.ok ? ((await res.json()) as { sig?: string | null }).sig ?? null : null;
+        if (!dead && s !== null && s !== sig) { dead = true; askRefresh(() => router.refresh()); } // refresh-ok: a running step changed state, seen by the map's poll
       } catch { /* offline or signed out: try again on the next tick */ } finally { busy = false; }
     };
     const h = setInterval(tick, PULSE_MS);
-    return () => { dead = true; clearInterval(h); };
+    return () => { dead = true; gone(); clearInterval(h); };
   }, [working, sig, router]);
 }
 

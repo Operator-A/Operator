@@ -80,8 +80,8 @@ sheets with no loading frame. Slices: 1 the live poll, 2 saves that answer fast,
 
 10. **No timer renders the whole app** (checked, slice 1). While a run is live, `LiveRefresher`
     (dashboard/components/client.tsx) asks `/live` (app/(room)/live/route.ts: one query, the live run ids) every 4 s
-    and calls `router.refresh()` only when that set changes, a run started or finished (dashboard/live-rules.ts), or
-    on a live run's own page, whose steps arrive as it runs. Setup's first job keeps a render on every tick (`watch`).
+    and asks for a render only when that set changes, a run started or finished (dashboard/live-rules.ts), or
+    on a live run's own page when that run logged a step (rule 18). Setup's first job keeps a render on every tick (`watch`).
     check:speed refuses `router.refresh()` inside a `setInterval`.
 
 11. **A tap shows at once** (checked, slice 2). An approval card fades and stops taking taps the moment Approve or
@@ -137,3 +137,29 @@ sheets with no loading frame. Slices: 1 the live poll, 2 saves that answer fast,
     replay) gets a skeleton that does the same. A
     loading screen imports only React, Next's navigation hooks and the skeleton modules, and never waits on anything.
     Inside a `.dp` page the grey bars are a shade of the page's ink, so they show on the glass cards.
+
+## A running job slowed every page (Dec 24): what we measured, and slice 1
+
+The owner noticed the app got slower while jobs ran. In the Supabase API logs of one 7-step practice run (Dec 24,
+17:15:30 to 17:18 UTC) the app sent about 1,600 database requests in 2.5 minutes, up to 54 a second. Most were page
+renders, not the job's own work: the job's page was drawn again about 22 times (each doer's approvals read, one per
+render, shows up 22 times), each render about 80 queries sent at once into Supabase's API pool. At 17:17:39 a burst
+queued behind itself: one-row reads (`HEAD departments`, `policies key=setup`) took 5 to 7.5 s, against 30 to 80 ms
+when quiet. Three things stacked:
+
+- Three polls could each render the whole page: the frame's `LiveRefresher` (every agent run that started or ended,
+  and every tick on a run's own page), the job page's `JobPulse` (every step state change) and the Jobs map. One change
+  was often two renders, and a step's queued, doing, holding and done each one more.
+- The job page's and the map's polls were server actions. Next.js runs a page's server actions one at a time, in one
+  line with `router.refresh()`, so every Approve, Save or Send back tapped during a run waited behind a poll or a
+  render that was itself waiting on the busy database.
+- Page renders and the job's own steps share one small database (Supabase Micro, 60 connections, the API pool of 10
+  connections from rule 3), so a render burst also slowed the job.
+
+18. **A running job doesn't slow the app** (checked, decided 2026-12-24). Polls ask small GET routes, never server
+    actions: `/live` (the frame), `/live/job?run=` (a job's page, `jobPulse`) and `/live/map` (the Jobs map,
+    `overviewPulse`), each reading only and checking the sign-in first. Every render a poll asks for goes through the
+    refresh gate (dashboard/refresh-gate.ts): at most one every `REFRESH_GAP_MS` (5 s), and asks inside the gap become one
+    render at its end. A page with its own poll (`pagePoller`) is left to it by the frame's poll. A run's own page is
+    drawn again only when that run logged a step or changed state (`/live?run=`: its state and step count), not every
+    tick. Setup's first job keeps its every-tick render.
