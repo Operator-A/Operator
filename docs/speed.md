@@ -163,3 +163,17 @@ when quiet. Three things stacked:
     render at its end. A page with its own poll (`pagePoller`) is left to it by the frame's poll. A run's own page is
     drawn again only when that run logged a step or changed state (`/live?run=`: its state and step count), not every
     tick. Setup's first job keeps its every-tick render.
+
+## Slice 2 (Dec 24): each render reads less
+
+In the same practice run's logs, the two reads that took the most database time overall were the frame's: up to 1,000
+agent runs of the last 60 days (26 ms on average, up to 2.2 s) and every agent's whole setup, the hidden doers' too, read
+on every page and every refresh to draw the header's working pill and the Inbox count. And the Jobs map and a job's page
+read each doer's decided approvals with its own query, about 15 queries a render.
+
+19. **A render reads little** (checked, decided 2026-12-24). The frame (app/(room)/layout.tsx) reads `getFrame`
+    (dashboard/data.ts): the runs of the last `LONG_LIVE_MS` (at most 200) and the names of the agents with a live setup,
+    with the org chart, beside `getCounts` and `getHealth`. The pages that show the whole crew (the Inbox, a run's page,
+    Activity, Connections) still read the roster themselves. `standingsOf` (core/trust.ts) reads every Draft agent's
+    decided approvals in one query (`decidedOf`), each agent's own `since` and newest 120 applied in code; past
+    `DECIDED_ONE_READ` rows it reads one query per agent as before, so the answer never changes.

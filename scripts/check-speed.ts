@@ -300,4 +300,14 @@ for (const f of [...["app", "dashboard"].filter(existsSync).flatMap(walk).filter
 }
 
 if (problems.length) { console.error(problems.join("\n")); process.exit(1); }
+// 19. A render reads little (decided 2026-12-24). The frame reads its own small crew piece (getFrame: the last runs and the
+//     agents' names), never the whole roster or floor, which read up to 1,000 runs and every agent's setup on every page and
+//     every refresh. Every Draft agent's decided approvals are one query (decidedOf in core/trust.ts), not one per doer.
+const frame = read("app/(room)/layout.tsx");
+if (/\bgetFloor\(|\bgetRoster\(|\bgetCrewFloor\(/.test(frame) || !/\bgetFrame\(\)/.test(frame)) problems.push("app/(room)/layout.tsx: the frame reads getFrame (and getCounts, getHealth), never the whole floor or roster (rule 19).");
+const fr = dataSrc.match(/export const getFrame = cache\(async \(\)[\s\S]*?\n\}\);/)?.[0] ?? "";
+if (!fr || /\.select\("[^"]*spec/.test(fr) || !/LONG_LIVE_MS/.test(fr)) problems.push("dashboard/data.ts: getFrame reads only the runs of the last LONG_LIVE_MS and no agent's setup (rule 19).");
+const so = read("core/trust.ts").match(/export async function standingsOf\b[\s\S]*?\n\}/)?.[0] ?? "";
+if (!/await decidedOf\(/.test(so) || /db\(\)\.from\("approvals"\)/.test(so)) problems.push("core/trust.ts: standingsOf reads every Draft agent's decided approvals in one query through decidedOf (rule 19).");
+
 console.log("check:speed ok");

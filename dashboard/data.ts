@@ -2,6 +2,7 @@ import "server-only";
 // Everything the Control Room reads. Server only: the service-role client never reaches
 // the browser, and every function checks the login first.
 import { isDoerId } from "@/core/jobmap-rules";
+import { LONG_LIVE_MS } from "@/core/long-run-rules";
 import { PROVIDER_BY_ID } from "@/core/model-key-rules";
 import { orgTz } from "@/core/tz";
 import { DEFAULT_TZ } from "@/core/time";
@@ -125,6 +126,36 @@ export interface Roster {
   crew: CrewMember[];
   byId: Record<string, CrewMember>;
 }
+
+/**
+ * What the frame shows of the crew (docs/speed.md rule 19, decided 2026-12-24): the runs of the last LONG_LIVE_MS (the
+ * header's working pill and the refresher's recent runs) and the names of the business's agents with a live setup, with
+ * the org chart for their departments. The frame used to read the whole roster on every page and every refresh: up to
+ * 1,000 runs of the last 60 days and every agent's whole setup, the two reads that took the most database time.
+ */
+export interface Frame { now: number; runs: Run[]; byId: Record<string, { name: string; role: string }>; chart: Org | null }
+export const getFrame = cache(async (): Promise<Frame> => {
+  await cookies();
+  const now = Date.now();
+  if (!health().supabase) { await requireSession(); return { now, runs: [], byId: {}, chart: null }; }
+  const since = new Date(now - LONG_LIVE_MS).toISOString();
+  const [, a, r, defs, org] = await Promise.all([
+    requireSession(),
+    db().from("agents").select("id, name, role").then((x) => (x.error ? db().from("agents").select("id, name") : x)),
+    db().from("agent_runs").select(ROSTER_RUN_COLS_HOPS).gte("started_at", since).order("started_at", { ascending: false }).limit(200)
+      .then((x) => (x.error ? db().from("agent_runs").select(ROSTER_RUN_COLS).gte("started_at", since).order("started_at", { ascending: false }).limit(200) : x)),
+    db().from("agent_defs").select("agent_id").eq("active", true),
+    orgChartOnce().catch(() => null),
+  ]);
+  const live = new Set((defs.error ? [] : defs.data ?? []).map((d) => d.agent_id as string));
+  const seatTitle = (id: string) => org?.seats.find((x) => x.holder === "agent" && x.agentId === id)?.title ?? null;
+  // the same names and roles as the roster: an agent with a live setup, never a job step's hidden doer (memberOf's role)
+  const byId = Object.fromEntries(((a.error ? [] : a.data ?? []) as { id: string; name: string; role?: string | null }[])
+    .filter((x) => !isDoerId(x.id) && live.has(x.id))
+    .map((x) => [x.id, { name: x.name, role: x.role?.trim() || seatTitle(x.id) || "Built in the app" }]));
+  const runs = r.error ? [] : (r.data ?? []).map(toRun).filter((x) => x.trigger !== "preview");
+  return { now, runs, byId, chart: org };
+});
 
 /** What waits on the owner (card 304): getCounts. */
 export interface Counts {

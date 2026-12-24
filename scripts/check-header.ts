@@ -49,7 +49,7 @@ const layout = read("app/(room)/layout.tsx"), client = read("dashboard/component
 const top = layout.slice(layout.indexOf('<header className="topbar">'), layout.indexOf("</header>"));
 assert.equal((top.match(/<HeaderPop /g) ?? []).length, 3, "the top bar has three drop-downs: the business menu (business switcher slice 1), working, your initial; the bell is a link to the Inbox (inbox slice 1)");
 assert.ok(top.indexOf('label="Switch business"') > 0 && top.indexOf('label="Switch business"') < top.indexOf('className="top-right"'), "the business menu is the business name at the left");
-assert.ok(/liveRows\(floor\.runs, floor\.byId, org, floor\.now\)/.test(layout) && /const waiting = redOfFloor\(floor\);/.test(layout), "the pill and the bell read the same floor as the page");
+assert.ok(/liveRows\(floor\.runs, floor\.byId, org, floor\.now\)/.test(layout) && /const waiting = redOfFloor\(counts\);/.test(layout), "the pill and the bell read the frame and the counts the Inbox reads (docs/speed.md rule 19)");
 assert.ok(/workingWord\(live\.length\)/.test(top), "the pill says how many are working");
 assert.ok(/<Link href=\{INBOX_HREF\} className="round hp-bell"/.test(top), "the bell opens the Inbox (inbox slice 1)");
 assert.ok(/<SignOutButton look="menu" \/>/.test(top) && /<ThemeToggle initial=\{theme\} wide \/>/.test(top), "your initial's menu has light or dark and Sign out");
