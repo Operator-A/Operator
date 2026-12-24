@@ -12,22 +12,28 @@ import type { JobStep } from "@/core/jobmap-rules";
 /** Metrics by agent run id, and cards by action id, for a run's step rows. Empty parts when a read fails. */
 export async function recapReads(rows: readonly { agent_run_id: string | null; action_ids: readonly string[] }[]): Promise<{
   metrics: Record<string, unknown>;
+  /** Claude task artifacts by agent run id, from the same read (Claude task artifacts slice 2). */
+  artifacts: Record<string, unknown>;
   cards: Record<string, { title: string; preview: unknown; status: string }>;
 }> {
   const runIds = [...new Set(rows.flatMap((r) => (r.agent_run_id && isUuid(r.agent_run_id) ? [r.agent_run_id] : [])))];
   const actionIds = [...new Set(rows.flatMap((r) => r.action_ids.filter(isUuid)))].slice(0, 300);
   const [m, a] = await Promise.all([
-    runIds.length ? db().from("agent_runs").select("id, metrics").in("id", runIds) : Promise.resolve({ data: [], error: null }),
+    runIds.length ? db().from("agent_runs").select("id, metrics, artifacts:claude_session->artifacts").in("id", runIds) : Promise.resolve({ data: [], error: null }),
     actionIds.length ? db().from("agent_actions").select("id, status, approvals(title, preview)").in("id", actionIds) : Promise.resolve({ data: [], error: null }),
   ]);
   const metrics: Record<string, unknown> = {};
-  for (const r of (m.error ? [] : m.data ?? []) as { id: string; metrics: unknown }[]) metrics[r.id] = r.metrics;
+  const artifacts: Record<string, unknown> = {};
+  for (const r of (m.error ? [] : m.data ?? []) as { id: string; metrics: unknown; artifacts?: unknown }[]) {
+    metrics[r.id] = r.metrics;
+    if (r.artifacts != null) artifacts[r.id] = r.artifacts;
+  }
   const cards: Record<string, { title: string; preview: unknown; status: string }> = {};
   for (const r of (a.error ? [] : a.data ?? []) as { id: string; status: string; approvals: unknown }[]) {
     const ap = (Array.isArray(r.approvals) ? r.approvals[0] : r.approvals) as { title?: string; preview?: unknown } | null;
     cards[r.id] = { title: ap?.title ?? "A card", preview: ap?.preview ?? null, status: r.status };
   }
-  return { metrics, cards };
+  return { metrics, artifacts, cards };
 }
 
 /**
@@ -84,7 +90,7 @@ export async function recapCards(runs: readonly RunIn[], layouts: Readonly<Recor
     const files: Record<string, { id: string; name: string; kind: string; url: string | null }[]> = {};
     for (const x of fileRows) if (x.run_id === run.id) (files[x.step_key] ??= []).push({ id: x.id, name: x.name, kind: x.kind, url: null });
     const recap = recapOf({ map: Array.isArray(run.steps) ? run.steps : [], rows: rows.filter((r) => r.run_id === run.id), practice: run.practice, spentUsd: run.spent_usd, startedAt: run.started_at, endedAt: run.ended_at,
-      metrics: reads.metrics, cards: reads.cards, files, layout: layouts[run.job_id] ?? null, summary: run.summary });
+      metrics: reads.metrics, artifacts: reads.artifacts, cards: reads.cards, files, layout: layouts[run.job_id] ?? null, summary: run.summary });
     out[run.id] = recapCard(recap);
   }
   // one batch of short links, only for the pictures a row shows

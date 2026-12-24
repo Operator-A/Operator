@@ -321,4 +321,42 @@ assert.ok(!/^"use client"/.test(thumb) && !/import (?!type)/.test(thumb), "the r
 // nothing new is sent: recaps never reach email or Telegram
 for (const f of ["integrations/email.ts", "integrations/telegram.ts", "core/channels.ts"]) assert.ok(!/recap/i.test(read(f)), `${f} sends no recap`);
 
+// ---- Made in Claude (Claude task artifacts slice 2, decided 2026-12-24): a Claude task step's artifacts as a block
+{
+  const ct: JobStep = { ...base, key: "ask", kind: "claude", title: "Find cafés", task: "t1", instructions: "" } as JobStep;
+  const kept = { id: "Sy29v9eNpp6ivRQGd5yyXe", place: "artifact", title: "Café list", note: "Five new cafés" };
+  const mk = (over: Partial<RecapInput> = {}, state = "done") => recapOf({ ...input, map: [ct], rows: [row("ask", 0, { state, output: "Found five.", agent_run_id: "ra" })], metrics: {}, artifacts: { ra: [kept, { id: "evil", place: "artifact", title: "x" }, { id: "Bad id!", place: "x", title: "y" }] }, files: {}, cards: {}, ...over });
+  const r = mk();
+  const made = r.blocks.find((b) => b.kind === "made");
+  assert.ok(made && made.kind === "made", "a done Claude step with artifacts gets a Made in Claude block");
+  assert.equal(made.id, "made:ask");
+  assert.deepEqual(made.items.map((a) => a.id), ["Sy29v9eNpp6ivRQGd5yyXe"], "a tampered or bad row is dropped again in code");
+  assert.ok(r.blocks.some((b) => b.kind === "words" && b.step === "ask"), "its words still show");
+  assert.ok(!mk({}, "blocked").blocks.some((b) => b.kind === "made"), "only a done step shows artifacts");
+  assert.ok(!mk({ artifacts: {} }).blocks.some((b) => b.kind === "made"), "no artifacts, no block");
+  // a model step never gets one, even with a row
+  const ms = recapOf({ ...input, map: [map[6]], rows: [row("write", 0, { output: "Words.", agent_run_id: "ra" })], metrics: {}, artifacts: { ra: [kept] }, files: {}, cards: {} });
+  assert.ok(!ms.blocks.some((b) => b.kind === "made"));
+  // the owner can move or hide it from the Recap panel
+  assert.ok(layoutBlocks([ct]).some((b) => b.id === "made:ask" && /Made in Claude/.test(b.name)));
+  assert.deepEqual(cleanRecap({ order: ["made:ask"], hidden: ["made:ask"] }, [ct])?.hidden, ["made:ask"]);
+  assert.equal(cleanRecap({ hidden: ["made:write"] }, [map[6]]), null, "a model step has no such block");
+  assert.ok(!mk({ layout: { order: [], hidden: ["made:ask"], headline: null, numbers: null } }).blocks.some((b) => b.kind === "made"), "hidden stays hidden");
+  // the Feed's chip: how many and where
+  assert.deepEqual(recapCard(r).made, { n: 1, block: "made:ask" });
+  assert.equal(recapCard(mk({ artifacts: {} })).made, null);
+  // get_job_run: titles marked as the session's words, the link built in code
+  const mb = (recapForMcp(r).blocks as Record<string, unknown>[]).find((b) => b.kind === "made_in_claude");
+  assert.deepEqual(mb, { kind: "made_in_claude", step: 1, title: "Find cafés", artifacts: [{ title: { agent_words: "Café list" }, note: { agent_words: "Five new cafés" }, link: "https://claude.ai/artifact/Sy29v9eNpp6ivRQGd5yyXe" }] });
+  // read in the same agent_runs query as the metrics; the job page, the lists and get_job_run hand them on
+  const rs = read("core/recaps.ts");
+  assert.match(rs, /select\("id, metrics, artifacts:claude_session->artifacts"\)/);
+  assert.match(rs, /artifacts: reads\.artifacts/);
+  assert.match(read("app/(room)/jobs/[id]/page.tsx"), /artifacts: reads\?\.artifacts \?\? \{\}/);
+  assert.match(read("core/operator-mcp.ts"), /artifacts: reads\.artifacts/);
+  const rc = read("dashboard/components/recap.tsx");
+  assert.match(rc, /href=\{artifactLink\(a\)\} target="_blank" rel="noopener noreferrer">Open in Claude/);
+  assert.match(rc, /id=\{`rc-\$\{b\.id\.replace\(":", "-"\)\}`\}/);
+}
+
 console.log("check:recap ok");

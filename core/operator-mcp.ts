@@ -380,7 +380,7 @@ async function getJobRun(origin: string, args: Args): Promise<ToolAnswer> {
   const reads = await recapReads(steps);
   const byStep: Record<string, { id: string; name: string; kind: string; url: null }[]> = {};
   for (const f of (files ?? []) as { id: string; step_key: string; name: string; kind: string }[]) (byStep[f.step_key] ??= []).push({ id: f.id, name: f.name, kind: f.kind, url: null });
-  const recap = recapOf({ map, rows: steps, practice: r.practice, spentUsd: Number(r.spent_usd ?? 0) || 0, startedAt: r.started_at, endedAt: r.ended_at, metrics: reads.metrics, cards: reads.cards, files: byStep, summary: (r as { summary?: unknown }).summary,
+  const recap = recapOf({ map, rows: steps, practice: r.practice, spentUsd: Number(r.spent_usd ?? 0) || 0, startedAt: r.started_at, endedAt: r.ended_at, metrics: reads.metrics, artifacts: reads.artifacts, cards: reads.cards, files: byStep, summary: (r as { summary?: unknown }).summary,
     models: Object.fromEntries(MODEL_LIST.map((m) => [m.id, m.label])), layout: cleanRecap(job.recap, job.steps ?? []),
     history: past.map((h) => ({ at: h.at, numbers: Object.fromEntries(h.numbers.map((x) => [x.key, x.value])) })) });
   const body = { job: job.title, run: r.id, practice: r.practice, state: r.state, started_at: r.started_at, ended_at: r.ended_at, ...recapForMcp(recap),

@@ -26,6 +26,8 @@ export interface RecapLayout { order: string[]; hidden: string[]; headline: stri
 const NUM_KEY = /^(?:step:)?[a-z0-9_.]{1,80}$/;
 /** A block id: a step key, `choices`, or `trend:<number key>`. */
 export const trendId = (key: string) => `trend:${key}`;
+/** A Claude task step's "Made in Claude" block (Claude task artifacts slice 2, decided 2026-12-24). */
+export const madeId = (key: string) => `made:${key}`;
 
 /** The blocks a job's steps can fill, in the order code puts them, with words for the editor. */
 export function layoutBlocks(steps: readonly JobStep[]): { id: string; name: string; from: string }[] {
@@ -38,7 +40,10 @@ export function layoutBlocks(steps: readonly JobStep[]): { id: string; name: str
     else if (s.kind === "compare") out.push({ id: s.key, name: `Compare: ${title}`, from: `step ${n} · both drafts and your pick` });
     else if (s.kind === "action") out.push({ id: s.key, name: `Changes: ${title}`, from: `step ${n} · cards before and after` });
     else if (s.kind === "model" && s.shape === "list") out.push({ id: s.key, name: title, from: `step ${n} · one per item` });
-    else if (s.kind === "model" || s.kind === "claude") out.push({ id: s.key, name: `Words: ${title}`, from: `step ${n} · folded` });
+    else if (s.kind === "model" || s.kind === "claude") {
+      if (s.kind === "claude") out.push({ id: madeId(s.key), name: `Made in Claude: ${title}`, from: `step ${n} · artifacts the session made` });
+      out.push({ id: s.key, name: `Words: ${title}`, from: `step ${n} · folded` });
+    }
   });
   if (steps.some((s) => s.kind === "you")) out.push({ id: "choices", name: "What you chose", from: "your steps" });
   return out;

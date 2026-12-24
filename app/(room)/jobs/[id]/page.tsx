@@ -55,7 +55,7 @@ export default async function Job({ params, searchParams }: { params: Promise<{ 
   // the coordinator's looks (jobs unblock slice 3), by step key, in the same round
   const coords = Object.fromEntries(got.steps.flatMap((r) => (coordBy.has(r.id) ? [[r.key, coordBy.get(r.id)!] as const] : [])));
   const recap = recapping && got.run ? recapOf({ map: got.run.steps, rows: got.steps, practice: got.run.practice, spentUsd: got.run.spent_usd, startedAt: got.run.started_at, endedAt: got.run.ended_at,
-    metrics: reads?.metrics ?? {}, cards: reads?.cards ?? {}, files, models: MODELS, layout: got.job.recap, summary: got.run.summary,
+    metrics: reads?.metrics ?? {}, artifacts: reads?.artifacts ?? {}, cards: reads?.cards ?? {}, files, models: MODELS, layout: got.job.recap, summary: got.run.summary,
     history: past.map((h) => ({ at: h.at, numbers: Object.fromEntries(h.numbers.map((x) => [x.key, x.value])) })) }) : null;
   const inClaude = Object.fromEntries(got.steps.flatMap((r) => { const x = r.agent_run_id ? (sessions as Record<string, ClaudeSession>)[r.agent_run_id] : null; return x ? [[r.key, { url: x.url, firedAt: x.fired_at, finishedAt: x.finished_at ?? null, artifacts: savedArtifacts(x.artifacts) }]] : []; }));
   return <JobPage job={got.job} runs={got.runs} run={got.run} steps={got.steps} tz={tz} canAct={atLeast(me.role, "approver")} owner={atLeast(me.role, "owner")} models={MODELS} tools={TOOLS} marks={stepsMarks(got.run?.steps ?? got.job.steps)}

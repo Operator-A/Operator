@@ -159,4 +159,10 @@ assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{ \.of-card, \.of-
 assert.match(read("app/(room)/loading.tsx"), /if \(path === "\/"\) return <OverviewSkel view="feed" \/>;/, "Home's loading screen is the feed");
 assert.match(read("app/(room)/jobs/loading.tsx"), /<OverviewSkel view="map" \/>/, "the /jobs loading screen is the map");
 assert.ok(!/view=list/.test(read("dashboard/components/jobsClient.tsx") + read("dashboard/jobmapActions.ts")), "every Jobs link goes to the Feed");
+// Claude task artifacts slice 2 (decided 2026-12-24): the "N artifacts from Claude" chip opens the run on its Recap block
+assert.equal(c.made, null, "no artifacts, no chip");
+assert.deepEqual(feedCard(run("r1"), rows("done", "done", "done"), job, { ...recap, made: { n: 2, block: "made:b" } }, TZ).made, { label: "2 artifacts from Claude", href: "/jobs/j1?run=r1#rc-made-b" });
+assert.equal(feedCard(run("r1"), rows("done", "done", "done"), job, { ...recap, made: { n: 1, block: "made:b" } }, TZ).made?.label, "1 artifact from Claude");
+assert.equal(feedCard(run("r1", { state: "running" }), rows("done", "doing", "waiting"), job, { ...recap, made: { n: 1, block: "made:b" } }, TZ).made, null, "a running run has no recap yet");
+assert.match(read("dashboard/components/overviewFeed.tsx"), /\{c\.made && <Link href=\{c\.made\.href\} className="of-pill of-made">\{c\.made\.label\}<\/Link>\}/);
 console.log("check:overview-feed ok");
