@@ -43,7 +43,7 @@ export const SERVER_TOOL_TEXT: Record<McpId, Texts> = {
   },
   mercury: {
     getAccounts: { label: "Read balances", line: "Your accounts and what's in each", by: ["mercury_balances", "calc_burn_rate", "calc_bills_ahead", ...SNAPSHOT] },
-    listTransactions: { label: "Read charges", line: "Money in and out, by date", by: ["mercury_charges", "calc_burn_rate", "calc_money_by_month", "calc_bills_ahead"] },
+    listTransactions: { label: "Read charges", line: "Money in and out, by date", by: ["mercury_charges", "calc_burn_rate", "calc_bills_ahead"] },
     listCategories: { label: "Read categories", line: "The categories a charge can have", by: ["mercury_categories"] },
     getTransactionById: { label: "Check one charge", line: "Reads a charge again right before a change", code: "Checked before each approved change" },
     getOrganization: { label: "Read the account name", line: "Which Mercury organization is signed in", code: "Shown on Sign-ins" },

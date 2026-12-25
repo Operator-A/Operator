@@ -1,6 +1,5 @@
 import { settings } from "@/core/settings";
 import { orgDate, orgTz } from "@/core/tz";
-import { localDate } from "@/core/time";
 import "server-only";
 // The tool list (docs/agent-builder.md): every ability an agent built in the app can be given.
 // Read and Calculate tools are built from code the four agents already use (slice 1). Report and
@@ -24,7 +23,7 @@ import { cleanFileName, sizeWords, DESK_CAPS } from "@/core/desk-rules";
 
 import { agentNames } from "@/core/org";
 import { burnRate } from "@/core/money";
-import { MONEY_MONTH_LIMITS, firstMonthStart, monthNumbers, moneyByMonth } from "@/core/money-month-rules";
+import { moneyByMonth, txnDay } from "@/core/money-month-rules";
 import { collectionFacts, type CollectionFacts, type ShopifyCollectionResult } from "@/core/product-facts-rules";
 import { callMcpTool } from "@/integrations/mcp";
 import { mercuryCash, mercuryCategories, mercuryTransactions } from "@/integrations/mercury";
@@ -120,20 +119,6 @@ const TOOLS_LIST: ToolDef[] = [
     },
   },
 
-  {
-    id: "calc_money_by_month", label: "Money in and out by month", detail: `From Mercury: money out and money in for each calendar month, this month so far included, with money out by category, added up in code. Moves between the business's own accounts are left out. 1 to ${MONEY_MONTH_LIMITS.monthsMax} months`,
-    kind: "calculate", group: "calculate", trusted: true, needs: MERCURY, costUsd: 0,
-    params: [{ name: "months", type: "int", min: 1, max: MONEY_MONTH_LIMITS.monthsMax, default: 2, description: "How many calendar months, counting this one (2 = last month and this month so far)." }],
-    run: async ({ months }) => {
-      const [tz, today] = await Promise.all([orgTz(), orgDate(0)]);
-      const txns = await mercuryTransactions(firstMonthStart(today, Number(months)), today);
-      // each transaction on its calendar day in the business's time zone
-      const rows = txns.map((t) => { const at = t.postedAt ?? t.createdAt; return { date: at ? localDate(tz, 0, new Date(at)) : "", amount: t.amount, kind: t.kind ?? null, category: t.categoryData?.name ?? t.categoryName ?? null }; });
-      const totals = moneyByMonth(rows, today, Number(months));
-      return { data: { today, months: totals, note: "Money out and in are totals worked out in code. Moves between the business's own accounts are left out." }, numbers: monthNumbers(totals) };
-    },
-  },
-
   // ---- Mercury (read-only token, business org)
   {
     id: "mercury_balances", label: "Cash balance", detail: "Available cash across the business's Mercury accounts",
@@ -141,10 +126,13 @@ const TOOLS_LIST: ToolDef[] = [
     run: async () => { const cash = await mercuryCash(); const numbers: Record<string, number> = cash == null ? {} : { cash_usd: cash }; return { data: { cashUsd: cash }, numbers }; },
   },
   {
-    id: "mercury_charges", label: "Charges", detail: "Settled money in and out over a window, one row each: date, merchant, amount, category. No totals: for money out or in per month, use Money in and out by month. Merchant names come from outside, so they are untrusted",
-    kind: "read", group: "mercury", params: [daysParam(30, 90, "How many days back.")], trusted: false, needs: MERCURY, costUsd: 0,
+    id: "mercury_charges", label: "Charges", detail: "Settled money in and out over a window: date, merchant, amount, category, plus money out and in added up for each calendar month (moves between the business's own accounts left out) and by category. Merchant names come from outside, so they are untrusted",
+    kind: "read", group: "mercury", params: [daysParam(30, 90, "How many days back. For a whole month's total, go back at least to its first day.")], trusted: false, needs: MERCURY, costUsd: 0,
     run: async ({ days }) => {
-      const txns = await mercuryTransactions((await orgDate(Number(days))), (await orgDate(0)));
+      const [tz, start, today] = await Promise.all([orgTz(), orgDate(Number(days)), orgDate(0)]);
+      const txns = await mercuryTransactions(start, today);
+      // over every transaction in the window, not only the rows shown
+      const byMonth = moneyByMonth(txns.map((t) => ({ date: txnDay(t.postedAt ?? t.createdAt, tz), amount: t.amount, kind: t.kind, category: t.categoryData?.name ?? t.categoryName })), start, today);
       const shown = txns.slice(-200);
       // charges that already have a category proposal (waiting, applied or rejected), so it isn't asked twice
       const proposed = new Set<string>();
@@ -154,11 +142,11 @@ const TOOLS_LIST: ToolDef[] = [
       } catch { /* the gateway tables are optional for reading charges */ }
       const picks: Record<string, Pick> = {};
       const rows = shown.map((t, i) => {
-        const date = (t.postedAt ?? t.createdAt ?? "").slice(0, 10), merchant = t.counterpartyNickname || t.counterpartyName || t.bankDescription || "?";
+        const date = txnDay(t.postedAt ?? t.createdAt, tz), merchant = t.counterpartyNickname || t.counterpartyName || t.bankDescription || "?";
         picks[`c${i + 1}`] = { kind: "charge", id: t.id, label: `${merchant.slice(0, 60)} · ${usd(t.amount)} · ${date}` };
         return { pick: `c${i + 1}`, date, merchant, amountUsd: t.amount, kind: t.kind ?? null, category: t.categoryData?.name ?? t.categoryName ?? null, merchantType: t.mercuryCategory ?? null, memo: t.note ?? null, ...(proposed.has(t.id) ? { categoryProposed: true } : {}) };
       });
-      return { data: { days: Number(days), shown: rows.length, of: txns.length, charges: rows }, numbers: { transactions: txns.length }, picks };
+      return { data: { days: Number(days), shown: rows.length, of: txns.length, byMonth, note: "byMonth is added up in code over every transaction from its from day to its to day, without moves between the business's own accounts: use it for totals.", charges: rows }, numbers: { transactions: txns.length }, picks };
     },
   },
 

@@ -38,7 +38,7 @@
     "check:conn-glance": "npx --yes tsx --conditions=react-server scripts/check-conn-glance.ts",
     "check:gmail-reads": "npx --yes tsx --conditions=react-server scripts/check-gmail-reads.ts",
     "check:bills-ahead": "npx --yes tsx scripts/check-bills-ahead.ts",
-    "check:money-by-month": "npx --yes tsx scripts/check-money-by-month.ts",
+    "check:charges-totals": "npx --yes tsx scripts/check-charges-totals.ts",
     "check:job-reports": "npx --yes tsx --conditions=react-server scripts/check-job-reports.ts",
     "check:image": "npx --yes tsx --conditions=react-server scripts/check-image.ts",
     "check:stock": "npx --yes tsx --conditions=react-server scripts/check-stock.ts",
