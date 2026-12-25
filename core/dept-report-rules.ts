@@ -10,6 +10,7 @@
 import { holdsContact, numbersIn, numbersOk } from "@/core/run-summary-rules";
 import { numberWords, type RunNumber, type TileUnit } from "@/core/recap-rules";
 import { goalLines, measureSay, type GoalView, type SavedNumber } from "@/core/dept-goal-rules";
+import { ARTIFACT_CAPS, savedArtifacts, type SessionArtifact } from "@/core/claude-artifact-rules";
 
 /** Limits in code (decided 2026-12-22): at most 10¢ a report on the business's own key, 20 a day per business, one writing at
  * a time per department, at most 60 runs read, 7 or 30 days. */
@@ -37,7 +38,13 @@ export type ReportState = "writing" | "ready" | "failed";
 export type Tone = "good" | "bad" | "plain";
 export interface ReportTile { label: string; value: string; change: string; tone: Tone; job: string }
 export interface ReportMean { text: string; job: string | null; href: string | null }
-export interface ReportJobRow { id: string; title: string; runs: number; done: number; dots: ("f" | "s")[]; note: string }
+/**
+ * A Claude artifact one of the job's runs made (decided 2026-12-25): the kept claude.ai id and place (the link is built again
+ * in code), its title and line (the session's words) and when that step's run ended. Code adds them after the model wrote the
+ * report; the model never reads them, and the page shows `when` in the business's zone.
+ */
+export interface ReportArt extends SessionArtifact { at: string; when?: string }
+export interface ReportJobRow { id: string; title: string; runs: number; done: number; dots: ("f" | "s")[]; note: string; arts?: ReportArt[] }
 export type SugKind = "you" | "change" | "new";
 export interface ReportSug { kind: SugKind; where: string; title: string; why: string; act: string; href: string }
 export interface ReportBody {
@@ -133,6 +140,8 @@ export interface InRun {
   /** why the run stopped, from its first stuck step, else null */
   stop: string | null;
   numbers: RunNumber[];
+  /** Claude artifacts its Claude task steps handed back; shown under its job, never in the prompt */
+  arts?: ReportArt[];
 }
 export interface ResultNum { ref: string; jobId: string; job: string; key: string; label: string; unit: TileUnit; now: number; first: number; readings: number }
 
@@ -262,6 +271,33 @@ export function sugHref(kind: SugKind, title: string, jobId: string | null): str
  * The model's reply read in code into the report, with code's own numbers and runs. A headline that fails (a number the runs
  * don't hold, a link, an address or a phone number) drops the whole report (null); any other line that fails is dropped.
  */
+/**
+ * Each job's Claude artifacts from its runs in the range, newest first, at most ARTIFACT_CAPS.max a job, an artifact once.
+ * Added by code to the written report's job rows; the model's prompt never holds them.
+ */
+export function withArtifacts(rows: readonly ReportJobRow[], runs: readonly InRun[], max: number = ARTIFACT_CAPS.max): ReportJobRow[] {
+  return rows.map((r) => {
+    const seen = new Set<string>();
+    const arts = runs.filter((x) => x.jobId === r.id).flatMap((x) => x.arts ?? [])
+      .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+      .filter((a) => (seen.has(a.id) ? false : (seen.add(a.id), true))).slice(0, max);
+    const row: ReportJobRow = { ...r };
+    delete row.arts;
+    return arts.length ? { ...row, arts } : row;
+  });
+}
+
+/** Artifacts saved on a report's job row, read back and checked again (a row is data too). */
+export function storedArts(v: unknown): ReportArt[] {
+  if (!Array.isArray(v)) return [];
+  return v.flatMap((x) => {
+    const o = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
+    const at = typeof o.at === "string" && Number.isFinite(Date.parse(o.at)) ? new Date(Date.parse(o.at)).toISOString() : null;
+    const [a] = savedArtifacts([o]);
+    return a && at ? [{ ...a, at }] : [];
+  }).slice(0, ARTIFACT_CAPS.max);
+}
+
 export function readReport(raw: string, c: { dept: string; days: number; jobs: readonly InJob[]; rows: readonly ReportJobRow[]; idle: readonly string[]; nums: readonly ResultNum[]; ok: ReadonlySet<number>; from: string; to: string; goals?: readonly GoalView[] }): ReportBody | null {
   const m = raw.match(/\{[\s\S]*\}/);
   if (!m) return null;
@@ -333,7 +369,7 @@ export function readStoredReport(v: unknown): ReportBody | null {
     tiles: arr(o.tiles).map((t) => ({ label: s(t.label, 80), value: s(t.value, 40), change: s(t.change, 60), tone: TONES.has(String(t.tone)) ? (t.tone as Tone) : "plain", job: s(t.job, 120) })).slice(0, REPORT_CAPS.tiles),
     means: arr(o.means).map((x) => ({ text: s(x.text, REPORT_CAPS.line), job: typeof x.job === "string" ? x.job.slice(0, 120) : null, href: local(x.href) })).filter((x) => x.text).slice(0, REPORT_CAPS.means),
     runSum: s(o.runSum, 60),
-    jobs: arr(o.jobs).map((j) => ({ id: s(j.id, 40), title: s(j.title, 120), runs: Number(j.runs) || 0, done: Number(j.done) || 0, dots: (Array.isArray(j.dots) ? j.dots : []).filter((d): d is "f" | "s" => d === "f" || d === "s").slice(-REPORT_CAPS.dots), note: s(j.note, REPORT_CAPS.note) })),
+    jobs: arr(o.jobs).map((j) => ({ id: s(j.id, 40), title: s(j.title, 120), runs: Number(j.runs) || 0, done: Number(j.done) || 0, dots: (Array.isArray(j.dots) ? j.dots : []).filter((d): d is "f" | "s" => d === "f" || d === "s").slice(-REPORT_CAPS.dots), note: s(j.note, REPORT_CAPS.note), ...(storedArts(j.arts).length ? { arts: storedArts(j.arts) } : {}) })),
     idle: (Array.isArray(o.idle) ? o.idle : []).filter((x): x is string => typeof x === "string").map((x) => x.slice(0, 120)).slice(0, 40),
     sugs: arr(o.sugs).flatMap((x): ReportSug[] => {
       const kind = typeof x.kind === "string" ? KINDS[x.kind] : undefined;

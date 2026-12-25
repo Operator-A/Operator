@@ -17,11 +17,12 @@ import { MODEL_LIST, modelDef } from "@/integrations/models";
 import { costUsd } from "@/integrations/anthropic";
 import { maxOutFor, tokensIn } from "@/core/revise-rules";
 import { numberWords, runNumbers } from "@/core/recap-rules";
+import { savedArtifacts } from "@/core/claude-artifact-rules";
 import { goalRows, goalViews } from "@/core/dept-goals";
 import { goalView, type GoalPick, type GoalView } from "@/core/dept-goal-rules";
 import { readStoredSummary } from "@/core/run-summary-rules";
 import type { JobStep } from "@/core/jobmap-rules";
-import { RANGES, RANGE_WORDS, REPORTER_NAME, REPORTER_PREFIX, REPORT_CAPS, REPORT_SYSTEM, REPORT_TRIGGER, jobRows, rangeStart, rangeWords, readDays, readDept, readRange, readReport, readSince, readStoredReport, reportNumbers, countSince, reportEnd, reportProblem, reportPrompt, reportRecord, resultNumbers, shownState, type InJob, type InRun, type PageReport, type PastReport, type RangeChip, type ReportBody, type ReportState } from "@/core/dept-report-rules";
+import { RANGES, RANGE_WORDS, REPORTER_NAME, REPORTER_PREFIX, REPORT_CAPS, REPORT_SYSTEM, REPORT_TRIGGER, jobRows, rangeStart, rangeWords, readDays, readDept, readRange, readReport, readSince, readStoredReport, reportNumbers, countSince, reportEnd, reportProblem, reportPrompt, reportRecord, resultNumbers, shownState, withArtifacts, type InJob, type InRun, type PageReport, type PastReport, type RangeChip, type ReportBody, type ReportState } from "@/core/dept-report-rules";
 
 const isUuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v);
 const MISSING = "Reports need the migration 20270329090000_dept_reports.sql applied first.";
@@ -79,7 +80,8 @@ export async function liveReports(now: number = Date.now()): Promise<{ id: strin
 
 /** A report's time in the business's zone, e.g. "Dec 22, 5:30 PM". */
 const timeIn = (iso: string | null, tz: string) => (iso ? new Intl.DateTimeFormat("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(Date.parse(iso)) : "");
-const pageOf = (r: ShownReport, tz: string): PageReport => ({ id: r.id, state: r.state, stage: r.stage, runs: r.runs, body: r.body, error: r.error, written: timeIn(r.endedAt ?? r.at, tz),
+const withWhen = (b: ReportBody | null, tz: string): ReportBody | null => (b ? { ...b, jobs: b.jobs.map((j) => (j.arts ? { ...j, arts: j.arts.map((a) => ({ ...a, when: timeIn(a.at, tz) })) } : j)) } : b);
+const pageOf = (r: ShownReport, tz: string): PageReport => ({ id: r.id, state: r.state, stage: r.stage, runs: r.runs, body: withWhen(r.body, tz), error: r.error, written: timeIn(r.endedAt ?? r.at, tz),
   model: r.model ? modelDef(r.model)?.label ?? r.model : "", cents: `${Math.max(1, Math.round(r.usd * 100))}¢` });
 
 /**
@@ -182,8 +184,11 @@ async function reportInput(dept: string, since: number): Promise<{ jobs: InJob[]
   if (s.error) return { failed: s.error.message };
   const steps = (s.data ?? []) as { run_id: string; key: string; idx: number; state: string; value: number | null; agent_run_id: string | null; why: string | null }[];
   const agentIds = [...new Set(steps.flatMap((x) => (x.agent_run_id && isUuid(x.agent_run_id) ? [x.agent_run_id] : [])))];
-  const m = agentIds.length ? await db().from("agent_runs").select("id, metrics").in("id", agentIds) : { data: [], error: null };
-  const metrics: Record<string, unknown> = Object.fromEntries(((m.error ? [] : m.data ?? []) as { id: string; metrics: unknown }[]).map((x) => [x.id, x.metrics]));
+  // the same read also brings each step's Claude artifacts and when its run ended, for the job rows (decided 2026-12-25)
+  const m = agentIds.length ? await db().from("agent_runs").select("id, metrics, ended_at, started_at, artifacts:claude_session->artifacts").in("id", agentIds) : { data: [], error: null };
+  const agentRows = (m.error ? [] : m.data ?? []) as { id: string; metrics: unknown; ended_at: string | null; started_at: string | null; artifacts: unknown }[];
+  const metrics: Record<string, unknown> = Object.fromEntries(agentRows.map((x) => [x.id, x.metrics]));
+  const made = new Map(agentRows.map((x) => [x.id, savedArtifacts(x.artifacts).map((a) => ({ ...a, at: x.ended_at ?? x.started_at ?? "" })).filter((a) => a.at)]));
   const runs: InRun[] = list.map((x) => {
     const mine = steps.filter((y) => y.run_id === x.id);
     const sum = readStoredSummary(x.summary);
@@ -191,7 +196,8 @@ async function reportInput(dept: string, since: number): Promise<{ jobs: InJob[]
     return { id: x.id, jobId: x.job_id, state: x.state === "done" ? "done" : "stopped", startedAt: x.started_at,
       headline: sum?.headline ?? null, lines: sum?.lines.map((l) => `${l.mark === "did" ? "did" : l.mark === "not" ? "didn't" : "gap"}: ${l.text}`) ?? [],
       stop: x.state === "stopped" ? (stuck?.why ?? "Stopped by hand.") : null,
-      numbers: runNumbers(Array.isArray(x.steps) ? x.steps : [], mine, metrics) };
+      numbers: runNumbers(Array.isArray(x.steps) ? x.steps : [], mine, metrics),
+      arts: mine.flatMap((y) => (y.agent_run_id ? made.get(y.agent_run_id) ?? [] : [])) };
   });
   return { jobs, runs };
 }
@@ -249,6 +255,8 @@ export async function runReportJob(p: { reportId: string; since?: string | null 
   if (res.status !== "ok") return fail(`No report: ${res.summary.slice(0, 200)}`, res.runId);
   const body = readReport(text, { dept, days, jobs: input.jobs, rows, idle, nums, ok, goals, from: new Date(since).toISOString(), to: new Date(now).toISOString() });
   if (!body) return fail("The report didn't pass code's checks (a number the runs don't hold, or a link), so it wasn't kept.", res.runId);
+  // code adds each job's Claude artifacts after the model wrote it; the model never saw them (decided 2026-12-25)
+  body.jobs = withArtifacts(body.jobs, input.runs);
   const { error } = await db().from("dept_reports").update({ state: "ready", stage: 4, body, model, cost_usd: Math.round(usd * 10000) / 10000, run_id: res.runId, ended_at: new Date().toISOString() })
     .eq("id", p.reportId).eq("state", "writing");
   if (error) return { failed: true, outcome: error.message, runId: res.runId };

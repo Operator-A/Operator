@@ -4846,6 +4846,23 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
 .dr-job { display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px solid var(--jb-line); }
 .dr-jtop { display: flex; gap: 8px; align-items: center; } .dr-jt { flex: 1; min-width: 0; font-size: 14px; font-weight: 700; color: inherit; text-decoration: none; }
 .dr-jtop .dr-small { white-space: nowrap; }
+/* Claude artifacts under a job in a report's Job runs (decided 2026-12-25, to the approved mockup): icon, the session's title and
+   line with when, and Open in Claude; on a phone the button goes full width under the words */
+.dr-art { display: flex; align-items: center; gap: 10px; margin-top: 4px; padding: 8px 10px; border-radius: 12px; background: var(--of-tile, var(--jb-grey, #F1F1F5)); }
+.dr-aic { flex: none; width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; background: #F4ECE6; color: #7A3A1E; }
+:root[data-theme="dark"] .dr-aic { background: #3A2A20; color: #F2D3BF; }
+.dr-atx { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+.dr-atx b { font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.dr-atx span { font-size: 12px; color: var(--of-mut, var(--mut)); overflow-wrap: anywhere; }
+.dr-ago { flex: none; height: 30px; padding: 0 11px; border-radius: 9px; display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 600; text-decoration: none;
+  background: var(--jb-dark, #14141A); color: var(--jb-on-dark, #fff) !important; }
+:root[data-theme="dark"] .dr-ago { background: #F2F2F4; color: #14141A !important; }
+.dr-afoot { margin: 4px 0 0; padding-top: 10px; border-top: 1px solid var(--jb-line); line-height: 1.45; }
+@media (max-width: 640px) {
+  .dr-art { flex-wrap: wrap; padding: 10px; gap: 10px; }
+  .dr-atx { flex-basis: calc(100% - 42px); } .dr-atx b { font-size: 13.5px; }
+  .dr-ago { width: 100%; height: 44px; justify-content: center; border-radius: 11px; font-size: 14px; }
+}
 .dr-dots, .dr-key { display: flex; gap: 3px; } .dr-dots i { width: 14px; height: 14px; border-radius: 4px; }
 .dr-dots i.f, .dr-key i.f { background: var(--dr-fin); } .dr-dots i.s, .dr-key i.s { background: var(--dr-stop); }
 .dr-key { gap: 12px; font-size: 11.5px; color: var(--of-mut, var(--mut)); } .dr-key i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; }

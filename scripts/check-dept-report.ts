@@ -22,7 +22,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import {
   RANGES, RANGE_WORDS, REPORT_CAPS, REPORTER_PREFIX, REPORT_TRIGGER, changeWords, jobRows, rangeStart, readDays, readDept, readRange, readSince, reportAt, readReport, readSay, readStoredReport, reportHref, reportNumbers, reportProblem, reportPrompt, reportRecord,
   resultNumbers, shownState, stageWords, sugHref, readSavedNumbers, youAct, type InJob, type InRun,
-  agoWords, countSince, feedCardState, newRunsWords, reportEnd, splitHeadline, reportLead, tileLabel, changeWay,
+  agoWords, countSince, feedCardState, newRunsWords, reportEnd, splitHeadline, reportLead, tileLabel, changeWay, withArtifacts, storedArts,
 } from "../core/dept-report-rules";
 import { GOAL_CAPS, GOAL_WORDS, goalLines, goalView, measureSay, readGoal, type GoalRow, type SavedNumber } from "../core/dept-goal-rules";
 import { phoneParent, phoneTitle } from "../dashboard/phone-header-rules";
@@ -360,5 +360,37 @@ assert.match(css, /prefers-reduced-motion: reduce\) \{ \.dr-thumb, \.dr-rg \{ tr
 assert.match(page, /label="Write again" dark=\{false\}/, "Write again is not the primary (dark) button");
 assert.match(css, /\.dr-page \.dr-head \.dr-write \{ height: 34px;/, "Write again is small on the desktop page");
 assert.match(read("app/(room)/layout.tsx"), /label: "Connections", count: connect \? String\(connect\) : undefined, hint:/, "the sidebar shows what to connect as a count badge, not words that run into the label");
+
+// 6. Claude artifacts under each job in Job runs (decided 2026-12-25): code adds them after the model wrote the report
+{
+  const A = (id: string, at: string, title = "Spend review") => ({ id, place: "artifact" as const, title, note: "Spend by month", at });
+  const aRuns: InRun[] = [
+    { id: "r1", jobId: "j1", state: "done", startedAt: "2026-12-24T18:00:00Z", headline: null, lines: [], stop: null, numbers: [], arts: [A("Ks38x2MHVUCHrVZjcWeMWr", "2026-12-24T18:34:00Z")] },
+    { id: "r2", jobId: "j1", state: "done", startedAt: "2026-12-20T18:00:00Z", headline: null, lines: [], stop: null, numbers: [], arts: [A("Aaaaaaaaaaaa1", "2026-12-20T18:00:00Z"), A("Aaaaaaaaaaaa2", "2026-12-20T18:01:00Z"), A("Ks38x2MHVUCHrVZjcWeMWr", "2026-12-20T18:02:00Z")] },
+    { id: "r3", jobId: "j1", state: "stopped", startedAt: "2026-12-10T18:00:00Z", headline: null, lines: [], stop: "x", numbers: [], arts: [A("Aaaaaaaaaaaa3", "2026-12-10T18:00:00Z")] },
+    { id: "r4", jobId: "j2", state: "done", startedAt: "2026-12-10T18:00:00Z", headline: null, lines: [], stop: null, numbers: [] },
+  ];
+  const aRows = [{ id: "j1", title: "Monthly spend review", runs: 3, done: 2, dots: ["f", "f", "s"] as ("f" | "s")[], note: "" }, { id: "j2", title: "Weekly note", runs: 1, done: 1, dots: ["f"] as ("f" | "s")[], note: "" }];
+  const out = withArtifacts(aRows, aRuns);
+  assert.deepEqual(out[0].arts?.map((a) => a.id), ["Ks38x2MHVUCHrVZjcWeMWr", "Aaaaaaaaaaaa2", "Aaaaaaaaaaaa1"], "newest first, an artifact once, at most 3 a job");
+  assert.equal(out[1].arts, undefined, "a job with no artifacts looks as it did");
+  assert.equal(withArtifacts(aRows, aRuns, 1)[0].arts?.length, 1);
+  // the model never sees them: the prompt is built from rows and runs before code adds them
+  const ap = reportPrompt({ dept: "Finance", days: 30, jobs: [{ id: "j1", title: "Monthly spend review", why: "" }], rows: aRows, idle: [], nums: [], record: reportRecord([{ id: "j1", title: "Monthly spend review", why: "" }], aRuns) }, "abc");
+  assert.ok(!/Ks38x2MHVUCHrVZjcWeMWr|claude\.ai|Spend by month/.test(ap), "the report's prompt holds no artifact");
+  // read back from a saved report, checked again
+  assert.deepEqual(storedArts([{ id: "Ks38x2MHVUCHrVZjcWeMWr", place: "artifact", title: "T", note: "N", at: "2026-12-24T18:34:00Z" }]).map((a) => a.id), ["Ks38x2MHVUCHrVZjcWeMWr"]);
+  assert.deepEqual(storedArts([{ id: "bad id!", place: "artifact", title: "T", at: "2026-12-24T18:34:00Z" }, { id: "Ks38x2MHVUCHrVZjcWeMWr", place: "evil.com", title: "T", at: "2026-12-24T18:34:00Z" }, { id: "Ks38x2MHVUCHrVZjcWeMWr", place: "artifact", title: "T", at: "soon" }]), [], "a bad id, place or time is dropped");
+  assert.equal(storedArts(Array.from({ length: 5 }, (_, i) => A(`Aaaaaaaaaaaa${i}`, "2026-12-24T18:34:00Z"))).length, 3, "at most 3 read back");
+  const back = readStoredReport({ headline: "Cash is thin.", tiles: [], means: [], runSum: "", jobs: [{ ...aRows[0], arts: [A("Ks38x2MHVUCHrVZjcWeMWr", "2026-12-24T18:34:00Z")] }, aRows[1]], idle: [], sugs: [], from: "", to: "" });
+  assert.equal(back?.jobs[0].arts?.[0].id, "Ks38x2MHVUCHrVZjcWeMWr"); assert.equal(back?.jobs[1].arts, undefined);
+  const w = read("core/dept-reports.ts");
+  assert.match(w, /select\("id, metrics, ended_at, started_at, artifacts:claude_session->artifacts"\)/, "the existing agent_runs read brings the artifacts, no new query");
+  assert.match(w, /const ok = reportNumbers[\s\S]*readReport\(text[\s\S]*body\.jobs = withArtifacts\(body\.jobs, input\.runs\)/, "code adds them after the model's reply is read");
+  const pg = read("dashboard/components/deptReport.tsx");
+  assert.match(pg, /href=\{artifactLink\(a\)\} target="_blank" rel="noopener noreferrer">Open in Claude/, "the link is built in code from the kept id");
+  assert.match(css, /@media \(max-width: 640px\) \{\n  \.dr-art \{[\s\S]*?\.dr-ago \{ width: 100%; height: 44px;/, "on a phone Open in Claude is full width and 44px tall");
+  assert.match(read("core/operator-mcp.ts"), /made_in_claude: j\.arts\.map/, "get_report lists them too");
+}
 
 console.log("check:dept-report ok");
