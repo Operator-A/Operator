@@ -1,5 +1,5 @@
 import { settings } from "@/core/settings";
-import { orgDate } from "@/core/tz";
+import { orgDate, orgTz } from "@/core/tz";
 import "server-only";
 // The tool list (docs/agent-builder.md): every ability an agent built in the app can be given.
 // Read and Calculate tools are built from code the four agents already use (slice 1). Report and
@@ -23,6 +23,7 @@ import { cleanFileName, sizeWords, DESK_CAPS } from "@/core/desk-rules";
 
 import { agentNames } from "@/core/org";
 import { burnRate } from "@/core/money";
+import { moneyByMonth, txnDay } from "@/core/money-month-rules";
 import { collectionFacts, type CollectionFacts, type ShopifyCollectionResult } from "@/core/product-facts-rules";
 import { callMcpTool } from "@/integrations/mcp";
 import { mercuryCash, mercuryCategories, mercuryTransactions } from "@/integrations/mercury";
@@ -125,10 +126,13 @@ const TOOLS_LIST: ToolDef[] = [
     run: async () => { const cash = await mercuryCash(); const numbers: Record<string, number> = cash == null ? {} : { cash_usd: cash }; return { data: { cashUsd: cash }, numbers }; },
   },
   {
-    id: "mercury_charges", label: "Charges", detail: "Settled money in and out over a window: date, merchant, amount, category. Merchant names come from outside, so they are untrusted",
-    kind: "read", group: "mercury", params: [daysParam(30, 90, "How many days back.")], trusted: false, needs: MERCURY, costUsd: 0,
+    id: "mercury_charges", label: "Charges", detail: "Settled money in and out over a window: date, merchant, amount, category, plus money out and in added up for each calendar month (moves between the business's own accounts left out) and by category. Merchant names come from outside, so they are untrusted",
+    kind: "read", group: "mercury", params: [daysParam(30, 90, "How many days back. For a whole month's total, go back at least to its first day.")], trusted: false, needs: MERCURY, costUsd: 0,
     run: async ({ days }) => {
-      const txns = await mercuryTransactions((await orgDate(Number(days))), (await orgDate(0)));
+      const [tz, start, today] = await Promise.all([orgTz(), orgDate(Number(days)), orgDate(0)]);
+      const txns = await mercuryTransactions(start, today);
+      // over every transaction in the window, not only the rows shown
+      const byMonth = moneyByMonth(txns.map((t) => ({ date: txnDay(t.postedAt ?? t.createdAt, tz), amount: t.amount, kind: t.kind, category: t.categoryData?.name ?? t.categoryName })), start, today);
       const shown = txns.slice(-200);
       // charges that already have a category proposal (waiting, applied or rejected), so it isn't asked twice
       const proposed = new Set<string>();
@@ -138,11 +142,11 @@ const TOOLS_LIST: ToolDef[] = [
       } catch { /* the gateway tables are optional for reading charges */ }
       const picks: Record<string, Pick> = {};
       const rows = shown.map((t, i) => {
-        const date = (t.postedAt ?? t.createdAt ?? "").slice(0, 10), merchant = t.counterpartyNickname || t.counterpartyName || t.bankDescription || "?";
+        const date = txnDay(t.postedAt ?? t.createdAt, tz), merchant = t.counterpartyNickname || t.counterpartyName || t.bankDescription || "?";
         picks[`c${i + 1}`] = { kind: "charge", id: t.id, label: `${merchant.slice(0, 60)} · ${usd(t.amount)} · ${date}` };
         return { pick: `c${i + 1}`, date, merchant, amountUsd: t.amount, kind: t.kind ?? null, category: t.categoryData?.name ?? t.categoryName ?? null, merchantType: t.mercuryCategory ?? null, memo: t.note ?? null, ...(proposed.has(t.id) ? { categoryProposed: true } : {}) };
       });
-      return { data: { days: Number(days), shown: rows.length, of: txns.length, charges: rows }, numbers: { transactions: txns.length }, picks };
+      return { data: { days: Number(days), shown: rows.length, of: txns.length, byMonth, note: "byMonth is added up in code over every transaction from its from day to its to day, without moves between the business's own accounts: use it for totals.", charges: rows }, numbers: { transactions: txns.length }, picks };
     },
   },
 
