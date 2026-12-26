@@ -10,6 +10,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransiti
 import { dropDeptGoal, setDeptGoal, writeReport } from "@/dashboard/reportActions";
 import { Select } from "@/dashboard/components/select";
 import { GOAL_CAPS, type GoalPick, type GoalView } from "@/core/dept-goal-rules";
+import { ARTIFACT_CAPS, artifactLink } from "@/core/claude-artifact-rules";
 import { setPhoneTitle } from "@/dashboard/phone-title-store";
 import { REPORT_CAPS, changeWay, feedCardState, newRunsWords, reportLead, tileLabel, youAct, rangeWords, reportAt, reportHref, stageWords, type PageReport, type PastReport, type RangeChip, type ReportBody, type ReportRange, type ReportState, type FeedCardReport } from "@/core/dept-report-rules";
 
@@ -300,8 +301,16 @@ export function Report({ body, meta, owner, goals, past, waiting = 0 }: { body: 
                   <span className="dr-small dr-jn">{j.done} of {j.runs} finished</span>
                 </div>
                 {j.note && <span className="dr-note">{j.note}</span>}
+                {j.arts?.map((a) => (
+                  <div key={a.id} className="dr-art">
+                    <span className="dr-aic" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 9h18M8 13h8M8 16h5" /></svg></span>
+                    <span className="dr-atx"><b>{a.title}</b><span>{[a.note, a.when].filter(Boolean).join(" · ")}</span></span>
+                    <a className="dr-ago" href={artifactLink(a)} target="_blank" rel="noopener noreferrer">Open in Claude<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8" /></svg></a>
+                  </div>
+                ))}
               </div>
             ))}
+            {body.jobs.some((j) => j.arts?.length) && <p className="dr-small dr-afoot">Made in Claude: links a Claude task handed back, newest first, up to {ARTIFACT_CAPS.max} a job. Titles and lines are the session’s words; they open on claude.ai.</p>}
             {body.idle.length > 0 && (
               <div className="dr-job">
                 <div className="dr-jtop"><b className="dr-jt">{body.idle.length} {body.idle.length === 1 ? "job" : "jobs"} didn’t run</b></div>

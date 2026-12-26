@@ -10,7 +10,11 @@ job saved with that department label (`job_maps.department`) and is laid out in 
 1. **Results**: a headline about the results, up to four number tiles, and "What it means" lines, each pointing at the job it
    comes from. It is about what the jobs are for (each job's *why*), not whether runs finished.
 2. **Job runs**: each job with its runs as dots (finished or stopped), how many finished, and a short note; jobs that didn't
-   run are listed together.
+   run are listed together. Under a job, the Claude artifacts its Claude task steps handed back in the range (decided
+   2026-12-25): newest first, at most 3 a job, each with its title and line (the session's words), when it was made and Open in
+   Claude, a link code builds again from the kept claude.ai id (`core/claude-artifact-rules.ts`). Code adds them to the job rows
+   after the model's reply is read (`withArtifacts`), from the same `agent_runs` read that brings the numbers; the model never
+   sees them. On a phone, Open in Claude goes full width. `get_report` lists them as `made_in_claude`.
 3. **Suggestions**: For you (opens the Inbox), Change a job (opens that job's chat with the suggestion waiting in the box,
    unsent: `/jobs/new?job=<id>&say=...`) and New job (opens New job's chat the same way). Nothing changes until the owner
    sends the chat and saves the job.
