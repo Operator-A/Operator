@@ -155,7 +155,7 @@ export function pictureChoices(keys: ModelKeys): PictureChoice[] {
 }
 
 /** A calculation belongs to the connection it reads (calc_burn_rate is Mercury's), not to "Math". */
-const NEED_CONN: Readonly<Record<string, ConnId>> = { SHOPIFY_CONNECTED: "shopify", MERCURY_CONNECTED: "mercury", ANALYTICS_CONNECTED: "analytics", KLAVIYO_CONNECTED: "klaviyo", STRIPE_CONNECTED: "stripe", QUICKBOOKS_CONNECTED: "quickbooks", SQUARE_CONNECTED: "square", META_CONNECTED: "meta" };
+const NEED_CONN: Readonly<Record<string, ConnId>> = { SHOPIFY_CONNECTED: "shopify", MERCURY_CONNECTED: "mercury", ANALYTICS_CONNECTED: "analytics", KLAVIYO_CONNECTED: "klaviyo", STRIPE_CONNECTED: "stripe", QUICKBOOKS_CONNECTED: "quickbooks", SQUARE_CONNECTED: "square", META_CONNECTED: "meta", INSTAGRAM_CONNECTED: "instagram", TIKTOK_CONNECTED: "tiktok" };
 
 /** The hosted servers' saved tool lists (Mercury's, Klaviyo's own servers), read from their rows: no network. */
 async function hostedLists(): Promise<Map<McpId, HostedExtras>> {

@@ -55,7 +55,7 @@ export async function toolsStep(health: Record<IntegrationId, boolean>): Promise
     if (tile.id === "analytics" && st?.connected && !st.settings.propertyId) return { ...base, state: "not", pick: await ga4PropertyList().catch(() => []) };
     const on = !!st?.connected && health[tile.mcp as IntegrationId] !== false;
     if (!on) return { ...base, state: "not" };
-    const who = tile.id === "mercury" ? await mercuryName() : tile.id === "gmail" ? st?.settings.mailbox ?? null : tile.id === "shopify" ? s.shopifyDomain : tile.id === "analytics" ? st?.settings.propertyName ?? null : tile.id === "meta" ? metaWho(st?.settings) : null;
+    const who = tile.id === "mercury" ? await mercuryName() : tile.id === "gmail" ? st?.settings.mailbox ?? null : tile.id === "shopify" ? s.shopifyDomain : tile.id === "analytics" ? st?.settings.propertyName ?? null : tile.id === "meta" ? metaWho(st?.settings) : tile.id === "instagram" ? (st?.settings.account ? `@${st.settings.account}` : null) : tile.id === "tiktok" ? st?.settings.account ?? null : null;
     return { ...base, state: "connected", who };
   }));
   return { tiles, shopify: { store: s.shopifyDomain ?? "", clientId: s.shopifyClientId ?? "", oneClick: shopifyAppShown() }, connected: new Set(tiles.filter((t) => t.state === "connected").map((t) => t.tile.id)) };

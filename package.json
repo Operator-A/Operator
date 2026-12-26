@@ -24,6 +24,7 @@
     "check:find-tool": "npx --yes tsx --conditions=react-server scripts/check-find-tool.ts",
     "check:chat": "npx --yes tsx --conditions=react-server scripts/check-chat.ts",
     "check:mcp": "npx --yes tsx scripts/check-mcp.ts",
+    "check:social": "npx --yes tsx --conditions=react-server scripts/check-social.ts",
     "check:vault-uses": "npx --yes tsx scripts/check-vault-uses.ts",
     "check:key-change": "npx --yes tsx scripts/check-key-change.ts",
     "check:operator-mcp": "npx --yes tsx scripts/check-operator-mcp.ts",

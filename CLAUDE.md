@@ -159,7 +159,8 @@ only customer emails any action causes are Shopify's own shipping and refund con
   address or phone) and one work email lookup that only code calls after a run, for a person a model picked on a new lead
   with no email, keeping only an address Apollo marks verified at the lead's own website, labelled from Apollo, never a
   personal email or phone, inside `APOLLO_CAPS` in code the owner may lower (25 a run, 100 a day; decided 2026-12-17), on a
-  key limited in Apollo to those endpoints (a master key is refused; `docs/apollo.md`), Meta Ads reads and ad pauses, QuickBooks Online with one fixed request per
+  key limited in Apollo to those endpoints (a master key is refused; `docs/apollo.md`), Meta Ads reads and ad pauses, Instagram and TikTok reads with GETs only (Instagram's
+  comment and message permissions could also reply, so our server is the limit), QuickBooks Online with one fixed request per
   read tool and one write that only moves an expense out of Uncategorized Expense, Square with fixed requests per
   read tool and one write that only makes a draft invoice, GitHub read only on the business's install of OPERATOR's
   GitHub App, each call minting a token narrowed to read and to the repos the owner turned on, keeping no person's

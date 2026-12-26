@@ -60,6 +60,10 @@ import { SITE_CAPS, readSiteRow, signInFor } from "@/core/browser-site-rules";
 import { quickbooksCompany, quickbooksServer } from "./quickbooks-server";
 import { QBO_BASE, QBO_SANDBOX_BASE, realmOk } from "@/core/quickbooks-rules";
 import { squareServer, squareWho } from "./square-server";
+import { instagramServer, instagramWho } from "./instagram-server";
+import { tiktokServer, tiktokWho } from "./tiktok-server";
+import { IG_AUTH, igAuthorizeUrl, igCode, igPermissionProblem, igShouldRenew, readIgShortToken } from "@/core/instagram-rules";
+import { TT_AUTH, ttAuthorizeUrl, ttGrantedScopes } from "@/core/tiktok-rules";
 import { SQUARE_HOST, SQUARE_SANDBOX_HOST, squareAuth, squareAuthorizeUrl, squareExpiresIn, squareScopeProblem } from "@/core/square-rules";
 import { looksLikeStripeKey } from "@/core/stripe-rules";
 import { githubInstallations, githubOpenWork, githubPull, githubReachableRepos, githubRepoLines, githubRevokeUserToken, githubServer, type GitHubApp } from "./github-server";
@@ -253,7 +257,7 @@ async function openSecret<T>(sealed: string): Promise<T | null> {
 
 // ---- Who a connection is for: a built-in server's profile in code, or a custom server's row.
 
-interface Prof { id: string; name: string; url: string; kind: "oauth" | "google" | "meta" | "intuit" | "square" | "github" | "token" | "custom"; customAuth?: CustomAuth; scopes: readonly string[] }
+interface Prof { id: string; name: string; url: string; kind: "oauth" | "google" | "meta" | "intuit" | "square" | "github" | "instagram" | "tiktok" | "token" | "custom"; customAuth?: CustomAuth; scopes: readonly string[] }
 const builtIn = (id: McpId): Prof => ({ id, name: MCP_SERVERS[id].name, url: MCP_SERVERS[id].url, kind: MCP_SERVERS[id].auth, scopes: MCP_SERVERS[id].scopes });
 const customProf = (c: CustomServer): Prof => ({ id: c.id, name: c.name, url: c.url, kind: "custom", customAuth: c.auth, scopes: c.scopes });
 /** Signed in on the server's own page with dynamic client registration: hosted servers and custom ones that use it. */
@@ -580,6 +584,7 @@ async function disconnectProf(p: Prof): Promise<{ revoked: boolean; note: string
           ? [await fetchJson(endpoint, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ token: tries[0].token }) })]
           : p.kind === "intuit" ? [await intuitRevoke(tries[0].token)]
           : p.kind === "square" ? [await squareRevoke(s.tokens.accessToken)]
+          : p.kind === "tiktok" ? [await tiktokRevoke(s.tokens.accessToken)]
           : await Promise.all(tries.map((t) => tokenRequest(endpoint!, s.clientId, s.clientSecret, t)));
         revoked = res.every((x) => x.ok);
         if (!revoked) note = scrubSecrets(`${p.name} didn't confirm the cancel (${res.map((x) => x.status).join(", ")}). Remove the app in its own settings too.`, secrets);
@@ -703,6 +708,21 @@ export async function startConnect(id: string, redirectUri: string): Promise<{ u
     const p: Pending = { id, state, verifier, clientId: env.squareClientId, clientSecret: null, tokenEndpoint: a.token_endpoint, revocationEndpoint: a.revocation_endpoint, redirectUri, at: Date.now() };
     return { url, pending: seal(p) };
   }
+  if (prof.kind === "instagram") {
+    // the Instagram product of OPERATOR's Meta app: its secret stays in Vercel, never in the cookie or the vault.
+    // Business Login for Instagram takes no PKCE, so the state is the check.
+    if (!env.instagramAppId || !env.instagramAppSecret) throw new Error("set INSTAGRAM_APP_ID and INSTAGRAM_APP_SECRET in Vercel (the Instagram product of OPERATOR's Meta app) first");
+    const url = igAuthorizeUrl({ clientId: env.instagramAppId, redirectUri, state, scopes: prof.scopes });
+    const p: Pending = { id, state, verifier, clientId: env.instagramAppId, clientSecret: null, tokenEndpoint: IG_AUTH.token_endpoint, revocationEndpoint: null, redirectUri, at: Date.now() };
+    return { url, pending: seal(p) };
+  }
+  if (prof.kind === "tiktok") {
+    // OPERATOR's TikTok developer app: its secret stays in Vercel. Login Kit on the web takes no PKCE, so the state is the check.
+    if (!env.tiktokClientKey || !env.tiktokClientSecret) throw new Error("set TIKTOK_CLIENT_KEY and TIKTOK_CLIENT_SECRET in Vercel (OPERATOR's TikTok developer app) first");
+    const url = ttAuthorizeUrl({ clientKey: env.tiktokClientKey, redirectUri, state, scopes: prof.scopes });
+    const p: Pending = { id, state, verifier, clientId: env.tiktokClientKey, clientSecret: null, tokenEndpoint: TT_AUTH.token_endpoint, revocationEndpoint: TT_AUTH.revocation_endpoint, redirectUri, at: Date.now() };
+    return { url, pending: seal(p) };
+  }
   if (prof.kind === "github") {
     // OPERATOR's GitHub App: its secret stays in Vercel. The sign-in only lists the installs this person can reach.
     githubApp();
@@ -729,7 +749,7 @@ export async function startConnect(id: string, redirectUri: string): Promise<{ u
 }
 
 /** The client secret for a token request: Google's, Meta's and Intuit's live only in Vercel (GMAIL_CLIENT_SECRET, META_APP_SECRET, QUICKBOOKS_CLIENT_SECRET). */
-const clientSecretOf = (p: Prof, stored: string | null) => (p.kind === "google" ? env.gmailClientSecret ?? null : p.kind === "meta" ? env.metaAppSecret ?? null : p.kind === "intuit" ? env.quickbooksClientSecret ?? null : p.kind === "square" ? env.squareClientSecret ?? null : p.kind === "github" ? env.githubAppClientSecret ?? null : stored);
+const clientSecretOf = (p: Prof, stored: string | null) => (p.kind === "google" ? env.gmailClientSecret ?? null : p.kind === "meta" ? env.metaAppSecret ?? null : p.kind === "intuit" ? env.quickbooksClientSecret ?? null : p.kind === "square" ? env.squareClientSecret ?? null : p.kind === "github" ? env.githubAppClientSecret ?? null : p.kind === "instagram" ? env.instagramAppSecret ?? null : p.kind === "tiktok" ? env.tiktokClientSecret ?? null : stored);
 /** RFC 8707 resource: servers that sign in on their own page only (Google doesn't take it). The token is for that address alone. */
 const resourceFor = (p: Prof): Record<string, string> => (signsInOwnPage(p) ? { resource: resourceOf(p.url) } : {});
 
@@ -749,6 +769,24 @@ const squareHost = () => (env.squareSandbox ? SQUARE_SANDBOX_HOST : SQUARE_HOST)
 async function squareRevoke(accessToken: string) {
   if (!env.squareClientId || !env.squareClientSecret) return { ok: false, status: 0, json: null, text: "" };
   return fetchJson(squareAuth(squareHost()).revocation_endpoint, { method: "POST", headers: { Authorization: `Client ${env.squareClientSecret}`, "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ client_id: env.squareClientId, access_token: accessToken }) });
+}
+
+/** TikTok's token requests: a form with the app's id as client_key (not client_id) and its secret. */
+async function tiktokTokenRequest(form: Record<string, string>) {
+  return fetchJson(TT_AUTH.token_endpoint, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" }, body: new URLSearchParams({ ...form, client_key: env.tiktokClientKey ?? "", client_secret: env.tiktokClientSecret ?? "" }) });
+}
+/** TikTok's revoke: ends this sign-in's tokens. */
+async function tiktokRevoke(accessToken: string) {
+  if (!env.tiktokClientKey || !env.tiktokClientSecret) return { ok: false, status: 0, json: null, text: "" };
+  return fetchJson(TT_AUTH.revocation_endpoint, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" }, body: new URLSearchParams({ client_key: env.tiktokClientKey, client_secret: env.tiktokClientSecret, token: accessToken }) });
+}
+/** Instagram's long sign-in, renewed in place (it has no refresh token): GET on its fixed address. */
+async function instagramLong(kind: "exchange" | "refresh", token: string) {
+  const u = new URL(kind === "exchange" ? IG_AUTH.exchange : IG_AUTH.refresh);
+  u.searchParams.set("grant_type", kind === "exchange" ? "ig_exchange_token" : "ig_refresh_token");
+  if (kind === "exchange") u.searchParams.set("client_secret", env.instagramAppSecret ?? "");
+  u.searchParams.set("access_token", token);
+  return fetchJson(u.toString(), { method: "GET", headers: { Accept: "application/json" } });
 }
 
 /** A token request. Square's endpoint takes JSON (`json`); the others take a form. */
@@ -774,6 +812,45 @@ export async function finishConnect(id: string, sealedPending: string | undefine
   const prof = await profOf(id);
   const secret = clientSecretOf(prof, p.clientSecret);
   if (prof.kind === "custom") await assertPublic(p.tokenEndpoint);
+  if (prof.kind === "instagram") {
+    // a short sign-in, held to the profile's permissions, traded at once for Instagram's long one (about 60 days,
+    // renewed in place before it runs out). Not kept when anything is off; there is no revoke address to call.
+    const r = await tokenRequest(p.tokenEndpoint, p.clientId, secret, { grant_type: "authorization_code", code: igCode(q.code), redirect_uri: p.redirectUri });
+    const short = r.ok ? readIgShortToken(r.json) : null;
+    if (!short) throw new Error(`Instagram didn't hand over a sign-in (${r.status}): ${scrubSecrets(r.text, [q.code, secret]).slice(0, 160)}`);
+    const long = await instagramLong("exchange", short.accessToken);
+    const lt = long.ok ? readTokens(long.json, Date.now()) : null;
+    const secrets = [short.accessToken, lt?.accessToken, secret];
+    let who: OwnWho;
+    const problem = !lt ? `Instagram didn't hand over a long sign-in (${long.status})` : igPermissionProblem(short.permissions, prof.scopes);
+    if (problem) who = { problem };
+    else { try { who = await OWN_SIGN_IN.instagram!.who(lt!.accessToken); } catch (e) { who = { problem: scrubSecrets(e instanceof Error ? e.message : String(e), secrets) }; } }
+    if ("problem" in who) { await logEvent(id, "refused", who.problem, secrets); throw new Error(`${who.problem}, so it wasn't kept. Tap Connect again.`); }
+    await store(id, { clientId: p.clientId, clientSecret: null, tokenEndpoint: p.tokenEndpoint, revocationEndpoint: null, tokens: lt! });
+    await db().from("mcp_connections").update({ settings: who.settings }).eq("id", id);
+    await logEvent(id, "connected", who.label, secrets);
+    return;
+  }
+  if (prof.kind === "tiktok") {
+    // exactly the profile's scopes and a refresh token, or it is cancelled at TikTok and not kept
+    const r = await tiktokTokenRequest({ grant_type: "authorization_code", code: q.code, redirect_uri: p.redirectUri });
+    const tokens = r.ok ? readTokens(r.json, Date.now()) : null;
+    if (!tokens) throw new Error(`TikTok didn't hand over a sign-in (${r.status}): ${scrubSecrets(r.text, [q.code, secret]).slice(0, 160)}`);
+    const secrets = [tokens.accessToken, tokens.refreshToken, secret];
+    let who: OwnWho;
+    const problem = scopeProblem(ttGrantedScopes(r.json), prof.scopes) ?? (tokens.refreshToken ? null : "TikTok didn't hand over a refresh token");
+    if (problem) who = { problem };
+    else { try { who = await OWN_SIGN_IN.tiktok!.who(tokens.accessToken); } catch (e) { who = { problem: scrubSecrets(e instanceof Error ? e.message : String(e), secrets) }; } }
+    if ("problem" in who) {
+      await tiktokRevoke(tokens.accessToken).catch(() => undefined);
+      await logEvent(id, "refused", who.problem, secrets);
+      throw new Error(`${who.problem}, so it was cancelled. Tap Connect again.`);
+    }
+    await store(id, { clientId: p.clientId, clientSecret: null, tokenEndpoint: p.tokenEndpoint, revocationEndpoint: p.revocationEndpoint, tokens });
+    await db().from("mcp_connections").update({ settings: who.settings }).eq("id", id);
+    await logEvent(id, "connected", who.label, secrets);
+    return;
+  }
   const sq = prof.kind === "square";
   const r = await tokenRequest(p.tokenEndpoint, p.clientId, secret, { grant_type: "authorization_code", code: q.code, redirect_uri: p.redirectUri, ...(sq ? {} : { code_verifier: p.verifier }), ...resourceFor(prof) }, sq);
   const tokens = r.ok ? tokensOf(prof, r.json, Date.now()) : null;
@@ -900,6 +977,18 @@ async function accessToken(p: Prof, o: { evenIfPaused?: boolean } = {}): Promise
   if (!s) throw new Error(r?.secret ? `${name}'s sign-in can't be unlocked with MCP_SECRET_KEY or MCP_SECRET_KEY_OLD. Tap Sign in again on Connections.` : `${name} isn't connected. Tap Connect on Connections.`);
   const clientSecret = clientSecretOf(p, s.clientSecret);
   const secrets = [s.tokens.accessToken, s.tokens.refreshToken, clientSecret];
+  if (p.kind === "instagram" && igShouldRenew(s.tokens.expiresAt, Date.now())) {
+    // Instagram renews the long sign-in itself in its last days; if that fails while it still works, it is used as is
+    const t = await instagramLong("refresh", s.tokens.accessToken).catch(() => null);
+    const tokens = t?.ok ? readTokens(t.json, Date.now()) : null;
+    if (tokens) {
+      const { error } = await db().from("mcp_connections").update({ secret: await sealSecret({ ...s, tokens }), last_error: null, updated_at: new Date().toISOString() }).eq("id", id);
+      if (error) throw new Error(error.message);
+      await logEvent(id, "refreshed");
+      return { token: tokens.accessToken, secrets: [tokens.accessToken, ...secrets], row: r! };
+    }
+    await logEvent(id, "refresh_failed", `${name}'s sign-in couldn't be renewed yet (${t?.status ?? 0}); it still works until it runs out`, secrets);
+  }
   if (!needsRefresh(s.tokens, Date.now())) return { token: s.tokens.accessToken, secrets, row: r! };
   if (!s.tokens.refreshToken) { await pause(id, `${name}'s sign-in ran out`, "refresh_failed", secrets); throw new Error(`${name}'s sign-in ran out. Tap Sign in again on Connections.`); }
   // one renewal at a time per sign-in on this instance; renew() also holds a lease on the row across instances
@@ -950,7 +1039,9 @@ async function renewHeld(p: Prof, s: Secret, clientSecret: string | null): Promi
   if (p.kind === "custom") await assertPublic(s.tokenEndpoint);
   let t: Awaited<ReturnType<typeof tokenRequest>> | null = null;
   try {
-    t = await tokenRequest(s.tokenEndpoint, s.clientId, clientSecret, { grant_type: "refresh_token", refresh_token: s.tokens.refreshToken!, ...resourceFor(p) }, p.kind === "square");
+    const form: Record<string, string> = { grant_type: "refresh_token", refresh_token: s.tokens.refreshToken!, ...resourceFor(p) };
+    // TikTok names the app client_key, not client_id
+    t = p.kind === "tiktok" ? await tiktokTokenRequest(form) : await tokenRequest(s.tokenEndpoint, s.clientId, clientSecret, form, p.kind === "square");
   } catch { t = null; }
   // a new refresh token replaces the old one at once; the old one is kept only when none is sent
   const tokens = t?.ok ? tokensOf(p, t.json, Date.now(), s.tokens.refreshToken) : null;
@@ -1206,6 +1297,15 @@ const OWN_SIGN_IN: Partial<Record<McpId, { server: (profile: McpId, token: strin
       return name ? { label: `for ${name}`, settings: { realmId: realm, company: name } } : { problem: "QuickBooks didn't say which company this is" };
     },
   },
+  // the professional account that signed in; its permissions were held to the profile from the token reply
+  instagram: {
+    server: (p, t) => instagramServer(p, t),
+    who: async (token) => { const a = await instagramWho(token); return { label: `as @${a.username}`, settings: { account: a.username, accountId: a.id } }; },
+  },
+  tiktok: {
+    server: (p, t) => tiktokServer(p, t),
+    who: async (token) => { const a = await tiktokWho(token); return { label: `as ${a.name || "your TikTok account"}`, settings: { account: a.name } }; },
+  },
   // who signed in, and the sign-in's scopes held to the profile exactly (Square's token reply doesn't list them)
   square: {
     server: (_p, t, _s, write) => squareServer({ host: squareHost(), token: t, write }),
@@ -1232,7 +1332,7 @@ async function callOwnSignInTool(id: McpId, tool: string, args: Record<string, u
   const out = "error" in rep ? { error: rep.error } : toolPayload(rep.result);
   if ("error" in out) {
     const msg = scrubSecrets(out.error, secrets);
-    if (/^(Gmail|Analytics|Calendar|Meta|QuickBooks|Square) 401\b/.test(msg)) { const by = isMeta(id) ? "Meta" : MCP_SERVERS[id].auth === "intuit" ? "Intuit" : MCP_SERVERS[id].auth === "square" ? "Square" : "Google"; await pause(id, `${by} refused the sign-in (401)`, "refused", secrets); throw new Error(`${name}: ${by} refused the sign-in. Tap Sign in again on Connections.`); }
+    if (/^(Gmail|Analytics|Calendar|Meta|QuickBooks|Square|Instagram|TikTok) 401\b/.test(msg)) { const auth = MCP_SERVERS[id].auth; const by = isMeta(id) ? "Meta" : auth === "intuit" ? "Intuit" : auth === "square" ? "Square" : auth === "instagram" ? "Instagram" : auth === "tiktok" ? "TikTok" : "Google"; await pause(id, `${by} refused the sign-in (401)`, "refused", secrets); throw new Error(`${name}: ${by} refused the sign-in. Tap Sign in again on Connections.`); }
     throw new Error(`${name} ${tool}: ${msg}`);
   }
   return out.data;

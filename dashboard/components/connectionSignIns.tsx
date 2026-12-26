@@ -54,6 +54,7 @@ function disconnectBody(id: McpId, name: string): string {
   const auth = MCP_SERVERS[id].auth;
   if (id === "github") return "The OPERATOR app’s install is forgotten here and job steps can’t read GitHub until you connect again. OPERATOR keeps no GitHub sign-in, so to remove the app from GitHub too, uninstall it in GitHub’s settings.";
   if (auth === "meta") return "It is forgotten here. Meta has no way to cancel one sign-in without the other, so to remove OPERATOR from Facebook entirely open Facebook Settings, Business integrations.";
+  if (auth === "instagram") return "It is forgotten here. Instagram has no way for an app to cancel a sign-in, so to remove OPERATOR from Instagram entirely open Instagram Settings, Website permissions, Apps and websites.";
   if (auth === "square") return "Square is asked to cancel the sign-in, and it is forgotten here. Square cancels every sign-in this business gave OPERATOR, so nothing of it stays.";
   if (auth === "google") return "Google is asked to cancel the sign-in, and it is forgotten here. Google may cancel the business’s other Google sign-ins too (they use the same app); if one shows Paused, tap Sign in again there.";
   if (auth === "token") return `The key is forgotten here. Job steps and reports that use ${name} get an error until you paste a key again.`;
