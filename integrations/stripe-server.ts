@@ -67,7 +67,7 @@ async function read(key: string, a: StripeArgs): Promise<unknown> {
     case "stripe_balance": return readBalance(await stripeJson(key, "balance"));
     case "stripe_money_in": { const p = await allPages(key, a, now); return readMoneyIn(p.rows, p.cut); }
     case "stripe_subscriptions": { const p = await allPages(key, a, now); return readSubscriptions(p.rows, periodStart(a.period, now), p.cut); }
-    case "stripe_open_invoices": { const r = readRequest(a, now); return readOpenInvoices(await stripeJson(key, r.path, r.query), now, a.limit); }
+    case "stripe_open_invoices": { const r = readRequest(a, now); const j = await stripeJson(key, r.path, r.query); return { ...readOpenInvoices(j, now, a.limit), truncated: !!listPage(j).next }; }
     case "stripe_customers": { const r = readRequest(a, now); return { customers: readCustomers(await stripeJson(key, r.path, r.query)) }; }
   }
 }

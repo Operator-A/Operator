@@ -229,14 +229,14 @@ const TOOLS_LIST: ToolDef[] = [
     id: "shopify_stock_levels", label: "Stock levels", detail: "Stock of tracked items in active products, by location (up to 200 rows): product and variant, SKU, available and on hand. No customer data. Each row has a pick code a stock change can name",
     kind: "read", group: "shopify", params: [], trusted: true, needs: SHOPIFY, costUsd: 0,
     run: async () => {
-      const levels = await stockLevels();
+      const { rows: levels, more } = await stockLevels();
       const picks: Record<string, Pick> = {};
       const rows = levels.map((l, i) => {
         // the pick carries the count the change is staged against, so the model never supplies it
         picks[`st${i + 1}`] = { kind: "stock", id: `${stockTargetOf(l.item, l.location)}|${l.available}`, label: `${l.name} at ${l.locationName}` };
         return { pick: `st${i + 1}`, item: l.name, sku: l.sku, location: l.locationName, available: l.available, on_hand: l.onHand };
       });
-      return { data: { rows, ...atCap(levels.length, 200) }, numbers: { rows: rows.length, units_available: levels.reduce((n, l) => n + Math.max(0, l.available), 0) }, picks };
+      return { data: { rows, truncated: more }, numbers: { rows: rows.length, units_available: levels.reduce((n, l) => n + Math.max(0, l.available), 0) }, picks };
     },
   },
   {
@@ -504,7 +504,7 @@ const TOOLS_LIST: ToolDef[] = [
       // the list a campaign goes to is named by pick code: its id comes from Klaviyo here, never from the model
       const picks: Record<string, Pick> = {};
       const rows = lists.slice(0, 200).map((l, i) => { picks[`l${i + 1}`] = { kind: "list", id: l.id, label: l.name.slice(0, 80) || l.id }; return { pick: `l${i + 1}`, ...l }; });
-      return { data: { lists: rows, shown: rows.length, of: lists.length }, numbers: { lists: lists.length }, picks };
+      return { data: { lists: rows, ...atCap(lists.length, 100) }, numbers: { lists: lists.length }, picks };
     },
   },
   {
@@ -536,7 +536,7 @@ const TOOLS_LIST: ToolDef[] = [
     run: async () => {
       const [lists, f, metrics] = await Promise.all([klaviyoLists(), klaviyoFlows(), klaviyoMetricNames()]);
       const numbers = klaviyoSetupNumbers(lists.length, f.flows, metrics, f.more);
-      return { data: { ...numbers, flows_list: f.flows.filter((x) => !x.archived).slice(0, 60).map(({ name, status, trigger }) => ({ name, status, trigger })) }, numbers };
+      return { data: { ...numbers, flows_list: f.flows.filter((x) => !x.archived).slice(0, 60).map(({ name, status, trigger }) => ({ name, status, trigger })), truncated: f.more || f.flows.filter((x) => !x.archived).length > 60 }, numbers };
     },
   },
   {
@@ -581,12 +581,12 @@ const TOOLS_LIST: ToolDef[] = [
     params: [{ name: "low", type: "int", min: LOW_DAYS.min, max: LOW_DAYS.max, default: LOW_DAYS.start, description: "List items with fewer days of stock left than this." }],
     run: async (p) => {
       const low = lowDays(p.low);
-      const [stock, orders] = await Promise.all([variantStock(), ordersBetween(await orgDate(STOCK_WINDOW_DAYS), await orgDate(0))]);
+      const [{ rows: stock, more }, orders] = await Promise.all([variantStock(), ordersBetween(await orgDate(STOCK_WINDOW_DAYS), await orgDate(0))]);
       const sold = soldByVariant(orders.flatMap((o) => o.lineItems.nodes.map((l) => ({ variant: l.variant?.id ?? null, quantity: l.quantity }))));
       const r = daysOfStock(stock, sold, { low });
       const numbers = { items_counted: r.counted, items_selling: r.selling, running_low: r.rows.length, out_of_stock: r.rows.filter((x) => x.days_left === 0).length };
       const note = !stock.length ? "No tracked items in active products, so there is nothing to count." : !r.rows.length ? `Nothing runs out within ${low} days at the last ${STOCK_WINDOW_DAYS} days' rate.` : null;
-      return { data: { low_days: low, window_days: STOCK_WINDOW_DAYS, rows: r.rows, ...atCap(r.rows.length, MAX_STOCK_ROWS), note }, numbers };
+      return { data: { low_days: low, window_days: STOCK_WINDOW_DAYS, rows: r.rows, truncated: more || r.rows.length >= MAX_STOCK_ROWS, note }, numbers };
     },
   },
   {
@@ -623,7 +623,7 @@ const TOOLS_LIST: ToolDef[] = [
     id: "stripe_open_invoices", label: "Unpaid Stripe invoices", detail: "Open invoices in Stripe, most overdue first: invoice number, customer, amount still owed, due date and days late (worked out in code). Customer names come from outside, so they are untrusted",
     kind: "read", group: "stripe", trusted: false, needs: STRIPE, costUsd: 0,
     params: [{ name: "limit", type: "number", integer: true, optional: true, description: "How many invoices, 1 to 25 (10 if left out)." }],
-    run: async (p) => { const r = await stripeOpenInvoices(Number(p.limit ?? 10)); return { data: { invoices: r.invoices, shown: r.invoices.length, of: r.open, open: r.open, overdue: r.overdue, overdue_amount: r.overdue_amount }, numbers: { stripe_open_invoices: r.open, stripe_overdue_invoices: r.overdue } }; },
+    run: async (p) => { const r = await stripeOpenInvoices(Number(p.limit ?? 10)); return { data: { invoices: r.invoices, shown: r.invoices.length, of: r.open, open: r.open, truncated: r.truncated, overdue: r.overdue, overdue_amount: r.overdue_amount }, numbers: { stripe_open_invoices: r.open, stripe_overdue_invoices: r.overdue } }; },
   },
   {
     id: "stripe_customers", label: "Stripe customers", detail: "The business's most recent Stripe customers, each with a pick so an invoice can name one. Names come from outside, so they are untrusted",
@@ -760,7 +760,7 @@ const TOOLS_LIST: ToolDef[] = [
       // the order a note goes on is named by pick code: its id comes from the store here, never from the model
       const picks: Record<string, Pick> = {};
       const orders = r.orders.map((o, i) => { picks[`o${i + 1}`] = { kind: "order", id: String(o.id), label: `#${o.number} · ${o.total} ${o.currency} · ${o.date.slice(0, 10)} · ${o.status}` }; return { pick: `o${i + 1}`, ...o }; });
-      return { data: { ...r, orders, ...atCap(orders.length, 50) }, numbers: r.totals, picks };
+      return { data: { ...r, orders, ...atCap(orders.length, 50), cut_lists: r.best_sellers.length >= 10 ? ["best_sellers"] : [] }, numbers: r.totals, picks };
     },
   },
   {
@@ -777,7 +777,7 @@ const TOOLS_LIST: ToolDef[] = [
       // the audience a campaign goes to is named by pick code: its id comes from Mailchimp here, never from the model
       const picks: Record<string, Pick> = {};
       const audiences = r.audiences.map((a, i) => { picks[`a${i + 1}`] = { kind: "audience", id: a.id, label: a.name || a.id }; return { pick: `a${i + 1}`, ...a }; });
-      return { data: { audiences }, numbers: { audiences: audiences.length, members: r.members }, picks };
+      return { data: { audiences, ...atCap(audiences.length, 100) }, numbers: { audiences: audiences.length, members: r.members }, picks };
     },
   },
   {
@@ -795,7 +795,7 @@ const TOOLS_LIST: ToolDef[] = [
     id: "calendar_week", label: "The week ahead", detail: "Events on the business’s Google Calendar for the next days: each one’s time, a short title and how many guests (never their addresses), with meetings, hours in meetings and the busiest day counted in code. Titles come from whoever sent the invite, so they are untrusted",
     kind: "read", group: "calendar", trusted: false, needs: CALENDAR, costUsd: 0,
     params: [{ name: "days", type: "int", min: 1, max: CAL.days, default: 7, description: "How many days ahead, from now." }],
-    run: async (p) => { const r = await calendarWeek(Number(p.days)); return { data: r, numbers: r.totals }; },
+    run: async (p) => { const r = await calendarWeek(Number(p.days)); return { data: { ...r, ...atCap(r.events.length, 250) }, numbers: r.totals }; },
   },
   {
     id: "calendar_free_time", label: "Free time", detail: "Free slots of 30 minutes or more in working hours on the business’s Google Calendar for the next days, worked out in code in the calendar’s own time zone. Each slot carries a pick, so Hold time on the calendar can name one",
@@ -810,7 +810,7 @@ const TOOLS_LIST: ToolDef[] = [
       // the time a hold takes is named by pick code: it comes from the calendar here, never from the model
       const picks: Record<string, Pick> = {};
       const slots = r.slots.map((s, i) => { picks[`s${i + 1}`] = { kind: "slot", id: `${s.start}/${s.end}`, label: s.label }; return { pick: `s${i + 1}`, ...s }; });
-      return { data: { time_zone: r.time_zone, slots }, numbers: { free_slots: slots.length, free_minutes: slots.reduce((n, s) => n + s.minutes, 0) }, picks };
+      return { data: { time_zone: r.time_zone, slots, ...atCap(slots.length, r.max_slots) }, numbers: { free_slots: slots.length, free_minutes: slots.reduce((n, s) => n + s.minutes, 0) }, picks };
     },
   },
   {
@@ -1583,7 +1583,7 @@ const SQUARE_TOOLS: ToolDef[] = [
     id: "square_open_invoices", label: "Unpaid Square invoices", detail: "Open invoices across the business's Square locations, most overdue first: number, customer, location, amount still owed, due date and days late (worked out in code). Customer names come from outside, so they are untrusted",
     kind: "read", group: "square", trusted: false, needs: SQUARE, costUsd: 0,
     params: [{ name: "limit", type: "int", min: 1, max: SQ_MAX_ROWS, default: 10, description: "How many invoices to list." }],
-    run: async (p) => { const r = await squareOpenInvoices(Number(p.limit ?? 10)); return { data: { invoices: r.invoices, shown: r.invoices.length, of: r.open, open: r.open, overdue: r.overdue, overdue_amount: r.overdue_amount }, numbers: { square_open_invoices: r.open, square_overdue_invoices: r.overdue } }; },
+    run: async (p) => { const r = await squareOpenInvoices(Number(p.limit ?? 10)); return { data: { invoices: r.invoices, shown: r.invoices.length, of: r.open, open: r.open, truncated: r.truncated, overdue: r.overdue, overdue_amount: r.overdue_amount }, numbers: { square_open_invoices: r.open, square_overdue_invoices: r.overdue } }; },
   },
   {
     id: "square_appointments", label: "Square appointments", detail: "Bookings in Square Appointments over the last or next 1 to 31 days: booked, cancelled and no-shows by day and by location, minutes booked and the no-show rate, all counted in code. No customer names or contact details",

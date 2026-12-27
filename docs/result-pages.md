@@ -45,10 +45,11 @@ turn on: it is in no tool list, step editor or Connections page.
 - **What it does**: sum, count, average, highest or lowest of a column, over the rows that pass up to 6 tests (a value, an
   amount or a date range), and also for each value, day, week (from Monday) or month of another column. It works on every
   row the tool returned, on pages the model never opened too, and calls nothing again.
-- **The answer is code's number**: it is in the step's numbers, so finish can cite it, and in the run's metrics, so the
-  recap shows it. A grouped answer's lines are cited by key (`g1`, `g2`); only the overall number reaches the recap.
+- **The answer is code's number**: it is in the step's numbers, so finish can cite it (`answer`, and `g1`, `g2` for
+  groups), and the overall one is in the run's metrics, so the recap shows it. Its name there says which rows it covers
+  (`total_amount_usd_category_software`, `..._partial`), so a trend or a goal never compares different things.
 - **Partial lists**: a tool that hands back part of a list says so in its data: `shown` and `of`, or `truncated` when it
-  holds the most the tool reads (`atCap`). The answer then says it is partial, with both counts when the tool knows them. A new
+  holds the most the tool reads (`atCap`), or `cut_lists` naming the short lists when others in the result are whole. The answer then says it is partial, with both counts when the tool knows them. A new
   tool that cuts its list must do the same.
 - **Left out and counted**: a row with no usable number, or no usable date for a date test. Money adds in cents; a moment is
   read as a day in the business's time zone.

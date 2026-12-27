@@ -7,7 +7,7 @@ import { MATH } from "./result-pages";
 import { localDate } from "./time";
 
 export { MATH };
-export const MATH_CAPS = { perRun: 20, keep: 6, values: 20, valueChars: 200, groups: 60, columns: 60, rowChars: 500, /** The most a long run carries to its next hop for do_math. */ hopChars: 1_000_000 } as const;
+export const MATH_CAPS = { perRun: 20, keep: 6, values: 20, valueChars: 200, groups: 60, columns: 60, rowChars: 500, /** The most a long run carries to its next hop for do_math. */ hopChars: 1_000_000, /** A longer cell isn't a number or a date; nothing slow ever runs on one. */ cellChars: 60, /** A number past this isn't money or a count. */ biggest: 1e15 } as const;
 
 export const MATH_OPS = ["sum", "count", "average", "highest", "lowest"] as const;
 export type MathOp = (typeof MATH_OPS)[number];
@@ -19,7 +19,7 @@ export type Period = (typeof PERIODS)[number];
 type Row = Record<string, unknown>;
 export interface MathList { name: string; rows: Row[]; /** Why the list isn't whole, or null when it is. */ part: string | null }
 export type MathAnswer =
-  | { ok: true; data: Record<string, unknown>; numbers: Record<string, number>; main: string | null; line: string; partial: string | null }
+  | { ok: true; data: Record<string, unknown>; numbers: Record<string, number>; /** The overall answer under the name the recap keeps it by; null when there is none. */ metric: { key: string; value: number } | null; line: string; partial: string | null }
   /** `why` is code's words only; `data` is what came from the tool (column names, values), so it is fenced as data. */
   | { ok: false; why: string; data?: Record<string, unknown> };
 
@@ -29,28 +29,40 @@ const num = (n: number) => n.toLocaleString("en-US");
 // ---- the lists in a result
 
 /** Why a list isn't whole, from what the result itself says about it: "200 of 340", a truncated mark, or more pages. */
-function partOf(on: readonly Row[], rows: number): string | null {
+function partOf(on: readonly Row[], name: string, rows: number): string | null {
   for (const o of on) {
     if (typeof o.shown === "number" && typeof o.of === "number" && o.shown === rows && o.of > o.shown) return `the tool returned ${num(o.shown)} of ${num(o.of)} rows`;
-    if (typeof o.pages === "number" && o.pages > (typeof o.page === "number" ? o.page : 1)) return typeof o.total === "number" && o.total > rows ? `the tool returned ${num(rows)} of ${num(o.total)} rows` : `the tool returned ${num(rows)} rows, one page of ${num(o.pages)}`;
+    if (typeof o.pages === "number" && o.pages > 1) return typeof o.total === "number" && o.total > rows ? `the tool returned ${num(rows)} of ${num(o.total)} rows` : `the tool returned ${num(rows)} rows, one page of ${num(o.pages)}`;
   }
+  // a server's own count of everything; a bare `total` may be money, so it counts only beside `pages`
+  for (const o of on) for (const k of ["total_count", "totalCount", "total_results", "total_rows"]) if (typeof o[k] === "number" && (o[k] as number) > rows) return `the tool returned ${num(rows)} of ${num(o[k] as number)} rows`;
   const more = (o: Row) => ["truncated", "more_than_read", "has_more", "hasMore", "hasNextPage", "more", "cut"].some((k) => o[k] === true)
     || ["next_cursor", "nextCursor", "next_page_token", "nextPageToken"].some((k) => typeof o[k] === "string" && o[k] !== "")
+    || (Array.isArray(o.cut_lists) && o.cut_lists.includes(name))
     || (isObj(o.pageInfo) && o.pageInfo.hasNextPage === true);
   return on.some(more) ? `the tool returned ${num(rows)} rows and there may be more` : null;
 }
 
-/** Every list of rows in a tool's result, up to 3 levels down. A text reply counts only when it is JSON. */
+/** Rows given as arrays beside their `columns` (an uploaded export), as objects by column name; null when they aren't. */
+function zipped(o: Row, k: string): Row[] | null {
+  const rows = o[k], heads = Array.isArray(o.columns) ? o.columns.map((c) => (isObj(c) ? c.name : c)) : [];
+  if (k === "columns" || !heads.length || !heads.every((h) => typeof h === "string") || !Array.isArray(rows) || !rows.length || !rows.every(Array.isArray)) return null;
+  return (rows as unknown[][]).map((r) => Object.fromEntries((heads as string[]).map((h, i) => [h, r[i]])));
+}
+
+/** Every list of rows in a tool's result, up to 3 levels down, an empty one too. A text reply counts only when it is JSON. */
 export function listsIn(result: unknown): MathList[] {
   let data = result;
   if (typeof data === "string") { try { data = JSON.parse(data); } catch { return []; } }
   const out: MathList[] = [];
   const walk = (v: unknown, path: string[], on: Row[]) => {
     if (Array.isArray(v)) {
-      if (v.length && v.every(isObj)) out.push({ name: path.join(".") || "rows", rows: v, part: partOf(on, v.length) });
+      if (v.every(isObj)) out.push({ name: path.join(".") || "rows", rows: v, part: partOf(on, path.at(-1) ?? "rows", v.length) });
       return;
     }
-    if (isObj(v) && path.length < 3) for (const [k, x] of Object.entries(v)) walk(x, [...path, k], [...on, v]);
+    if (!isObj(v) || path.length >= 3) return;
+    const zips = new Map(Object.keys(v).flatMap((k) => { const z = zipped(v, k); return z ? [[k, z] as const] : []; }));
+    for (const [k, x] of Object.entries(v)) if (!(k === "columns" && zips.size) && k !== "cut_lists") walk(zips.get(k) ?? x, [...path, k], [...on, v]);
   };
   walk(data, [], []);
   return out;
@@ -83,34 +95,38 @@ const cell = (r: Row, c: Col): unknown => c.path.reduce<unknown>((v, k) => (isOb
 
 // ---- values
 
-const SYMBOL: Readonly<Record<string, string>> = { $: "USD", "€": "EUR", "£": "GBP" };
+const SYMBOL: Readonly<Record<string, string>> = { $: "USD", US$: "USD", CA$: "CAD", C$: "CAD", A$: "AUD", "€": "EUR", "£": "GBP" };
+const CODES: ReadonlySet<string> = new Set(Intl.supportedValuesOf("currency"));
 
 /** A cell as a number, with the currency its own text names; null when it isn't one ("12 oz", "", a list). */
 export function readNumber(v: unknown): { n: number; currency: string | null } | null {
-  if (typeof v === "number") return Number.isFinite(v) ? { n: v, currency: null } : null;
-  if (typeof v !== "string") return null;
-  const m = /^(\()?\s*([-−+])?\s*([$€£])?\s*([-−+])?\s*(\d{1,3}(?:,\d{3})+|\d+)?(\.\d+)?\s*(?:([A-Z]{3}))?\s*(\))?$/.exec(v.trim());
-  if (!m || (!m[5] && !m[6]) || !!m[1] !== !!m[8] || (m[2] && m[4])) return null;
+  if (typeof v === "number") return Number.isFinite(v) && Math.abs(v) <= MATH_CAPS.biggest ? { n: v, currency: null } : null;
+  if (typeof v !== "string" || v.length > MATH_CAPS.cellChars) return null;
+  const m = /^(\()?([-−+])?((?:US|CA|C|A)?\$|€|£)?([-−+])?(\d{1,3}(?:,\d{3})+|\d+)?(\.\d+)?([A-Z]{3})?(\))?$/.exec(v.trim().replace(/(\D)\s+|\s+(?=\D)/g, "$1"));
+  if (!m || (!m[5] && !m[6]) || !!m[1] !== !!m[8] || (m[2] && m[4]) || (m[7] && !CODES.has(m[7]))) return null;
   const n = Number(`${(m[5] ?? "0").replace(/,/g, "")}${m[6] ?? ""}`);
-  if (!Number.isFinite(n)) return null;
+  if (!(n <= MATH_CAPS.biggest)) return null;
   const neg = !!m[1] || /[-−]/.test(`${m[2] ?? ""}${m[4] ?? ""}`);
   return { n: neg ? -n : n, currency: m[7] ?? (m[3] ? SYMBOL[m[3]] : null) };
 }
 
 const realDay = (d: string) => { const t = Date.parse(`${d}T12:00:00Z`); return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === d; };
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** A cell's calendar day in the business's time zone: a date stays as it is, a moment is read in that zone. */
 export function readDay(v: unknown, tz: string): string | null {
   const at = (ms: number) => (Number.isFinite(ms) ? localDate(tz, 0, new Date(ms)) : null);
   if (typeof v === "number") return v >= 1e12 && v < 1e13 ? at(v) : v >= 1e9 && v < 1e10 ? at(v * 1000) : null;
-  if (typeof v !== "string") return null;
+  if (typeof v !== "string" || v.length > MATH_CAPS.cellChars) return null;
   const s = v.trim();
-  const iso = /^(\d{4}-\d{2}-\d{2})(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?\s*(Z|[+-]\d{2}:?\d{2})?)?$/i.exec(s);
-  if (iso) return !realDay(iso[1]) ? null : iso[2] ? at(Date.parse(s.replace(" ", "T"))) : iso[1];
+  const iso = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?) ?(?:(Z|UTC)|([+-]\d{2}):?(\d{2})?)?)?$/i.exec(s);
+  if (iso) return !realDay(iso[1]) ? null : iso[3] || iso[4] ? at(Date.parse(`${iso[1]}T${iso[2]}${iso[4] ? `${iso[4]}:${iso[5] ?? "00"}` : "Z"}`)) : iso[1];
   // a spreadsheet export's date, month first as uploads are read (core/export-rules.ts)
-  const us = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s);
+  const us = /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?: \d{1,2}:\d{2}(?::\d{2})?(?: ?[AP]M)?)?$/i.exec(s);
   if (us) { const d = `${us[3]}-${us[1].padStart(2, "0")}-${us[2].padStart(2, "0")}`; return realDay(d) ? d : null; }
+  const named = /^([A-Z][a-z]{2})[a-z]{0,6}\.? (\d{1,2}), (\d{4})$/.exec(s);
+  if (named) { const m = MONTHS.indexOf(named[1]) + 1, d = `${named[3]}-${String(m).padStart(2, "0")}-${named[2].padStart(2, "0")}`; return m && realDay(d) ? d : null; }
   // an email's own date ("Tue, 03 Nov 2026 10:00:00 +0000")
-  return /^(?:[A-Z][a-z]{2}, )?\d{1,2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}(?::\d{2})? (?:[+-]\d{4}|GMT|UTC)/.test(s) ? at(Date.parse(s.replace(/\s*\(.*\)$/, ""))) : null;
+  return /^(?:[A-Z][a-z]{2}, )?\d{1,2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}(?::\d{2})? (?:[+-]\d{4}|GMT|UTC)/.test(s) ? at(Date.parse(s.split("(")[0].trim())) : null;
 }
 const mondayOf = (day: string) => { const d = new Date(`${day}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); return d.toISOString().slice(0, 10); };
 
@@ -122,17 +138,23 @@ const same = (v: unknown, want: string): boolean => {
   return !!a && !!b && a.n === b.n;
 };
 
-/** The currency a row's amount is in: its own text, a currency field beside it, then one on the row. */
+/** The currency a row's amount is in: a currency field beside it or on the row, its own text, then the column's name. "" when the row has a currency field and it is blank. */
 function currencyOf(r: Row, c: Col, own: string | null): string | null {
+  let blank = false;
   const beside = c.path.slice(0, -1).reduce<unknown>((v, k) => (isObj(v) ? v[k] : undefined), r);
   for (const o of [beside, r]) {
     if (!isObj(o)) continue;
-    for (const [k, v] of Object.entries(o)) if (/^(iso_?)?(currency|ccy)(_?code)?$/i.test(k) && typeof v === "string" && /^[A-Za-z]{3}$/.test(v.trim())) return v.trim().toUpperCase();
+    for (const [k, v] of Object.entries(o)) if (/(^|_)(currency|ccy)(_code)?$/.test(slug(k))) {
+      if (typeof v === "string" && /^[A-Za-z]{3}$/.test(v.trim())) return v.trim().toUpperCase();
+      blank = true;
+    }
   }
-  return own ?? (/(^|_)usd($|_)/.test(slug(c.name)) ? "USD" : null);
+  return own ?? (/(^|_)usd($|_)/.test(slug(c.name)) ? "USD" : blank ? "" : null);
 }
-/** Whether a column can't be money, so rows in two currencies don't matter to it. */
-const NOT_MONEY = /(^|_)(count|qty|quantity|units?|items?|days?|orders?|stock|available|on_hand|used|clicks|impressions|results|sessions|views|visits|members|weight|score)($|_)/;
+/** Whether a column can't be money, by its last word, so rows in two currencies don't matter to it. */
+const NOT_MONEY = /(^|_)(count|qty|quantity|units?|items?|days?|orders?|clicks|impressions|results|sessions|views|visits|members|weight|score)$/;
+const MONEY = /(^|_)(total|price|cost|amount|value|revenue|spend|spent|paid|due|owed|balance|fee|tax|sales)($|_)/;
+const notMoney = (c: Col) => { const s = slug(c.name); return NOT_MONEY.test(s) && !MONEY.test(s); };
 
 // ---- names: a column as a number's key, and in words
 
@@ -140,6 +162,11 @@ const slug = (s: string) => s.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase
 const plain = (s: string, n = 40) => { const t = s.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim(); return t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t; };
 /** A value a model picked, for the feed's line: short, and never a link or an address. */
 const shownValue = (s: string) => (/@|:\/\/|www\.|\.[a-z]{2,}\//i.test(s) ? "a value" : plain(s) || "nothing");
+/** A keep test as part of a recap name: "category_software", "date_from_2026_11_01". Words that name a unit are spelled out, so a value never changes what the number counts. */
+const keepKey = (k: Keep) => [slug(k.col.name), ...(k.test === "is" ? [] : [k.test === "is_not" ? "not" : k.test]), ...k.values.map((v) => slug(v) || (v ? stamp(v) : "empty")).sort()].join("_")
+  .split("_").map((w) => ({ usd: "dollars", days: "day", months: "month" })[w] ?? w).join("_");
+/** A short stable mark for words too long to spell out. */
+const stamp = (s: string) => { let h = 5381; for (const c of s) h = ((h * 33) ^ c.codePointAt(0)!) >>> 0; return h.toString(36); };
 const words = (s: string) => slug(s).split("_").filter((w) => w && w !== "usd").join(" ") || "value";
 const dayWords = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 const PREFIX: Readonly<Record<MathOp, string>> = { sum: "total", count: "count", average: "average", highest: "highest", lowest: "lowest" };
@@ -160,14 +187,17 @@ function addUp(ns: readonly number[]): { total: number; d: number } {
   for (const n of ns) t += BigInt(Math.round(n * 10 ** d));
   return { total: Number(t) / 10 ** d, d };
 }
-function work(op: MathOp, ns: readonly number[]): number {
+function work(op: MathOp, ns: readonly number[], money: boolean): number {
   if (op === "count") return ns.length;
   if (op === "highest") return ns.reduce((a, b) => (b > a ? b : a));
   if (op === "lowest") return ns.reduce((a, b) => (b < a ? b : a));
   const { total, d } = addUp(ns);
   if (op === "sum") return total;
   const avg = total / ns.length;
-  return (Math.sign(avg) * Math.round(Math.abs(avg) * 10 ** d)) / 10 ** d || 0;
+  // money to the cent; anything else keeps enough digits that a small average is never a zero
+  if (!money && avg !== 0 && Math.abs(avg) < 0.01) return Number(avg.toPrecision(4));
+  const k = 10 ** (money ? d : Math.max(d, 4));
+  return (Math.sign(avg) * Math.round(Math.abs(avg) * k)) / k || 0;
 }
 
 // ---- one calculation
@@ -195,7 +225,7 @@ export function doMath(result: unknown, raw: unknown, tz: string, taken: Readonl
 
   // which list: the one named, the only one, or the only one with the columns asked for
   const all = listsIn(result);
-  if (!all.length) return no("that result has no rows to work with");
+  if (!all.some((l) => l.rows.length)) return no("that result has no rows to work with");
   const needs = [wantCol, wantGroup, ...rawKeep.map((k) => str(isObj(k) ? k.column : ""))].filter(Boolean);
   const names = { lists: all.slice(0, 20).map((l) => ({ list: plain(l.name, 80), rows: l.rows.length })) };
   let list: MathList | undefined;
@@ -209,6 +239,7 @@ export function doMath(result: unknown, raw: unknown, tz: string, taken: Readonl
     list = fits[0];
   }
 
+  if (!list.rows.length) return no("that list is empty: the tool returned no rows in it", { list: plain(list.name, 80) });
   const cols = columnsOf(list.rows);
   const noCol = (what: string) => no(`the list has no column named in ${what}`, { list: plain(list.name, 80), columns: cols.slice(0, MATH_CAPS.columns).map((c) => plain(c.name, 80)) });
   const col = op === "count" ? null : findCol(cols, wantCol);
@@ -266,7 +297,7 @@ export function doMath(result: unknown, raw: unknown, tz: string, taken: Readonl
     if (!col) { used.push({ row, n: 1, currency: null }); continue; }
     const v = readNumber(cell(row, col));
     if (!v) { noNumber++; continue; }
-    used.push({ row, n: v.n, currency: NOT_MONEY.test(slug(col.name)) ? null : currencyOf(row, col, v.currency) });
+    used.push({ row, n: v.n, currency: notMoney(col) ? v.currency : currencyOf(row, col, v.currency) });
   }
   if (!used.length) return no(`none of the ${num(kept.length)} rows kept has a number in that column`, { column: plain(col!.name, 80), some_values: [...new Set(kept.map((r) => plain(text(cell(r, col!)), 60)))].slice(0, 12) });
 
@@ -279,7 +310,8 @@ export function doMath(result: unknown, raw: unknown, tz: string, taken: Readonl
       const d = by === "value" ? null : readDay(v, tz);
       if (by !== "value" && !d) { noGroup++; continue; }
       const k = by === "value" ? text(v) || "(none)" : by === "day" ? d! : by === "week" ? `week of ${mondayOf(d!)}` : d!.slice(0, 7);
-      m.set(k, [...(m.get(k) ?? []), u]);
+      const had = m.get(k);
+      if (had) had.push(u); else m.set(k, [u]);
     }
     groups = [...m].map(([name, rows]) => ({ name, rows }));
     if (!groups.length) return no("no row has a date in the group_by column", { group_by: plain(group.name, 80) });
@@ -287,23 +319,30 @@ export function doMath(result: unknown, raw: unknown, tz: string, taken: Readonl
   const inUse = groups ? groups.flatMap((g) => g.rows) : used;
   const currencies = (us: readonly Used[]) => [...new Set(us.map((u) => u.currency).filter((c): c is string => !!c))];
   const inAll = currencies(inUse);
-  const mixed = inAll.length > 1;
-  if (mixed && !(groups && groups.every((g) => currencies(g.rows).length < 2))) return no("those rows are in more than one currency, so they can't be worked out together. Keep one currency, or group_by the currency column", { currencies: inAll.slice(0, 12) });
+  // two currencies, or one beside rows whose currency is blank, are never worked out together
+  const clash = (us: readonly Used[]) => { const c = currencies(us).length; return c > 1 || (c === 1 && us.some((u) => u.currency === "")); };
+  const mixed = clash(inUse);
+  if (mixed && (!groups || groups.some((g) => clash(g.rows)))) return no(`those rows are ${inAll.length > 1 ? "in more than one currency" : "in one currency and others name none"}, so they can't be worked out together. Keep one currency, or group_by the currency column`, { currencies: inAll.slice(0, 12) });
   const currency = mixed ? null : inAll[0] ?? null;
 
   // the answer, its keys and the words around it
-  const answer = mixed ? null : work(op, inUse.map((u) => u.n));
-  const numbers: Record<string, number> = {};
-  let main: string | null = null;
+  const answer = mixed ? null : work(op, inUse.map((u) => u.n), !!currency);
+  // finish cites `answer` (and g1, g2 for groups): the model is never handed a name from outside as code's words. The
+  // recap's name says which rows it covers, so the same name always means the same thing from one run to the next.
+  const numbers: Record<string, number> = answer !== null ? { answer } : {};
+  let metric: { key: string; value: number } | null = null;
   if (answer !== null) {
     const base = slug(op === "count" ? list.name : col!.name) || "rows";
     let key = op === "sum" && /^total(_|$)/.test(base) ? base : `${PREFIX[op]}_${base}`;
     if (currency && !new RegExp(`(^|_)${currency.toLowerCase()}($|_)`).test(key)) key = `${key}_${currency.toLowerCase()}`;
-    main = key;
-    for (let i = 2; taken.has(main); i++) main = `${key}_${i}`;
-    numbers[main] = answer;
+    const which = keeps.map(keepKey).sort().join("_and_");
+    if (which) key = `${key}_${which.length > 80 ? `${which.slice(0, 80)}_${stamp(which)}` : which}`;
+    if (list.part) key = `${key}_partial`;
+    let free = key;
+    for (let i = 2; taken.has(free); i++) free = `${key}_${i}`;
+    metric = { key: free, value: answer };
   }
-  const worked = groups?.map((g) => ({ ...g, currency: currencies(g.rows)[0] ?? null, answer: work(op, g.rows.map((u) => u.n)) }));
+  const worked = groups?.map((g) => ({ ...g, currency: currencies(g.rows)[0] ?? null, answer: work(op, g.rows.map((u) => u.n), currencies(g.rows).length > 0) }));
   worked?.sort((a, b) => (by !== "value" ? (a.name < b.name ? -1 : 1) : Math.abs(b.answer) - Math.abs(a.answer)));
   const shown = worked?.slice(0, MATH_CAPS.groups);
   shown?.forEach((g, i) => { numbers[`g${i + 1}`] = g.answer; });
@@ -331,14 +370,14 @@ export function doMath(result: unknown, raw: unknown, tz: string, taken: Readonl
   const grouped = group ? `by ${by === "value" ? words(group.name) : by}` : "";
   const result1 = answer !== null ? money(answer, currency) : `${num(groups!.length)} groups`;
   const line = `${[head, when, ...tests, grouped].filter(Boolean).join(", ")}: ${result1}${list.part ? " (partial list)" : ""}`;
-  return { ok: true, data, numbers, main, line: plain(line, 300), partial: list.part };
+  return { ok: true, data, numbers, metric, line: plain(line, 300), partial: list.part };
 }
 
-/** The read results a long run takes to its next hop: the newest, up to MATH_CAPS.hopChars, so math never ends a run early. */
+/** The read results a long run takes to its next hop: the newest that fit in MATH_CAPS.hopChars. */
 export function carryRead<T>(read: ReadonlyMap<number, T>, cap: number = MATH_CAPS.hopChars): [number, T][] {
   const out: [number, T][] = [];
   let used = 0;
-  for (const e of [...read].reverse()) { used += JSON.stringify(e).length; if (used > cap) break; out.unshift(e); }
+  for (const e of [...read].reverse()) { used += JSON.stringify(e).length; if (used <= cap) out.unshift(e); else used -= JSON.stringify(e).length; }
   return out;
 }
 

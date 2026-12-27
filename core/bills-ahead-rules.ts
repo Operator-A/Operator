@@ -348,6 +348,7 @@ export function billsAhead(x: BillsAheadIn) {
         ...later.slice(0, BILL_LIMITS.rows).map((b) => ({ biller: b.biller, subject: b.subject, due: b.due, amountUsd: b.amount, why: `due after ${end}` })),
         ...notBills.slice(0, BILL_LIMITS.rows).map((b) => ({ biller: b.biller, subject: b.subject, emailed: b.emailed, ...(b.amount != null ? { amountUsd: b.amount } : {}), why: b.not! })),
       ],
+      cut_lists: Object.entries({ owed: [owed], estimates: [estimates], paid: [paid], notCounted: [noAmount, later, notBills] }).filter(([, l]) => l.some((a) => a.length > BILL_LIMITS.rows)).map(([k]) => k),
       ...(x.cash == null ? { note: "Cash isn't set up (Mercury accounts on Settings), so there's no cash left after." } : {}),
     },
     numbers,

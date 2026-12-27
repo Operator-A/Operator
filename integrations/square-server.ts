@@ -65,8 +65,9 @@ async function read(c: SquareConn, a: SquareArgs): Promise<unknown> {
       const { locations, names } = await locationNames(c);
       const searched = locations.filter((l) => l.active).slice(0, MAX_LOCATIONS);
       const rows: Record<string, unknown>[] = [];
-      for (const l of searched) rows.push(...listPage(await squareJson(c, squareRequest.invoices(l.id)), "invoices").rows);
-      return { ...readOpenInvoices(rows, names, new Date(now).toISOString().slice(0, 10), a.limit), locations_searched: searched.length };
+      let cut = locations.filter((l) => l.active).length > searched.length;
+      for (const l of searched) { const page = listPage(await squareJson(c, squareRequest.invoices(l.id)), "invoices"); rows.push(...page.rows); cut ||= !!page.next; }
+      return { ...readOpenInvoices(rows, names, new Date(now).toISOString().slice(0, 10), a.limit), locations_searched: searched.length, truncated: cut };
     }
     case "square_appointments": {
       const { names } = await locationNames(c);

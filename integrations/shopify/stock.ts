@@ -15,8 +15,8 @@ export const variantName = (v: { title: string; product: { title: string } | nul
   return [p, t].filter(Boolean).join(" · ") || "Item";
 };
 
-/** Tracked items of active products, one row per location, up to `max` rows. */
-export async function stockLevels(max = 200): Promise<StockRow[]> {
+/** Tracked items of active products, one row per location, up to `max` rows; `more` when the store has items it didn't get to. */
+export async function stockLevels(max = 200): Promise<{ rows: StockRow[]; more: boolean }> {
   const out: StockRow[] = [];
   let after: string | null = null, pages = 0;
   do {
@@ -33,14 +33,14 @@ export async function stockLevels(max = 200): Promise<StockRow[]> {
     }
     after = r.inventoryItems.pageInfo.hasNextPage ? r.inventoryItems.pageInfo.endCursor : null;
   } while (after && out.length < max && ++pages < 10);
-  return out.slice(0, max);
+  return { rows: out.slice(0, max), more: !!after || out.length > max };
 }
 
 // ---------- each item's stock across locations (days of stock left, docs/stock.md) ----------
 type Variant = { id: string; title: string; sku: string | null; inventoryQuantity: number | null; inventoryItem: { tracked: boolean } | null; product: { title: string; status: string } | null };
 
-/** Tracked items of active products, Shopify's available count summed over locations, up to `max` items. */
-export async function variantStock(max = 1000): Promise<{ id: string; name: string; sku: string | null; available: number }[]> {
+/** Tracked items of active products, Shopify's available count summed over locations, up to `max` items; `more` when there are others. */
+export async function variantStock(max = 1000): Promise<{ rows: { id: string; name: string; sku: string | null; available: number }[]; more: boolean }> {
   const out: { id: string; name: string; sku: string | null; available: number }[] = [];
   let after: string | null = null, pages = 0;
   do {
@@ -52,5 +52,5 @@ export async function variantStock(max = 1000): Promise<{ id: string; name: stri
     }
     after = r.productVariants.pageInfo.hasNextPage ? r.productVariants.pageInfo.endCursor : null;
   } while (after && out.length < max && ++pages < 10);
-  return out.slice(0, max);
+  return { rows: out.slice(0, max), more: !!after || out.length > max };
 }

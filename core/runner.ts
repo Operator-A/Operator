@@ -453,10 +453,11 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
       };
       if (mathCalls >= MATH_CAPS.perRun) return refuse(`this run already did ${MATH_CAPS.perRun} calculations, the most one run may`);
       mathCalls++;
-      if (!src) return refuse(read.size ? `step must be one with rows: ${[...read.keys()].join(", ")}` : "no tool has returned rows in this run yet");
-      const a = doMath(src.raw, rawInput, tz, new Set(Object.keys(numbers)));
+      if (!src) return refuse(read.size ? `step must be one with rows: ${[...read.keys()].join(", ")}` : "this run has no rows from a tool to work with; read them again if it did");
+      let a: ReturnType<typeof doMath>;
+      try { a = doMath(src.raw, rawInput, tz, new Set(Object.keys(numbers))); } catch { return refuse("those rows couldn't be worked with"); }
       if (!a.ok) return refuse(a.why, a.data);
-      if (a.main) numbers[a.main] = a.numbers[a.main];
+      if (a.metric) numbers[a.metric.key] = a.metric.value;
       const idx = steps.length;
       // `said` is the run feed's line, written by code (core/run-feed.ts)
       step({ kind: "tool", tool: MATH, input: { ...(rawInput as object), said: a.line }, output: JSON.stringify(a.data), ok: true, numbers: a.numbers, ms: Date.now() - t1 });
@@ -555,7 +556,7 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
       spent += t.costUsd;
       if (out.picks && Object.keys(out.picks).length) picks.set(idx, out.picks);
       if (p.pages.length > 1) paged.set(idx, { tool: t.id, trusted: !!t.trusted, p });
-      const hasRows = mathOn && listsIn(raw).length > 0;
+      const hasRows = mathOn && listsIn(raw).some((l) => l.rows.length);
       if (hasRows) read.set(idx, { tool: t.id, trusted: !!t.trusted, raw });
       const nums = Object.entries(out.numbers ?? {}).filter(([, v]) => Number.isFinite(v)).map(([k, v]) => `${k}=${v}`).join(", ");
       const cite = (nums ? `\nNumbers computed in code (step ${idx}): ${nums}` : "") + (out.picks && actionTools.length ? `\nRows here carry a pick code. To name one in a proposal, pass step ${idx} and its pick.` : "") + (hasRows ? mathNote(idx) : "");
@@ -631,7 +632,10 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
         if (next === "wrap") wrap = clock() - L.runStart >= L.limits.maxMs ? "time" : (await L.stopAsked().catch(() => false)) ? "stop" : "hops";
         if (next === "hop") {
           const place = { v: 1, lim: L.limits, turn: turn - 1, system, messages, callable: callable.map((t) => t.id), ...(browser ? { browser: browser.usage } : {}), steps: steps.map((x) => ({ ...x, input: undefined, output: undefined })), numbers, picks: [...picks], paged: [...paged], read: carryRead(read), mathCalls, pageRead, readCapHit, actions, held, reports, serverUsed, capNoted: [...capNoted], tokensIn, tokensOut, spent, toolCalls, customCalls, lastIn, lastOut, lastAdded, lastCached, outside, mode, fellBack, nudged, readNudged, capStop };
-          const problem = await L.hop(place, { tokensIn, tokensOut, costUsd: Number(spent.toFixed(4)) }).catch((e) => (e instanceof Error ? e.message : String(e)).slice(0, 120));
+          const save = (p: typeof place) => L.hop(p, { tokensIn, tokensOut, costUsd: Number(spent.toFixed(4)) }).catch((e) => (e instanceof Error ? e.message : String(e)).slice(0, 120));
+          let problem = await save(place);
+          // rows kept for do_math never end a run early: they are left behind first
+          if (problem === "size" && place.read.length) problem = await save({ ...place, read: [] });
           if (!problem) { hopped = true; break; }
           wrap = "size";
         }

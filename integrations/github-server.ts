@@ -10,7 +10,7 @@ import "server-only";
 import { createSign } from "node:crypto";
 import { MCP_PROTOCOL } from "@/core/mcp-rules";
 import {
-  GITHUB_API, GITHUB_API_VERSION, GITHUB_TOOLS, MAX_PATHS, MAX_PRS, READ_PERMISSIONS, TOKEN_REUSE_MS, appClaims, checkGitHubArgs, checksOf, installationFor, permissionProblem, prOk, prTotals,
+  GITHUB_API, GITHUB_API_VERSION, GITHUB_TOOLS, MAX_ISSUES, MAX_PATHS, MAX_PRS, READ_PERMISSIONS, TOKEN_REUSE_MS, appClaims, checkGitHubArgs, checksOf, installationFor, permissionProblem, prOk, prTotals,
   readInstallations, readIssues, readPaths, readPr, readRepoList, tokenRequestBody, type ChecksState, type Installation, type PrRow,
 } from "@/core/github-rules";
 import type { OpenPr, PrHead } from "@/core/code-work-rules";
@@ -222,9 +222,13 @@ export function githubServer(app: GitHubApp, installations: readonly Installatio
             const paths = readPaths(files);
             result = { repo_no, repo: a.repo, pr: a.pr, branch: row?.branch ?? "", title: row?.title ?? "", open: detail?.state === "open", files_changed: row?.files_changed ?? paths.length, paths, truncated: (row?.files_changed ?? 0) > paths.length };
           } else if (a.tool === "github_open_issues") {
-            const per = await Promise.all(list.map(async ({ repo_no, repo }) => readIssues(await read(repo, `${repoPath(repo)}/issues?state=open&per_page=50&sort=created&direction=desc`, `list issues on ${repo}`), repo_no, repo, now())));
-            const issues = per.flat();
-            result = { repos: list, issues, totals: { open_issues_listed: issues.length } };
+            const per = await Promise.all(list.map(async ({ repo_no, repo }) => {
+              const page = await read(repo, `${repoPath(repo)}/issues?state=open&per_page=50&sort=created&direction=desc`, `list issues on ${repo}`);
+              const rows = readIssues(page, repo_no, repo, now());
+              return { rows, cut: rows.length >= MAX_ISSUES || (Array.isArray(page) && page.length >= 50) };
+            }));
+            const issues = per.flatMap((p) => p.rows);
+            result = { repos: list, issues, truncated: per.some((p) => p.cut), totals: { open_issues_listed: issues.length } };
           } else {
             const per = await Promise.all(list.map(async ({ repo_no, repo }) => {
               const { token } = await tokenFor(repo);
