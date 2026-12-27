@@ -35,3 +35,29 @@ Tested by `npm run check:pages`.
 - A step's result longer than a step may hand on (`JOBMAP_CAPS.outputChars`, 8,000 characters) is no longer cut
   silently before the next step: one more try asks for shorter lines, then it blocks as "Too long to hand on".
 - Discount codes reads live codes only (active and scheduled) unless the step asks for all.
+
+## Math on a list (decided 2026-12-27)
+
+A step could read a list but not add it up: it was told never to do math, so a total no tool gave was left out. Now every
+run that reads gets `do_math` (`core/step-math-rules.ts`), a second built-in tool beside `more_rows`. There is nothing to
+turn on: it is in no tool list, step editor or Connections page.
+
+- **What it does**: sum, count, average, highest or lowest of a column, over the rows that pass up to 6 tests (a value, an
+  amount or a date range), and also for each value, day, week (from Monday) or month of another column. It works on every
+  row the tool returned, on pages the model never opened too, and calls nothing again.
+- **The answer is code's number**: it is in the step's numbers, so finish can cite it, and in the run's metrics, so the
+  recap shows it. A grouped answer's lines are cited by key (`g1`, `g2`); only the overall number reaches the recap.
+- **Partial lists**: a tool that hands back part of a list says so in its data: `shown` and `of`, or `truncated` when it
+  holds the most the tool reads (`atCap`). The answer then says it is partial, with both counts when the tool knows them. A new
+  tool that cuts its list must do the same.
+- **Left out and counted**: a row with no usable number, or no usable date for a date test. Money adds in cents; a moment is
+  read as a day in the business's time zone.
+- **Refused, never a zero**: rows in more than one currency (group by the currency or keep one), a column that isn't there
+  (the reply names the real ones), and tests no row passes.
+- **Limits**: 20 calculations a run (`MATH_CAPS`), outside the step limit. Only results that come back as rows: not web
+  pages or loose text. A long run carries its newest results across hops, up to 1,000,000 characters.
+- An untrusted list's answer, group names and column names stay untrusted data.
+- The run feed shows one line per calculation, written by code: "Added up amount for 16 of 44 charges, Nov 1, 2026 to
+  Nov 30, 2026: -$212.40".
+
+Tested by `npm run check:step-math`.

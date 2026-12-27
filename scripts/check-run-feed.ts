@@ -115,9 +115,11 @@ assert.equal(tookWords(T(1), T(66, 30)), "1 h 6 min");
 
 // ---- wiring
 const rules = read("core/run-feed-rules.ts");
-assert.deepEqual([...rules.matchAll(/^import (?!type)[^\n]*from "([^"]+)"/gm)].map((m) => m[1]), ["@/core/job-ask-rules"], "the rules import only types and import-free rules: pure, no database");
+assert.deepEqual([...rules.matchAll(/^import (?!type)[^\n]*from "([^"]+)"/gm)].map((m) => m[1]), ["@/core/job-ask-rules", "@/core/result-pages"], "the rules import only types and import-free rules: pure, no database");
 const feedRead = read("core/run-feed.ts");
-assert.match(feedRead, /select\("run_id, kind, tool, ok"\)/, "only which tool and whether it worked are read, never inputs or outputs");
+assert.match(feedRead, /select\("run_id, kind, tool, ok, said:input->>said"\)/, "only which tool and whether it worked are read, and the line code wrote about a calculation; never a call's other inputs or its output");
+assert.match(feedRead, /r\.tool === MATH && r\.ok && r\.said/, "that line only from a calculation that worked, so no other tool's input can write one");
+assert.doesNotMatch(read("core/result-pages.ts"), /^import /m, "import-free");
 assert.doesNotMatch(feedRead + rules + read("dashboard/components/runFeed.tsx"), /integrations\/llm|modelClient|withRun/, "no model writes the feed");
 const ui = read("dashboard/components/runFeed.tsx");
 assert.match(ui, /approve\.bind\(null, i\.id\)/, "the feed's Approve is the Inbox's own action");
