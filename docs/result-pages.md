@@ -73,8 +73,12 @@ turn on: it is in no tool list, step editor or Connections page.
 - Refused: dividing by zero, a number this run doesn't have, two currencies, and a share or percent change between a negative
   and a positive. Two negatives (money out) are compared by size, so spending twice as much is up 100%.
 - Code keeps each number's unit (a currency, a count, a percentage), whether it covers part of a list and whether its tool is
-  trusted beside it (`About`, inside the step's saved input). A count or percentage is never compared with money, and a
-  currency only one side names is never put on the answer. Math on an untrusted tool's numbers stays untrusted.
-- A comparison with a partial number is partial, a tool's own number too when its read stopped before the end. A calculation step in the job editor works as before.
+  trusted beside it (`About`, inside the step's saved input). A number
+  known to be a count, rate or percentage is never compared with money, and a currency only one side names is never put on
+  the answer. Math on an untrusted tool's numbers stays untrusted.
+- A comparison with a partial number is partial, a tool's own number too when its read stopped before the end (`whole` on a
+  tool's result says its numbers cover everything although the list shown was cut).
+- A step is handed at most 40 numbers, spread over the steps it waits on, and is told when there were more. From a tool step that went on in
+  batches, only the last batch's numbers are handed on. A calculation step in the job editor works as before.
 
 Tested by `npm run check:step-math`.

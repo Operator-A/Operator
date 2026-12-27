@@ -147,7 +147,7 @@ assert.deepEqual([readNumber("US$5"), readNumber("CA$ 5"), readNumber("12 LBS"),
 // the recap's name says which rows, the same whatever the order, and says partial
 const soft = { do: "sum", column: "amountUsd", keep: [{ column: "category", test: "is", values: ["Software"] }] };
 assert.equal(ok(charges, soft, new Set(["total_amount_usd"])).metric!.key, "total_amount_usd_category_software");
-assert.equal(sum.metric!.key, "total_amount_usd_date_from_2026_11_01_and_date_to_2026_11_30_and_kind_not_internaltransfer".replace("internaltransfer", "internal_transfer"));
+assert.equal(sum.metric!.key, "total_amount_usd_date_2026_11_and_kind_not_internaltransfer".replace("internaltransfer", "internal_transfer"));
 assert.equal(part.metric!.key, "total_a_partial");
 assert.equal(ok(orders, { do: "count", keep: [{ column: "currency", test: "is", values: ["USD"] }] }).metric!.key, "count_orders_currency_dollars", "a filter never turns a count into dollars");
 
@@ -201,22 +201,43 @@ assert.equal(kn(st).partial, null);
 // a tool that stopped early gives partial numbers of its own
 assert.match(aboutTool({ rows: [], truncated: true }, {}, true).partial!, /stopped before the end/);
 assert.equal(aboutTool({ rows: [], shown: 2, of: 9 }, {}, true).partial, null, "showing fewer rows than it counted doesn't make its count partial");
+assert.equal(aboutTool({ orders: [], truncated: true }, {}, true, { whole: true }).partial, null, "a tool that counted everything and cut only what it shows");
+// a tool's own counts, rates and currency
+const own = (numbers: Record<string, number>, key: string, data: object = {}) => knownOf(numbers, key, aboutTool(data, {}, true, { numbers }))!;
+assert.match(noTwo("difference", own({ revenue_usd: 1200 }, "revenue_usd"), own({ orders: 40 }, "orders")), /in USD and b is a count/);
+assert.match(noTwo("share", own({ repeat_rate: 0.25 }, "repeat_rate"), own({ open_rate_pct: 43 }, "open_rate_pct")), /a rate and b is a percentage/);
+assert.match(noTwo("difference", own({ spend: 5 }, "spend", { currency: "CAD" }), own({ spend: 5 }, "spend", { currency: "USD" })), /in CAD and b is in USD/);
+assert.equal(own({ ads: 5, spend: 5 }, "ads", { currency: "CAD" }).unit, null);
+// two months in one name: the month, said once each, so the recap shows both
+const mon = (from: string, to: string) => kn(ok(charges, { do: "sum", column: "amountUsd", keep: [{ column: "date", test: "from", values: [from] }, { column: "date", test: "to", values: [to] }] }));
+assert.equal(mon("2026-11-01", "2026-11-30").name, "total_amount_usd_date_2026_11");
+assert.match(mon("2026-11-01", "2026-11-29").name, /from_2026_11_01_and_date_to_2026_11_29$/);
+assert.equal(two("percent_change", k(2, "total_amount_usd_date_2026_11"), k(1, "total_amount_usd_date_2026_10")).metric!.key, "change_pct_total_amount_dollars_date_2026_11_from_2026_10");
+assert.notEqual(aboutTool({}, { open: true }, true).tag, aboutTool({}, { open: false }, true).tag);
+assert.notEqual(aboutTool({}, { q: `${"x".repeat(60)}1` }, true).tag, aboutTool({}, { q: `${"x".repeat(60)}2` }, true).tag);
 assert.equal(knownOf({ a: 1 }, "constructor", null), null);
 assert.equal(knownOf({ a: 1 }, "a", null)!.trusted, false, "nothing kept beside it: not trusted");
 // numbers from earlier steps of the job
 const call1 = (tool: string, input: object, numbers: Record<string, number>, trusted = true, result: unknown = {}) => ({ tool, input: { ...input, about: aboutTool(result, input, trusted) }, numbers });
 const given = givenOf([{ title: "Budget", value: 500, calls: [] }, { title: "Read charges", value: null, calls: [call1("mercury_charges", {}, { total_amount_usd: -451.5 }), call1("mercury_charges", {}, { total_amount_usd: -451.5 }), call1("stock", {}, { units: 1 }, true, { truncated: true })] }]);
-assert.deepEqual(given.map((g) => [g.id, g.from, g.name, g.value, g.unit, !!g.partial]), [["e1", "Budget", "budget", 500, null, false], ["e2", "Read charges", "total_amount_usd", -451.5, "USD", false], ["e3", "Read charges", "units", 1, null, true]]);
+assert.deepEqual(given.map((g) => [g.id, g.from, g.name, g.value, g.unit, !!g.partial]), [["e1", "Budget", "budget", 500, null, false], ["e2", "Read charges", "total_amount_usd", -451.5, "USD", false], ["e3", "Read charges", "units", 1, "count", true]]);
 // one tool asked twice in a step: both numbers are handed on, each saying what was asked
 const twice = givenOf([{ title: "Read", value: null, calls: [call1("stripe_money_in", { period: "this_month" }, { stripe_net: 200 }), call1("stripe_money_in", { period: "last_month" }, { stripe_net: 100 })] }]);
 assert.deepEqual(twice.map((g) => [g.value, g.how]), [[200, "stripe_money_in period this_month"], [100, "stripe_money_in period last_month"]]);
-assert.equal(two("percent_change", twice[0], twice[1]).metric!.key, "change_pct_stripe_net_this_month_from_stripe_net_last_month");
+assert.equal(two("percent_change", twice[0], twice[1]).metric!.key, "change_pct_stripe_net_this_month_from_last_month");
+// two calculations over one tool asked twice: each says which read it came from
+const sumOf = (period: string, v: number) => ({ tool: MATH, input: { do: "sum", said: `Added up amount: $${v}.00`, about: { names: { answer: "total_amount_usd" }, units: { answer: "USD" }, partial: null, trusted: true, tag: aboutTool({}, { period }, true).tag } }, numbers: { answer: v } });
+assert.deepEqual(givenOf([{ title: "Read", value: null, calls: [sumOf("this_month", 300), sumOf("last_month", 150)] }]).map((g) => g.how), ["Added up amount: $300.00 (from a read of this month)", "Added up amount: $150.00 (from a read of last month)"]);
+// one step with many numbers never pushes out another step's
+const wide = givenOf([{ title: "Export", value: null, calls: [call1("upload", {}, Object.fromEntries(Array.from({ length: 45 }, (_, i) => [`c${i}`, i])))] }, { title: "Budget", value: 500, calls: [] }, { title: "Cash", value: null, calls: [call1("cash", {}, { cash_usd: 9 })] }]);
+assert.equal(wide.length, MATH_CAPS.given);
+assert.ok(wide.some((g) => g.from === "Budget") && wide.some((g) => g.from === "Cash"));
 // a calculation is named by code's own line, and its groups go last so they never push another number out
 const lots = { a: 1, ...Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`g${i + 1}`, i])) } as Record<string, number>;
 const grouped2 = givenOf([{ title: "Math", value: null, calls: [{ tool: MATH, input: { do: "sum", said: "Added up amount: $1.00", about: { names: {}, units: {}, partial: null, trusted: true, tag: "" } }, numbers: { answer: 1, ...lots } }] }, { title: "Later", value: 7, calls: [{ tool: "x", input: null, numbers: null }] }]);
 assert.equal(grouped2.length, MATH_CAPS.given);
 assert.ok(grouped2.some((g) => g.from === "Later" && g.value === 7));
-assert.equal(grouped2[0].how, "Added up amount: $1.00");
+assert.equal(grouped2[1].how, "Added up amount: $1.00");
 const pr = stepPrompt({ job: "J", step: { key: "b", title: "Compare", kind: "model", instructions: "Compare.", doneWhen: "Done", shape: "text", tools: [], model: "claude-haiku-5-5", waitsOn: ["a"], goesIn: "", comesOut: "" } as unknown as ModelStep, n: 2, of: 2, today: "today", practice: false, inputs: [], given });
 assert.match(pr, /<tool_data tool="job_numbers" trusted="no">\n\[\{"code":"e1","value":500/);
 
@@ -340,6 +361,9 @@ assert.match(readFileSync("core/runner.ts", "utf8"), /input: s\.about \? \{ \.\.
 assert.match(readFileSync("core/jobmaps.ts", "utf8"), /from\("run_steps"\)\.select\("run_id, tool, input, numbers"\)\.in\("run_id", ids\)\.eq\("kind", "tool"\)\.eq\("ok", true\)/, "every call a done step made, not only the last of each name");
 assert.match(readFileSync("core/jobmaps.ts", "utf8"), /\["model", "action", "code", "you"\]\.includes/, "a Claude session's numbers are its words, so they are never handed on as code's");
 assert.match(readFileSync("core/jobmaps.ts", "utf8"), /givenFor\(run\.steps, rows\.filter\(\(r\) => s\.waitsOn\.includes\(r\.key\) && r\.state === "done"\)\)/, "only this job run's own done steps");
+
+const catalog = readFileSync("core/tools/catalog.ts", "utf8");
+for (const x of ["numbers: r.totals, whole: !r.truncated, picks", "numbers, whole: !f.more", "numbers, whole: !more", "low_stock_products: r.products.length }, whole: !r.truncated", "QBO_MAX_ROWS) }, whole: true"]) assert.ok(catalog.includes(x), `${x}: its numbers cover more than the list it shows`);
 
 // ---- static: built in, so no switch, grant or tool list knows it; and the rules point to it
 assert.ok(!(MATH in TOOLS), "never a tool an owner turns on");

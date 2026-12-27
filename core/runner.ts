@@ -581,7 +581,7 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
       const body = p.pages[0];
       if (out.numbers) for (const [k, v] of Object.entries(out.numbers)) if (Number.isFinite(v)) numbers[k] = v;
       const idx = steps.length;
-      const about = aboutTool(raw, checked.input, !!t.trusted);
+      const about = aboutTool(raw, checked.input, !!t.trusted, out);
       abouts.set(idx, about);
       step({ kind: "tool", tool: t.id, input: checked.input, output: body, ok: true, numbers: out.numbers, ...(out.numbers && Object.keys(out.numbers).length ? { about } : {}), costUsd: t.costUsd, ms: Date.now() - t1 });
       if (!t.trusted) outside = true;
