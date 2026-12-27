@@ -186,7 +186,7 @@ async function main() {
 assert.ok(!(MATH in TOOLS), "never a tool an owner turns on");
 assert.match(SAFETY, /do_math/);
 assert.ok(!/leave it out/.test(SAFETY));
-assert.match(readFileSync("core/jobmap-rules.ts", "utf8"), /work it out with do_math over the rows you read, never in your head/);
+assert.match(readFileSync("core/jobmap-rules.ts", "utf8"), /work it out with do_math when you have it, over the rows you read, never in your head/);
 assert.equal(MATH_TOOL.input_schema.required.join(), "step,do");
 assert.ok(!/from "@?\/?(core\/gateway|integrations)/.test(readFileSync("core/step-math-rules.ts", "utf8")), "pure: reaches no service");
 for (const f of ["core/gateway/index.ts"]) assert.ok(!readFileSync(f, "utf8").includes("step-math"), "the gateway never reads it");
