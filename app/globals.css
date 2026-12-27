@@ -5147,6 +5147,32 @@ a.rl-src:hover { text-decoration: none; }
 .dr-means .dr-src { align-self: flex-start; white-space: normal; }
 .dr-jtop { flex-wrap: wrap; } .dr-jtop .dr-jt { flex: 1 1 160px; } .dr-jn { white-space: nowrap; }
 .dr-sgrid { display: flex; flex-direction: column; gap: 10px; }
+/* report to-dos (report to-dos slice 1, the approved mockup, decided 2026-12-27): a round check, Skip, and the folded done list */
+.dr-sug.dr-todo { flex-direction: row; gap: 10px; align-items: flex-start; }
+.dr-tbody { display: flex; flex-direction: column; gap: 6px; min-width: 0; flex: 1; align-items: flex-start; }
+.dr-stop { flex-wrap: wrap; }
+.dr-ck { all: unset; box-sizing: border-box; flex: none; width: 44px; height: 44px; margin: -10px -8px -10px -10px; display: grid; place-items: center; cursor: pointer; }
+.dr-ck > span { width: 24px; height: 24px; box-sizing: border-box; border-radius: 99px; border: 1.5px solid color-mix(in srgb, var(--jb-ink, var(--ink)) 40%, transparent); display: grid; place-items: center; transition: background .15s, border-color .15s; }
+.dr-ck:hover > span, .dr-ck:focus-visible > span { border-color: var(--dr-fin); background: color-mix(in srgb, var(--dr-fin) 14%, transparent); }
+.dr-ck:focus-visible { outline: 2px solid currentColor; outline-offset: -6px; border-radius: 99px; }
+.dr-ck:disabled { cursor: default; }
+.dr-ck.static { cursor: default; width: 24px; height: 24px; margin: 0; }
+.dr-ck.on > span { background: var(--dr-fin); border-color: var(--dr-fin); color: #fff; } :root[data-theme="dark"] .dr-ck.on > span { color: #0b0b0d; }
+.dr-from { font-size: 12px; color: #A0773A; border: 1px solid color-mix(in srgb, #C9A46B 45%, transparent); border-radius: 99px; padding: 2px 8px; white-space: nowrap; }
+:root[data-theme="dark"] .dr-from { color: #C9A46B; }
+.dr-tacts { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.dr-tlink { all: unset; box-sizing: border-box; cursor: pointer; min-height: 32px; padding: 6px 4px; font-size: 13px; font-weight: 600; color: var(--of-mut, var(--mut)); }
+.dr-tlink:hover, .dr-tlink:focus-visible { color: var(--jb-ink, var(--ink)); } .dr-tlink:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 6px; }
+.dr-tlink:disabled { opacity: .6; cursor: default; }
+.dr-tdone { display: flex; flex-direction: column; border-top: 1px solid var(--jb-line); padding-top: 12px; margin-top: 2px; }
+.dr-tdh { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--of-mut, var(--mut)); padding-bottom: 4px; }
+.dr-trow { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--jb-line); }
+.dr-trow:last-child { border-bottom: 0; }
+.dr-ttitle { font-size: 14px; color: var(--of-mut, var(--mut)); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--jb-ink, var(--ink)) 35%, transparent); }
+.dr-tby { font-size: 12.5px; font-weight: 600; color: var(--of-mut, var(--mut)); } .dr-tby.done { color: var(--dr-good); }
+.dr-tnote { font-size: 12.5px; line-height: 1.45; color: var(--of-mut, var(--mut)); background: var(--of-tile, var(--jb-grey)); border-radius: 8px; padding: 7px 10px; }
+.dr-tnote b { font-weight: 600; color: var(--jb-ink, var(--ink)); }
+
 .dr-head .dr-bar { flex: 1 1 100%; }
 .dr-thumb, .dr-redo { display: none; }
 @media (prefers-reduced-motion: reduce) { .dr-thumb, .dr-rg { transition: none !important; } }

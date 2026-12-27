@@ -17,7 +17,7 @@ job saved with that department label (`job_maps.department`) and is laid out in 
    sees them. On a phone, Open in Claude goes full width. `get_report` lists them as `made_in_claude`.
 3. **Suggestions**: For you (opens the Inbox), Change a job (opens that job's chat with the suggestion waiting in the box,
    unsent: `/jobs/new?job=<id>&say=...`) and New job (opens New job's chat the same way). Nothing changes until the owner
-   sends the chat and saves the job.
+   sends the chat and saves the job. Each suggestion is also a to-do you can tick (see To-dos).
 
 ## Where you find it
 
@@ -110,3 +110,29 @@ measured until a job of that department saves it. Until the migration is applied
 says the migration is needed.
 
 Run: `npm run check:dept-report`.
+
+## To-dos
+
+Report to-dos slice 1 (decided 2026-12-27, the approved mockup). Every suggestion a report writes (For you, Change a job, New
+job) is kept as a to-do in `report_todos`, so it lasts past that one report. On the report page each open to-do has a round
+check (done) and Skip; done and skipped ones fold into **Done and skipped** below, each with who marked it and when ("Done ·
+You · Dec 27, 1:42 PM"; from slice 2 also "via <app>" with the app's note, labelled as its words), and Reopen. Only approvers
+and owners mark (`markReportTodo`, `asRole("approver")`, logged on Audit); everyone else sees where each stands. A tap shows
+at once (`useOptimistic`); the action revalidates the page.
+
+- **The newest report** shows every open to-do of the department (its own first, older ones with "From <day> report"), then
+  up to 10 done or skipped in the last 30 days. **An earlier report** shows only the to-dos it suggested.
+- **Carried over, never twice.** The writer reads the department's open to-dos and those done or skipped in the last 30 days,
+  fenced as data, and is told not to suggest any of them again. Code also matches each new suggestion's words against the
+  list (`planTodos`): an open match is that same to-do, a closed match is dropped, and only new ones are added.
+- **Caps in code** (`TODO_CAPS` in `core/report-todo-rules.ts`): 12 open per department (past that OPERATOR skips the oldest,
+  shown as "Skipped · OPERATOR"), 200 marks a day per business, a note of 280 characters with no link, email address or
+  phone number.
+- A to-do is data. Marking one never approves a card, saves a job, starts a run or changes a cap or level, and never picks a
+  recipient, URL, product or category; its button is the address code built for the suggestion. The gateway and
+  integrations never read to-dos (lint).
+
+Migration `20270331090000_report_todos.sql` (additive). Until it is applied, reports show their suggestions as before, with
+nothing to tick; a report written before it has no to-dos and also shows its suggestions as before.
+
+Run: `npm run check:report-todos`.
