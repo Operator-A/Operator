@@ -1,4 +1,5 @@
 import "server-only";
+import { givenOf, type Given, type GivenCall } from "@/core/step-math-rules";
 import { startedNote, type StartFacts } from "@/core/job-start-rules";
 // Jobs (docs/job-maps.md, slice 1): saving a map, starting a run (real or practice), moving it step by step, and the
 // `jobmap_step` work-queue job that runs one model or tool step. The rules are in core/jobmap-rules.ts.
@@ -55,7 +56,7 @@ import { RULE_CAPS, SUGGEST_RULE, SUGGEST_RULE_WORDS } from "@/core/rule-page-ru
 import { acceptOffer, declineOffer, listTrust, setLevel, standingsOf } from "@/core/trust";
 import { LEVEL_WORDS, TRUST, effectiveLevel, levelFor, type Level } from "@/core/trust-rules";
 import type { ToolName } from "@/core/gateway/policy";
-import {
+import { givesNumber,
   BY_HAND, DOER_DAILY_USD, DOER_PREFIX, readCheck, sentBackWhy, TOO_MUCH_TO_READ, TOO_LONG_TO_HAND_ON, checkClean, SENT_BACK, JOBMAP_CAPS, JOBMAP_TRIGGER, PRACTICE_TRIGGER, calc, holdOf, operandValue, preflight, previewOf, readAnswer, readDone, readNothing, NOTHING_WORDS, BATCHES_FULL, batchOf, nextBatch, nextBatchWhy,
   claimable, deptChoices, pulseKey, readDept, pulseLine, readMap, readStart, startsBetween, runStateOf, startable, stepCap, stepPrompt, pickChoices, PICK_NONE, type ActionStep, type Catalog, type JobMap, type JobStep, type ModelStep, type YouStep, type PreflightFacts,
   CLAUDE_BLOCK, claudeStepOutcome, type ClaudeStep, givesPictures, type PictureStep, type CompareStep, type VideoStep, type JobStart, type Preview, type Problem, type PulseStep, type RunState, type RunStepRow, type StepState,
@@ -680,14 +681,16 @@ export async function runJobStep(stepId: string, origin: string): Promise<{ fail
   const askingRules = askRules({ missing: missingOf(s), canAsk });
   // what started the run (job starts slice 1): the event's named fields, read from its kept row, fenced as data
   const started = run.start_event ? await startedOf(run.start_event) : null;
-  const prompt = (reading?.before ?? "") + stepPrompt({ started, rules, asking: askingRules, answer, note: ownerNote ? noteFence(ownerNote) : null, job: (await jobTitle(run.job_id)) ?? "this job", step: s, n: idx + 1, of: run.steps.length, today: `${dayTitle(d)}, ${d} (${tz} time)`, inputs, practice: run.practice, again: row.attempts || row.why?.startsWith(SENT_BACK) ? row.why : null, feedsPick: run.steps.some((x) => x.kind === "you" && x.ask === "pick" && x.from === s.key), ...(s.kind === "action" ? { perRun: MAX_ACTIONS, batch: { n: batch, earlier: earlier.map((p) => p.title) } } : {}) });
+  // the numbers those steps got in this run (their tools', a calculation's, the owner's), so do_math can compare them
+  const given = await givenFor(run.steps, rows.filter((r) => s.waitsOn.includes(r.key) && r.state === "done"));
+  const prompt = (reading?.before ?? "") + stepPrompt({ started, rules, given, asking: askingRules, answer, note: ownerNote ? noteFence(ownerNote) : null, job: (await jobTitle(run.job_id)) ?? "this job", step: s, n: idx + 1, of: run.steps.length, today: `${dayTitle(d)}, ${d} (${tz} time)`, inputs, practice: run.practice, again: row.attempts || row.why?.startsWith(SENT_BACK) ? row.why : null, feedsPick: run.steps.some((x) => x.kind === "you" && x.ask === "pick" && x.from === s.key), ...(s.kind === "action" ? { perRun: MAX_ACTIONS, batch: { n: batch, earlier: earlier.map((p) => p.title) } } : {}) });
   let out: Awaited<ReturnType<typeof runExplore>> | null = null;
   try {
     const res = await withRun(s.doer, run.practice ? PRACTICE_TRIGGER : JOBMAP_TRIGGER, async (runId) => {
       await db().from("job_map_steps").update({ agent_run_id: runId }).eq("id", stepId);
       // a practice run delivers nothing (its actions stay staged, shown as previews); a real one proposes at the gateway
       const extra = [...(canAsk ? [ASK_YOU] : []), ...(canSuggest ? [SUGGEST_RULE] : [])];
-      const r = await runExplore(extra.length ? { ...spec, tools: [...new Set([...spec.tools, ...extra])] } : spec, { agentId: s.doer!, runId, prompt, deliver: !run.practice, trying: run.practice, chat: true, brief: false, ...(extra.length ? { tools: { ...TOOLS, ...(canAsk ? { [ASK_YOU]: askTool } : {}), ...(canSuggest ? { [SUGGEST_RULE]: suggestTool } : {}) } } : {}), ...(already.size ? { already } : {}), ...(reading?.attach.length ? { attach: reading.attach } : {}) });
+      const r = await runExplore(extra.length ? { ...spec, tools: [...new Set([...spec.tools, ...extra])] } : spec, { agentId: s.doer!, runId, prompt, deliver: !run.practice, trying: run.practice, chat: true, brief: false, ...(extra.length ? { tools: { ...TOOLS, ...(canAsk ? { [ASK_YOU]: askTool } : {}), ...(canSuggest ? { [SUGGEST_RULE]: suggestTool } : {}) } } : {}), ...(already.size ? { already } : {}), ...(given.length ? { given } : {}), ...(reading?.attach.length ? { attach: reading.attach } : {}) });
       // no brief here: a brief rewrites finish's result into one summary line, so the DONE line and the list the next
       // step needs would be lost (found in the first real practice run, 2026-12-13)
       out = r;
@@ -952,6 +955,17 @@ async function readsFor(run: RunRow, s: ModelStep, n: number, files: (JobFile & 
   const price = modelDef(s.model)?.in ?? 0;
   const before = [readLine(names), ...texts, ...(lines.length ? [lines.join("\n")] : [])].filter(Boolean).join("\n\n");
   return { attach, before: before ? `${before}\n\n` : "", usd: Math.round(tokens * price * 1e4) / 1e4 };
+}
+
+/** The numbers done steps got in this job run, from rows code saved. Never a Claude session's: those are its words. */
+async function givenFor(map: readonly JobStep[], done: readonly StepRow[]): Promise<Given[]> {
+  const kinds = new Map(map.map((x) => [x.key, x]));
+  const use = done.filter((r) => ["model", "action", "code", "you"].includes(kinds.get(r.key)?.kind ?? ""));
+  const ids = use.flatMap((r) => (r.agent_run_id ? [r.agent_run_id] : []));
+  // without them a step still runs; it just has fewer numbers to compare
+  const { data } = ids.length ? await db().from("run_steps").select("run_id, tool, input, numbers").in("run_id", ids).eq("kind", "tool").eq("ok", true).not("numbers", "is", null).order("idx").limit(400) : { data: [] };
+  const calls = (data ?? []) as (GivenCall & { run_id: string })[];
+  return givenOf(use.map((r) => { const x = kinds.get(r.key)!; return { title: x.title, value: givesNumber(x) ? r.value : null, calls: calls.filter((c) => c.run_id === r.agent_run_id) }; }));
 }
 
 async function runPictureStep(run: RunRow, row: StepRow, s: PictureStep & { doer: string }, attempts: number, cap: number, inputs: { title: string; output: string }[], files: (JobFile & { path: string })[], block: (why: string, patch?: Record<string, unknown>) => Promise<{ failed?: boolean; outcome: string; runId?: string }>, origin: string): Promise<{ failed?: boolean; outcome: string; runId?: string }> {

@@ -6,10 +6,10 @@
 // Run: npm run check:step-math
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { MATH, MATH_CAPS, MATH_TOOL, carryRead, doMath, listsIn, readDay, readNumber } from "../core/step-math-rules";
+import { type Known, MATH, MATH_CAPS, MATH_TOOL, carryRead, doMath, aboutTool, givenOf, knownOf, mathOnTwo, listsIn, readDay, readNumber } from "../core/step-math-rules";
 import { SAFETY, runExplore } from "../core/runner";
 import { actLines } from "../core/run-feed-rules";
-import { pulseLine } from "../core/jobmap-rules";
+import { pulseLine, stepPrompt, type ModelStep } from "../core/jobmap-rules";
 import { withOrg } from "../core/tenancy";
 import { HOP_MS } from "../core/long-run-rules";
 import { TEST_ORG } from "./lib/test-org";
@@ -151,11 +151,74 @@ assert.equal(sum.metric!.key, "total_amount_usd_date_from_2026_11_01_and_date_to
 assert.equal(part.metric!.key, "total_a_partial");
 assert.equal(ok(orders, { do: "count", keep: [{ column: "currency", test: "is", values: ["USD"] }] }).metric!.key, "count_orders_currency_dollars", "a filter never turns a count into dollars");
 
+// ---- two numbers: a difference, a share, a percent change
+const k = (value: number, name = "total_amount_usd", partial: string | null = null, over: Partial<Known> = {}): Known => ({ ...knownOf({ [name]: value }, name, aboutTool({}, {}, true))!, value, partial, ...over });
+const two = (...x: Parameters<typeof mathOnTwo>) => { const a = mathOnTwo(...x); assert.ok(a.ok, a.ok ? "" : a.why); return a; };
+const noTwo = (...x: Parameters<typeof mathOnTwo>) => { const a = mathOnTwo(...x); assert.ok(!a.ok); return a.ok ? "" : a.why; };
+assert.equal(two("difference", k(0.3), k(0.1)).numbers.answer, 0.2, "in cents");
+assert.deepEqual(two("difference", k(212.4), k(180)).metric, { key: "difference_total_amount_dollars_less_total_amount_dollars_usd", value: 32.4 });
+const ch = two("percent_change", k(212.4), k(180));
+assert.equal(ch.numbers.answer, 18);
+assert.equal(ch.line, "Worked out the change from $180.00 to $212.40: up 18%");
+assert.equal(ch.metric!.key, "change_pct_total_amount_dollars_from_total_amount_dollars", "a percentage is never shown as dollars");
+assert.equal(two("percent_change", k(-200), k(-100)).numbers.answer, 100, "spending twice as much is up 100%, though both are negative");
+assert.equal(two("percent_change", k(5), k(5)).line, "Worked out the change from $5.00 to $5.00: no change");
+assert.equal(two("share", k(12, "a"), k(44, "b")).numbers.answer, 27.27);
+assert.equal(two("share", k(1, "a"), k(1_000_000, "b")).numbers.answer, 0.0001, "a small share isn't a zero");
+assert.match(noTwo("percent_change", k(5), k(0)), /b is zero/);
+assert.match(noTwo("share", k(5), k(0)), /b is zero/);
+assert.match(noTwo("percent_change", k(5), k(-5)), /would mislead/);
+assert.match(noTwo("difference", k(5, "x_usd"), k(5, "x", null, { unit: "SGD" })), /can't be compared/);
+assert.match(noTwo("difference", k(NaN), k(5)), /must be numbers/);
+const pp = two("difference", k(5), k(3, "total_amount_usd", "the tool returned 2 of 9 rows"));
+assert.equal(pp.partial, "the tool returned 2 of 9 rows", "a comparison with part of a list is partial too");
+assert.match(pp.metric!.key, /_partial$/);
+const longName = "x".repeat(150);
+assert.ok(two("difference", k(1, longName), k(2, longName)).metric!.key.length < 130);
+assert.equal(two("share", k(1, "a"), k(1_000_000, "b")).line, "Worked out 1 as a share of 1,000,000: 0.0001%", "nor in the feed");
+// units: one side without a currency never puts a currency on the answer, and a count or a percentage is never money
+const half = two("difference", k(1000, "stripe_net"), k(400, "cash_usd"));
+assert.equal(half.line, "Took $400.00 from 1,000: 600");
+assert.match(String(half.data.note), /a doesn't say what currency/);
+assert.ok(!/usd/.test(half.metric!.key));
+const caOrders = { orders: [{ currency: "CAD", total: 30 }, { currency: "CAD", total: 20 }, { currency: "EUR", total: 9 }] };
+const kn = (a: ReturnType<typeof ok>, key = "answer") => knownOf(a.numbers, key, { names: a.names, units: a.units, partial: a.partial, trusted: true, tag: "" })!;
+const cad = kn(ok(caOrders, { do: "count", keep: [{ column: "currency", test: "is", values: ["CAD"] }] })), every = kn(ok(caOrders, { do: "count" }));
+assert.equal(two("difference", every, cad).line, "Took 2 from 3: 1", "a count of CAD orders isn't CAD");
+const cadSum = kn(ok(caOrders, { do: "sum", column: "total", keep: [{ column: "currency", test: "is", values: ["CAD"] }] }));
+assert.equal(cadSum.unit, "CAD");
+assert.match(noTwo("difference", cadSum, every), /in CAD and b is a count/);
+const p20 = kn(two("percent_change", k(120, "x_usd"), k(100, "x_usd"))), p10 = kn(two("percent_change", k(110, "x_usd"), k(100, "x_usd")));
+assert.equal(two("difference", p20, p10).line, "Took 10% from 20%: 10 points");
 // a filter's minus sign is part of its name, and so is anything else spelling it out would lose
 const signed = { orders: [-500, -50, 50, 500].map((amount) => ({ amount, tag: "A&B" })) };
 const below = (v: string) => ok(signed, { do: "count", keep: [{ column: "amount", test: "below", values: [v] }] }).metric!;
 assert.deepEqual([below("-100"), below("100")].map((m) => [m.key, m.value]), [["count_orders_amount_below_minus_100", 1], ["count_orders_amount_below_100", 3]]);
 assert.notEqual(ok(signed, { do: "count", keep: [{ column: "tag", test: "is", values: ["A&B"] }] }).metric!.key, ok(signed, { do: "count", keep: [{ column: "tag", test: "is_not", values: ["A B"] }] }).metric!.key.replace("not_", ""));
+// a status called partial isn't a partial list
+const st = ok({ orders: [{ status: "partial" }, { status: "paid" }] }, { do: "count", keep: [{ column: "status", test: "is", values: ["partial"] }] });
+assert.equal(kn(st).partial, null);
+// a tool that stopped early gives partial numbers of its own
+assert.match(aboutTool({ rows: [], truncated: true }, {}, true).partial!, /stopped before the end/);
+assert.equal(aboutTool({ rows: [], shown: 2, of: 9 }, {}, true).partial, null, "showing fewer rows than it counted doesn't make its count partial");
+assert.equal(knownOf({ a: 1 }, "constructor", null), null);
+assert.equal(knownOf({ a: 1 }, "a", null)!.trusted, false, "nothing kept beside it: not trusted");
+// numbers from earlier steps of the job
+const call1 = (tool: string, input: object, numbers: Record<string, number>, trusted = true, result: unknown = {}) => ({ tool, input: { ...input, about: aboutTool(result, input, trusted) }, numbers });
+const given = givenOf([{ title: "Budget", value: 500, calls: [] }, { title: "Read charges", value: null, calls: [call1("mercury_charges", {}, { total_amount_usd: -451.5 }), call1("mercury_charges", {}, { total_amount_usd: -451.5 }), call1("stock", {}, { units: 1 }, true, { truncated: true })] }]);
+assert.deepEqual(given.map((g) => [g.id, g.from, g.name, g.value, g.unit, !!g.partial]), [["e1", "Budget", "budget", 500, null, false], ["e2", "Read charges", "total_amount_usd", -451.5, "USD", false], ["e3", "Read charges", "units", 1, null, true]]);
+// one tool asked twice in a step: both numbers are handed on, each saying what was asked
+const twice = givenOf([{ title: "Read", value: null, calls: [call1("stripe_money_in", { period: "this_month" }, { stripe_net: 200 }), call1("stripe_money_in", { period: "last_month" }, { stripe_net: 100 })] }]);
+assert.deepEqual(twice.map((g) => [g.value, g.how]), [[200, "stripe_money_in period this_month"], [100, "stripe_money_in period last_month"]]);
+assert.equal(two("percent_change", twice[0], twice[1]).metric!.key, "change_pct_stripe_net_this_month_from_stripe_net_last_month");
+// a calculation is named by code's own line, and its groups go last so they never push another number out
+const lots = { a: 1, ...Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`g${i + 1}`, i])) } as Record<string, number>;
+const grouped2 = givenOf([{ title: "Math", value: null, calls: [{ tool: MATH, input: { do: "sum", said: "Added up amount: $1.00", about: { names: {}, units: {}, partial: null, trusted: true, tag: "" } }, numbers: { answer: 1, ...lots } }] }, { title: "Later", value: 7, calls: [{ tool: "x", input: null, numbers: null }] }]);
+assert.equal(grouped2.length, MATH_CAPS.given);
+assert.ok(grouped2.some((g) => g.from === "Later" && g.value === 7));
+assert.equal(grouped2[0].how, "Added up amount: $1.00");
+const pr = stepPrompt({ job: "J", step: { key: "b", title: "Compare", kind: "model", instructions: "Compare.", doneWhen: "Done", shape: "text", tools: [], model: "claude-haiku-5-5", waitsOn: ["a"], goesIn: "", comesOut: "" } as unknown as ModelStep, n: 2, of: 2, today: "today", practice: false, inputs: [], given });
+assert.match(pr, /<tool_data tool="job_numbers" trusted="no">\n\[\{"code":"e1","value":500/);
 
 // ---- the run feed and the live line
 assert.deepEqual(actLines([{ kind: "tool", tool: "r" }, { kind: "tool", tool: MATH, ok: true, said: sum.line }, { kind: "tool", tool: MATH, ok: false }], { r: "Charges" }, new Set()), ["Read Charges", sum.line]);
@@ -225,6 +288,39 @@ async function main() {
   const big = await runExplore(spec, { agentId: "scratch", tools, long: long({ hop: async (st: Record<string, unknown>) => { kept.push((st.read as unknown[]).length); return kept.length === 1 ? "size" : null; } }), client: fake(() => { now = HOP_MS; return call("mercury_balances", {}); }) });
   assert.deepEqual([big.hopped, kept], [true, [1, 0]]);
 
+  // two numbers: from this run and an earlier step, never one the model typed; a step with nothing to read gets it too
+  const pairGot: { content: string; is_error?: boolean }[] = [];
+  const pairRun = await runExplore(spec, { agentId: "scratch", tools, given, client: fake((t, body) => {
+    if (t > 0) pairGot.push(last(body));
+    if (t === 0) return call("mercury_balances", {});
+    if (t === 1) return call(MATH, { step: 1, do: "sum", column: "amountUsd", keep: [{ column: "merchant", test: "is", values: ["M99"] }] });
+    if (t === 2) return call(MATH, { do: "share", a: { step: 3, key: "answer" }, b: { earlier: "e2" } });
+    if (t === 3) return call(MATH, { do: "difference", a: { value: 5 }, b: { earlier: "e9" } });
+    if (t === 4) return call(MATH, { do: "difference", a: { step: 3, key: "constructor" }, b: { earlier: "e1" } });
+    return call("finish", { line: "Done.", result: "Done.", numbers: [{ label: "Share", step: 5, key: "answer" }] });
+  }) });
+  assert.match(pairGot[2].content, /answer=0\.22$/);
+  assert.ok(pairGot[3].is_error && pairGot[4].is_error, "a typed number, another run's or no number at all is refused");
+  assert.deepEqual(pairRun.output.map((o) => o.value), [0.22]);
+  assert.ok(Object.keys(pairRun.metrics ?? {}).some((x) => x.startsWith("share_pct_total_amount_dollars_merchant_m99_of_")), "the recap's name says what was compared");
+  await runExplore(readSpec({ ...spec, tools: [] }).spec, { agentId: "scratch", tools, given, client: fake((t, body) => {
+    if (t === 0) { assert.ok(body.tools.some((x) => x.name === MATH)); return call(MATH, { do: "difference", a: { earlier: "e1" }, b: { earlier: "e1" } }); }
+    assert.match(last(body).content, /answer=0$/);
+    return call("finish", { line: "Done.", result: "Done." });
+  }) });
+
+  // math on an outside tool's numbers stays marked as data from outside
+  let pairSeen = "";
+  const outsideTools = Object.fromEntries(Object.entries(tools).map(([id, t]) => [id, { ...t, trusted: false }])) as typeof tools;
+  await runExplore(spec, { agentId: "scratch", tools: outsideTools, given, client: fake((t, body) => {
+    if (t === 0) return call("mercury_balances", {});
+    if (t === 1) return call(MATH, { step: 1, do: "count" });
+    if (t === 2) return call(MATH, { do: "difference", a: { step: 3, key: "answer" }, b: { step: 3, key: "answer" } });
+    pairSeen = last(body).content;
+    return call("finish", { line: "Done.", result: "Done." });
+  }) });
+  assert.match(pairSeen, /<tool_data tool="do_math" trusted="no">/);
+
   // a run with nothing to read isn't offered it
   await runExplore(readSpec({ ...spec, tools: [] }).spec, { agentId: "scratch", tools, client: fake((_t, body) => { assert.ok(!body.tools.some((x) => x.name === MATH)); return call("finish", { line: "Done.", result: "Done." }); }) });
 }
@@ -240,12 +336,17 @@ async function main() {
   assert.match(readFileSync("core/bills-ahead-rules.ts", "utf8"), /cut_lists:/);
 }
 
+assert.match(readFileSync("core/runner.ts", "utf8"), /input: s\.about \? \{ \.\.\.\(s\.input as object \| undefined\), about: s\.about \}/, "what a number is gets saved with its step");
+assert.match(readFileSync("core/jobmaps.ts", "utf8"), /from\("run_steps"\)\.select\("run_id, tool, input, numbers"\)\.in\("run_id", ids\)\.eq\("kind", "tool"\)\.eq\("ok", true\)/, "every call a done step made, not only the last of each name");
+assert.match(readFileSync("core/jobmaps.ts", "utf8"), /\["model", "action", "code", "you"\]\.includes/, "a Claude session's numbers are its words, so they are never handed on as code's");
+assert.match(readFileSync("core/jobmaps.ts", "utf8"), /givenFor\(run\.steps, rows\.filter\(\(r\) => s\.waitsOn\.includes\(r\.key\) && r\.state === "done"\)\)/, "only this job run's own done steps");
+
 // ---- static: built in, so no switch, grant or tool list knows it; and the rules point to it
 assert.ok(!(MATH in TOOLS), "never a tool an owner turns on");
 assert.match(SAFETY, /do_math/);
 assert.ok(!/leave it out/.test(SAFETY));
-assert.match(readFileSync("core/jobmap-rules.ts", "utf8"), /work it out with do_math when you have it, over the rows you read, never in your head/);
-assert.equal(MATH_TOOL.input_schema.required.join(), "step,do");
+assert.match(readFileSync("core/jobmap-rules.ts", "utf8"), /work it out with do_math when you have it, over the rows you read or on two numbers code has, never in your head/);
+assert.equal(MATH_TOOL.input_schema.required.join(), "do");
 assert.ok(!/from "@?\/?(core\/gateway|integrations)/.test(readFileSync("core/step-math-rules.ts", "utf8")), "pure: reaches no service");
 for (const f of ["core/gateway/index.ts"]) assert.ok(!readFileSync(f, "utf8").includes("step-math"), "the gateway never reads it");
 
