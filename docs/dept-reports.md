@@ -16,7 +16,9 @@ job saved with that department label (`job_maps.department`) and is laid out in 
    after the model's reply is read (`withArtifacts`), from the same `agent_runs` read that brings the numbers; the model never
    sees them. On a phone, Open in Claude goes full width. `get_report` lists them as `made_in_claude`.
 3. **Suggestions**: For you (opens the Inbox), Change a job (opens that job's chat with the suggestion waiting in the box,
-   unsent: `/jobs/new?job=<id>&say=...`) and New job (opens New job's chat the same way). Nothing changes until the owner
+   unsent: `/jobs/new?job=<id>&say=...`; a change that folds one job into another, with `"into"`, is a **Merge two jobs** card
+   naming both jobs with their squares, its title and button built in code, opening the chat of the job that stays with
+   `&fold=<the other job>`, decided 2026-12-27, docs/job-maps.md) and New job (opens New job's chat the same way). Nothing changes until the owner
    sends the chat and saves the job.
 
 ## Where you find it

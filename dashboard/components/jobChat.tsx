@@ -14,7 +14,9 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { noteJobEdits, putBackJobStep, talkJob, saveJobMap, saveTalkJob, startJobRun, undoJobChange } from "@/dashboard/jobmapActions";
+import { createPortal } from "react-dom";
+import { bringBackJob, noteJobEdits, putBackJobStep, talkJob, saveJobMap, saveTalkJob, startJobRun, undoJobChange } from "@/dashboard/jobmapActions";
+import { useSwipeDown } from "@/dashboard/components/sheetTouch";
 import { setPhoneTitle } from "@/dashboard/phone-title-store";
 import { JobEditor } from "@/dashboard/components/jobsClient";
 import { Toast } from "@/dashboard/components/client";
@@ -27,6 +29,33 @@ import type { Who } from "@/core/overview-rules";
 
 export interface Pick { id: string; title: string; blurb: string; department: string; squares: Who[] }
 interface Talk { id: string; turns: ChatTurn[]; map: JobMap; left: string[] }
+/** Merge jobs (decided 2026-12-27): another saved job being folded into this one, read on the server. */
+export interface FoldInfo { id: string; title: string; squares: Who[] }
+const FOLD_ICON = <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M6 3v6a6 6 0 0 0 6 6h6M14 11l4 4-4 4M6 21v-6" /></svg>;
+
+/** Save changes with a job folded in: what the save does, and Also archive the other job (ticked, decided 2026-12-27). */
+export function MergeSave({ job, fold, adds, busy, onSave, onClose }: { job: string; fold: FoldInfo; adds: string; busy: boolean; onSave: (archive: boolean) => void; onClose: () => void }) {
+  const [archive, setArchive] = useState(true);
+  const swipe = useSwipeDown<HTMLDivElement>({ onClose, media: "(max-width: 860px)" });
+  return createPortal(
+    <div className="modal-bg jc-merge-bg" onClick={() => onClose()}>
+      <div ref={swipe} className="modal jc-merge" role="dialog" aria-modal="true" aria-label="Save changes" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => { if (e.key === "Escape") onClose(); }}>
+        <span className="jc-grab" aria-hidden="true" />
+        <b className="jc-merge-h"><span className="jc-wide">Save changes to {job}?</span><span className="jc-narrow">Save changes?</span></b>
+        {adds && <span className="jc-merge-p">{adds}</span>}
+        <label className="jc-merge-tick">
+          <input type="checkbox" checked={archive} onChange={(e) => setArchive(e.target.checked)} />
+          <span><b>Also archive {fold.title}</b><span>It stops running and leaves Jobs. Its runs stay, and you can bring it back from this chat.</span></span>
+        </label>
+        <div className="jc-merge-b">
+          <button type="button" className="jb-btn" onClick={() => onClose()} disabled={busy}>Cancel</button>
+          <button type="button" className="jb-btn dark" onClick={() => onSave(archive)} disabled={busy}>{busy ? "Saving…" : archive ? "Save and archive" : "Save changes"}</button>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
 /** A library job or a blank map, before the owner's first message: the map and OPERATOR's opening, saved with that message. */
 export interface Seed { kind: "library" | "blank" | "job"; turns: ChatTurn[]; map: JobMap }
 type Res = Awaited<ReturnType<typeof talkJob>>;
@@ -75,8 +104,9 @@ function OpenChats({ chats }: { chats: readonly OpenChat[] }) {
   );
 }
 
-export function JobChat({ draft, seed, job, startLive, picks, total, chats = [], chips, menu, caps, say }: { draft: Talk | null; seed?: Seed; job?: { id: string; title: string }; startLive?: JobMap; picks: Pick[]; total: number; chats?: readonly OpenChat[]; chips: readonly string[]; menu: EditorMenu; caps: { usd: number; chars: number };
-  /** words to start the box with, unsent (a department report's suggestion, department reports slice 1) */ say?: string }) {
+export function JobChat({ draft, seed, job, startLive, picks, total, chats = [], chips, menu, caps, say, fold }: { draft: Talk | null; seed?: Seed; job?: { id: string; title: string }; startLive?: JobMap; picks: Pick[]; total: number; chats?: readonly OpenChat[]; chips: readonly string[]; menu: EditorMenu; caps: { usd: number; chars: number };
+  /** words to start the box with, unsent (a department report's suggestion, department reports slice 1) */ say?: string;
+  /** merge jobs (decided 2026-12-27): another saved job to fold into this one */ fold?: FoldInfo }) {
   const router = useRouter();
   // a saved job's chat opens with a marker of when it was made; it stays on top whatever the talk brings back
   const made = draft?.turns[0]?.id === "made" ? draft.turns[0] : null;
@@ -91,6 +121,9 @@ export function JobChat({ draft, seed, job, startLive, picks, total, chats = [],
   const [focus, setFocus] = useState<{ key: string; at: number } | null>(null);
   const [toast, setToast] = useState<ActionResult | null>(null);
   const [saving, startSave] = useTransition();
+  // merge jobs: the job being folded in, until a save archives it; Save changes then asks about archiving it first
+  const [folding, setFolding] = useState<FoldInfo | null>(job && fold ? fold : null);
+  const [asking, setAsking] = useState(false);
   // the map as the owner left it in the editor, once it has been opened: the next message and Save map use it
   // a saved job's chat starts with the job as saved now, so the first message tells OPERATOR about edits made since
   const live = useRef<unknown>(startLive ?? null);
@@ -127,19 +160,19 @@ export function JobChat({ draft, seed, job, startLive, picks, total, chats = [],
     if (waiting !== null || !t) return;
     setErr(null); setWords(""); setWaiting(t);
     const first = !talk?.id;
-    const r = await talkJob(talk?.id || null, t, live.current ?? undefined, first ? seed?.kind : undefined, first && seed?.kind === "job" ? job?.id : undefined).catch(failed);
+    const r = await talkJob(talk?.id || null, t, live.current ?? undefined, first ? seed?.kind : undefined, first && seed?.kind === "job" ? job?.id : undefined, folding?.id).catch(failed);
     setWaiting(null);
     if (r.id && r.turns) {
       setTalk({ id: r.id, turns: r.turns, map: r.map ?? talk?.map ?? { title: "", why: "", budgetUsd: 1, steps: [] }, left: r.left ?? talk?.left ?? [] });
       // the address names the draft, so a reload or Back finds the talk; the page itself isn't drawn again
-      if (first) window.history.replaceState(null, "", `/jobs/new?draft=${r.id}`);
+      if (first) window.history.replaceState(null, "", `/jobs/new?draft=${r.id}${folding ? `&fold=${folding.id}` : ""}`);
     }
     if (r.ok) live.current = null; else setErr(r.text);
   };
   const retry = async () => {
     if (!talk || waiting !== null) return;
     setErr(null); setWaiting("");
-    const r = await talkJob(talk.id, "", live.current ?? undefined).catch(failed);
+    const r = await talkJob(talk.id, "", live.current ?? undefined, undefined, undefined, folding?.id).catch(failed);
     setWaiting(null);
     if (r.ok && r.turns && r.map) { live.current = null; setTalk({ id: talk.id, turns: r.turns, map: r.map, left: r.left ?? [] }); } else setErr(r.text);
   };
@@ -163,15 +196,31 @@ export function JobChat({ draft, seed, job, startLive, picks, total, chats = [],
     const r = await putBackJobStep(talk.id, turnId, key).catch(failed);
     if (r.ok && r.turns && r.map) { live.current = null; setTalk({ id: talk.id, turns: r.turns, map: r.map, left: r.left ?? talk.left }); } else setErr(r.text);
   };
+  // Bring it back (merge jobs): the job this chat's save archived goes back on the list
+  const restore = async (turnId: string) => {
+    if (!talk?.id || waiting !== null) return;
+    setErr(null);
+    const r = await bringBackJob(talk.id, turnId).catch(failed);
+    if (r.ok && r.turns) setTalk({ id: talk.id, turns: r.turns, map: talk.map, left: talk.left }); else setErr(r.text);
+    setToast({ ok: r.ok, text: r.ok ? "Brought back." : r.text });
+  };
   // Save map saves the map as it stands; Practice run is the owner's tap on both: it saves the map, then starts a practice
   // run of it, which delivers nothing
-  const save = (practice = false) => startSave(async () => {
+  const save = (practice = false, archive = false) => startSave(async () => {
     const m = live.current ?? map;
     if (!m) return;
-    const oops = (e: unknown) => ({ ok: false, text: e instanceof Error ? e.message : String(e) } as ActionResult & { href?: string });
+    const oops = (e: unknown) => ({ ok: false, text: e instanceof Error ? e.message : String(e) } as ActionResult & { href?: string; archived?: string; turns?: ChatTurn[] });
     // a chat is marked saved (and a saved job's chat saves that job); before the first message, the plain save
-    const r = await (talk?.id ? saveTalkJob(talk.id, m) : saveJobMap(job?.id ?? null, m)).catch(oops);
+    const r = await (talk?.id ? saveTalkJob(talk.id, m, archive && folding ? folding.id : undefined) : saveJobMap(job?.id ?? null, m)).catch(oops);
     const id = r.ok && "href" in r && r.href ? r.href.split("/").pop() ?? "" : "";
+    setAsking(false);
+    // a merge saved with its archive stays in the chat, where the save's note offers Bring it back
+    if (r.ok && "archived" in r && r.archived && talk?.id && !practice) {
+      live.current = null; setFolding(null); setToast(r);
+      const saved = "turns" in r && r.turns?.length ? r.turns : null;
+      if (saved) setTalk({ id: talk.id, turns: saved, map: m as JobMap, left: [] });
+      return;
+    }
     if (!practice || !id) { setToast(r); if (id) router.push(`/jobs/${id}`); return; }
     const p = await startJobRun(id, true).catch(oops);
     setToast(p.ok ? { ok: true, text: "Saved the map and started a practice run. Nothing is sent." } : p);
@@ -224,6 +273,10 @@ export function JobChat({ draft, seed, job, startLive, picks, total, chats = [],
   const pills = map ? readiness(map) : [];
   const changed = Object.keys(fresh).length;
   const saveWord = job ? "Save changes" : "Save map";
+  // what a merge's save adds and updates, from the newest change card, in code's words
+  const lastChange = [...turns].reverse().find((t) => t.role === "operator" && t.change && !t.change.undone)?.change ?? null;
+  const fromItems = lastChange?.items.filter((c) => c.from) ?? [], updItems = lastChange?.items.filter((c) => !c.from && c.tag) ?? [];
+  const mergeAdds = [fromItems.length ? `Adds ${fromItems.map((c) => c.title).join(", ")} (from ${folding?.title ?? "the other job"})` : "", updItems.length ? `updates ${updItems.map((c) => c.title).join(", ")}` : ""].filter(Boolean).join(" and ").replace(/^u/, "U") + (fromItems.length || updItems.length ? "." : "");
   const stripLine = !strip.length ? (waiting !== null ? "Mapping as you talk…" : "No steps yet") : changed ? `${changed} just changed` : `${strip.length} ${strip.length === 1 ? "step" : "steps"}`;
   return (
     <div className={`dp jb jc build${mapOn ? " map-on" : ""}${chatOn ? "" : " chat-off"}`}>
@@ -231,7 +284,7 @@ export function JobChat({ draft, seed, job, startLive, picks, total, chats = [],
         <div className="jb-title"><nav aria-label="Breadcrumb" className="jb-crumb"><Link href="/">Overview</Link> / {job ? <><Link href={`/jobs/${job.id}`}>{job.title}</Link> / Talk</> : <Link href="/jobs/new">New job</Link>}</nav><h1>{title}</h1></div>
         <span className="jb-sub">{status}</span>
         <button type="button" className="jb-btn" onClick={() => save(true)} disabled={saving || (!strip.length && !mounted)}>Practice run</button>
-        <button type="button" className="jb-btn dark" onClick={() => save()} disabled={saving || (!strip.length && !mounted)}>{saving ? "Saving…" : saveWord}</button>
+        <button type="button" className="jb-btn dark" onClick={() => (folding && talk?.id ? setAsking(true) : save())} disabled={saving || (!strip.length && !mounted)}>{saving ? "Saving…" : saveWord}</button>
       </div>
       <div className="jc-tabs" role="tablist" aria-label="Talk or map">
         <span className="jc-tabpill" aria-hidden="true" style={{ transform: `translateX(${mapOn ? "100%" : "0%"})` }} />
@@ -258,11 +311,23 @@ export function JobChat({ draft, seed, job, startLive, picks, total, chats = [],
             </div>
             <button type="button" className="jb-btn jc-mapbtn" onClick={() => (mapOn ? void closeMap() : openAt(null))} disabled={!strip.length && !mapOn}>{mapOn ? "Close map" : "Open map"}</button>
           </div>
+          {folding && (
+            <div className="jc-fold">
+              {FOLD_ICON}
+              <span className="jc-fold-t"><b>Merging in {folding.title}</b><span>OPERATOR sees its {folding.squares.length} {folding.squares.length === 1 ? "step" : "steps"}. It stays as it is until you save.</span></span>
+              <span className="jc-fold-sqs" role="img" aria-label={`${folding.squares.length} steps`}>{folding.squares.map((w, i) => <i key={i} className={`lb-sq w-${w}`} />)}</span>
+            </div>
+          )}
           <div className="jc-feed" ref={feed} aria-live="polite">
             {made && <div className="jc-note">{made.text}</div>}
             {turns.map((t, ti) => {
               if (t.role === "owner") return <div key={t.id} className="jc-bub me jc-rise">{t.text}</div>;
-              if (t.role === "note") return <div key={t.id} className={`jc-note jc-rise${t.text.startsWith(SAVED_LINE) ? " saved" : ""}`}>{t.text}</div>;
+              if (t.role === "note") {
+                const gone = t.change?.archived;
+                const note = <div key={t.id} className={`jc-note jc-rise${t.text.startsWith(SAVED_LINE) ? " saved" : ""}`}>{t.text}</div>;
+                if (!gone) return note;
+                return [note, <div key={`${t.id}-a`} className="jc-note jc-rise jc-arch">{gone.back ? `You brought back ${gone.title}` : <>You archived {gone.title}<button type="button" className="jb-btn" onClick={() => void restore(t.id)} disabled={waiting !== null}>Bring it back</button></>}</div>];
+              }
               const newest = t === last;
               return (
                 <div key={t.id} className="jc-op">
@@ -276,7 +341,7 @@ export function JobChat({ draft, seed, job, startLive, picks, total, chats = [],
                           <button type="button" className="jc-step" onClick={() => openAt(c.key)}>
                             <span className={`jc-n w-${c.who}${newest ? " jc-pop" : ""}`} style={newest ? delay(i, 0.5) : undefined}>{c.n}</span>
                             <span className="jc-st"><b>{c.title}</b><span>{c.sub}</span></span>
-                            {c.tag && <span className="jc-tag">{c.tag}</span>}
+                            {(c.tag || c.from) && <span className="jc-tags">{c.tag && <span className="jc-tag">{c.tag}</span>}{c.from && <span className="jc-tag from">From {c.from}</span>}</span>}
                             <span className="jc-edit" aria-hidden="true">Edit</span>
                           </button>
                         </div>
@@ -322,7 +387,8 @@ export function JobChat({ draft, seed, job, startLive, picks, total, chats = [],
           </section>
         )}
       </div>
-      {mapOn && <div className="jc-savebar"><button type="button" className="jb-btn tall" onClick={() => save(true)} disabled={saving}>Practice run</button><button type="button" className="jb-btn dark" onClick={() => save()} disabled={saving}>{saving ? "Saving…" : saveWord}</button></div>}
+      {mapOn && <div className="jc-savebar"><button type="button" className="jb-btn tall" onClick={() => save(true)} disabled={saving}>Practice run</button><button type="button" className="jb-btn dark" onClick={() => (folding && talk?.id ? setAsking(true) : save())} disabled={saving}>{saving ? "Saving…" : saveWord}</button></div>}
+      {asking && folding && job && <MergeSave job={job.title} fold={folding} adds={mergeAdds} busy={saving} onSave={(a) => save(false, a)} onClose={() => setAsking(false)} />}
       {!chatOn && <button type="button" className="jb-btn dark jc-talk jc-pop" onClick={() => setChatOn(true)}>Talk to OPERATOR</button>}
       <Toast t={toast} onDone={() => setToast(null)} />
     </div>

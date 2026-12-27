@@ -3986,6 +3986,26 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
 .jc-n { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; font-weight: 700; font-size: 12.5px; flex: none; }
 .jc-st { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; } .jc-st b { font-size: 14px; } .jc-st span { font-size: 12.5px; color: var(--jb-mut); }
 .jc-tag { font-size: 11.5px; font-weight: 600; padding: 3px 9px; border-radius: 99px; background: var(--jc-new); color: var(--jc-new-ink); flex: none; align-self: flex-start; }
+/* merge jobs (decided 2026-12-27): the job being folded in, a step brought over from it, the save's archive line and box */
+.jc { --jc-fold: #EEF0FF; --jc-fold-bd: #C7CEFF; --jc-fold-ink: #2F3C9E; --jc-fold-mut: #4A56B0; }
+:root[data-theme="dark"] .jc { --jc-fold: #17182B; --jc-fold-bd: #2E3166; --jc-fold-ink: #D7DBFF; --jc-fold-mut: #9AA2E0; }
+.jc-fold { display: flex; align-items: center; gap: 10px; margin: 12px 14px 0; padding: 10px 14px; border-radius: 14px; background: var(--jc-fold); border: 1px solid var(--jc-fold-bd); color: var(--jc-fold-ink); flex: none; }
+.jc-fold svg { flex: none; }
+.jc-fold-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; } .jc-fold-t b { font-size: 13.5px; } .jc-fold-t span { font-size: 12.5px; color: var(--jc-fold-mut); }
+.jc-fold-sqs { display: flex; gap: 3px; flex: none; } .jc-fold-sqs .lb-sq { width: 12px; height: 12px; border-radius: 3px; }
+.jc-tags { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; }
+.jc-tag.from { background: var(--jc-fold); color: var(--jc-fold-ink); border: 1px solid var(--jc-fold-bd); max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jc-note.jc-arch { display: flex; align-items: center; gap: 10px; padding: 4px 4px 4px 12px; font-weight: 600; }
+.jc-note.jc-arch .jb-btn { height: 28px; padding: 0 12px; font-size: 12.5px; border-radius: 99px; }
+.modal.jc-merge { width: 520px; gap: 16px; }
+.jc-merge-h { font-size: 19px; line-height: 1.3; }
+.jc-merge-p { font-size: 14.5px; line-height: 1.5; color: var(--jb-ink2, var(--ink2)); }
+.jc-merge-tick { display: flex; gap: 12px; align-items: flex-start; padding: 14px; border-radius: 14px; background: var(--soft); border: 1px solid var(--bd); cursor: pointer; }
+.jc-merge-tick input { width: 20px; height: 20px; margin: 2px 0 0; flex: none; accent-color: var(--ink); }
+.jc-merge-tick > span { display: flex; flex-direction: column; gap: 3px; } .jc-merge-tick b { font-size: 14.5px; } .jc-merge-tick span span { font-size: 13px; line-height: 1.45; color: var(--mut); }
+.jc-merge-b { display: flex; justify-content: flex-end; gap: 10px; }
+.jc-grab { display: none; width: 40px; height: 5px; border-radius: 99px; background: var(--mut2); align-self: center; }
+.jc-merge .jc-narrow { display: none; }
 .jc-edit { color: var(--jb-mut); font-size: 12px; }
 .jc-left { margin-left: 38px; font-size: 12.5px; color: var(--jb-mut); } .jc-left summary { cursor: pointer; } .jc-left span { display: block; margin-top: 4px; }
 .jc-dots i { display: inline-block; width: 7px; height: 7px; border-radius: 99px; background: var(--jb-mut); margin: 0 2px; animation: jc-dots 1s infinite; }
@@ -4063,6 +4083,12 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
 @media (prefers-reduced-motion: reduce) { .jc-esbody, .jc-scrim, .jc-start, .jc-chat, .jc-map, .jc-rise, .jc-pop, .jc-flash, .jc-shim, .jc-dots i { animation: none; } }
 @media (max-width: 860px) {
   .jc-picks { grid-template-columns: 1fr; }
+  .modal-bg.jc-merge-bg { place-items: end stretch; padding: 0; }
+  .modal.jc-merge { width: 100%; max-height: 90dvh; max-width: none; border-radius: 24px 24px 0 0; padding: 10px 18px calc(24px + env(safe-area-inset-bottom, 0px)); gap: 14px; }
+  .jc-merge .jc-wide { display: none; } .jc-merge .jc-narrow { display: inline; }
+  .jc-grab { display: block; }
+  .jc-merge-b { flex-direction: column-reverse; } .jc-merge-b .jb-btn { height: 50px; width: 100%; }
+  .jc-fold { margin: 6px 12px 0; padding: 10px 12px; }
   .jc-resume:not(.all) .jc-row:nth-of-type(3) { display: none; } .jc-seeall.phone { display: block; }
   .jc-cont { font-size: 12.5px; }
   .jc-ends { flex-direction: column; }
@@ -4869,6 +4895,12 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
 .dr-sug { border-radius: 18px; background: color-mix(in srgb, var(--jb-ink, var(--ink)) 3%, transparent); border: 1px solid var(--jb-line); padding: 14px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .dr-sug b { font-size: 15.5px; line-height: 1.35; }
 .dr-stop { display: flex; gap: 6px; align-items: center; max-width: 100%; } .dr-where { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* merge jobs (decided 2026-12-27): a merge suggestion names the job folded in and the one that stays */
+.dr-merge { display: flex; flex-direction: column; gap: 6px; align-self: stretch; }
+.dr-mrow { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 14px; background: var(--jb-solid, var(--card)); border: 1px solid var(--jb-line, var(--bd)); color: var(--ink) !important; text-decoration: none !important; min-width: 0; }
+.dr-msqs { display: flex; gap: 4px; flex: none; } .dr-msqs .lb-sq { width: 13px; height: 13px; border-radius: 4px; }
+.dr-mt { display: flex; flex-direction: column; gap: 2px; min-width: 0; } .dr-mt b { font-size: 14px; } .dr-mt span { font-size: 12.5px; color: var(--jb-mut, var(--mut)); }
+.dr-into { padding-left: 14px; }
 .dr-kind { flex: none; font-size: 12px; font-weight: 700; border-radius: 999px; padding: 3px 9px; }
 .dr-kind.you { background: rgba(255, 138, 91, .16); color: var(--dr-bad); } .dr-kind.change { background: rgba(124, 140, 248, .16); color: var(--dr-blue); } .dr-kind.new { background: rgba(63, 178, 127, .16); color: var(--dr-good); }
 .dr-act { height: 40px; font-size: 13.5px; }

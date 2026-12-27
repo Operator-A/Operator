@@ -10,7 +10,7 @@ import { jobCatalog } from "@/core/jobmaps";
 import { libraryMap } from "@/core/job-library";
 import { findLibraryJob } from "@/core/jobs-catalog";
 import { firstPicks, readLibraryId } from "@/core/job-library-rules";
-import { jobTalk, loadTalk, mapOfJob, openChats } from "@/core/job-chat";
+import { foldJob, jobTalk, loadTalk, mapOfJob, openChats } from "@/core/job-chat";
 import { getJob } from "@/core/jobmaps";
 import { SOURCE_WORDS } from "@/core/job-draft-rules";
 import { BLANK_LINE, JOB_CHAT_CAPS, JOB_LINE, SAVED_LINE, START_CHIPS, diffMaps, libraryIntro, talkMapFrom, unsavedCount, type ChatTurn } from "@/core/job-chat-rules";
@@ -21,14 +21,14 @@ import { readSay } from "@/core/dept-report-rules";
 // (a draft's chat at `?draft=<id>`, its map beside it), or a library job (`?from=<id>`) or a blank map (`?blank=1`) open
 // on the map with OPERATOR's code-written opening beside it, or a draft a member's Claude sent through draft_job in the
 // editor. Picking a chat up again (decided 2026-12-14): New job lists the chats never saved; `?job=<id>` is a saved job's
-// chat (the one it was made in, else a fresh one on its map), whose Save changes saves a new version of that job. `?say=` puts words in the box, unsent (a department report's suggestion). Every map
+// chat (the one it was made in, else a fresh one on its map), whose Save changes saves a new version of that job. `?say=` puts words in the box, unsent (a department report's suggestion); `?fold=<job>` folds another saved job into this one (merge jobs, decided 2026-12-27). Every map
 // is words read through readMap, and nothing is granted until the owner saves. One read round. Each chat has its own key, so
 // moving between them on this one page (a Continue row, Talk to OPERATOR) starts that chat afresh instead of keeping the last one's state.
 const opening = (text: string, extra: Partial<ChatTurn> = {}): ChatTurn => ({ id: "opening", role: "operator", text, ask: "", chips: [], change: null, at: "", ...extra });
 const day = (at: string, tz: string) => new Intl.DateTimeFormat("en-US", { timeZone: tz, month: "short", day: "numeric" }).format(Date.parse(at));
-export default async function NewJob({ searchParams }: { searchParams: Promise<{ from?: string; blank?: string; draft?: string; job?: string; say?: string }> }) {
+export default async function NewJob({ searchParams }: { searchParams: Promise<{ from?: string; blank?: string; draft?: string; job?: string; say?: string; fold?: string }> }) {
   const q = await searchParams;
-  const [me, menu, draft, saved] = await Promise.all([requireSession(), editorMenu(), q.draft ? loadTalk(q.draft) : null, q.job ? getJob(q.job) : null]);
+  const [me, menu, draft, saved, folding] = await Promise.all([requireSession(), editorMenu(), q.draft ? loadTalk(q.draft) : null, q.job ? getJob(q.job) : null, q.fold ? foldJob(q.fold) : null]);
   if (!atLeast(me.role, "owner")) redirect("/");
   const caps = { usd: JOB_CHAT_CAPS.usd, chars: JOB_CHAT_CAPS.chars };
   if (draft && draft.source === "claude") {
@@ -50,7 +50,9 @@ export default async function NewJob({ searchParams }: { searchParams: Promise<{
     const map = readMap(opensOn === "chat" && talk ? talk.map : mapOfJob(of), jobCatalog()).map;
     const tz = await orgTz();
     const info = { id: of.id, title: of.title };
-    if (!talk) return <JobChat key={`job-${info.id}`} draft={null} job={info} seed={{ kind: "job", map, turns: [opening(JOB_LINE)] }} picks={[]} total={0} chips={START_CHIPS} menu={menu} caps={caps} say={say} />;
+    // merge jobs (decided 2026-12-27): `?fold=<job>` is another saved job to fold into this one, read on the server
+    const fold = folding && folding.id !== of.id ? { id: folding.id, title: folding.title, squares: folding.squares } : undefined;
+    if (!talk) return <JobChat key={`job-${info.id}`} draft={null} job={info} seed={{ kind: "job", map, turns: [opening(JOB_LINE)] }} picks={[]} total={0} chips={START_CHIPS} menu={menu} caps={caps} say={say} fold={fold} />;
     const t = talk.turns;
     const isSaved = (x?: ChatTurn) => x?.role === "note" && x.text.startsWith(SAVED_LINE);
     const turns = [
@@ -58,7 +60,7 @@ export default async function NewJob({ searchParams }: { searchParams: Promise<{
       ...t,
       ...(isSaved(t[t.length - 1]) ? [opening(JOB_LINE)] : []),
     ];
-    return <JobChat key={`job-${info.id}-${talk.id}`} draft={{ id: talk.id, turns, map, left: [] }} job={info} startLive={map} picks={[]} total={0} chips={START_CHIPS} menu={menu} caps={caps} say={say} />;
+    return <JobChat key={`job-${info.id}-${talk.id}`} draft={{ id: talk.id, turns, map, left: [] }} job={info} startLive={map} picks={[]} total={0} chips={START_CHIPS} menu={menu} caps={caps} say={say} fold={fold} />;
   }
   if (draft) return <JobChat key={`draft-${draft.id}`} draft={{ id: draft.id, turns: draft.turns, map: readMap(draft.map, jobCatalog()).map, left: draft.left }} picks={[]} total={0} chips={START_CHIPS} menu={menu} caps={caps} />;
   const from = readLibraryId(q.from);
