@@ -1,5 +1,5 @@
 import { settings } from "@/core/settings";
-import { orgDate } from "@/core/tz";
+import { orgDate, orgTz } from "@/core/tz";
 import "server-only";
 // The tool list (docs/agent-builder.md): every ability an agent built in the app can be given.
 // Read and Calculate tools are built from code the four agents already use (slice 1). Report and
@@ -23,6 +23,7 @@ import { cleanFileName, sizeWords, DESK_CAPS } from "@/core/desk-rules";
 
 import { agentNames } from "@/core/org";
 import { burnRate } from "@/core/money";
+import { moneyByMonth, txnDay } from "@/core/money-month-rules";
 import { collectionFacts, type CollectionFacts, type ShopifyCollectionResult } from "@/core/product-facts-rules";
 import { callMcpTool } from "@/integrations/mcp";
 import { mercuryCash, mercuryCategories, mercuryTransactions } from "@/integrations/mercury";
@@ -66,9 +67,9 @@ import { ordersBetween } from "@/integrations/shopify/orders";
 import { stripeBalance, stripeCustomers, stripeMoneyIn, stripeOpenInvoices, stripeSubscriptions } from "@/integrations/stripe";
 import { INVOICE_CURRENCIES, INVOICE_LIMITS, MAX_INVOICE_USD, STRIPE_PERIODS, invoiceCents, type InvoiceLine, type StripePeriod } from "@/core/stripe-rules";
 import type { Ga4Period } from "@/core/ga4-rules";
-import { REPORT_PERIODS } from "@/core/mcp-rules";
+import { REPORT_PERIODS, scrubSecrets } from "@/core/mcp-rules";
 import type { Param, Pick, ReportInput, ToolDef, ToolResult } from "./types";
-import { ANALYTICS, CALENDAR, CALENDAR_HOLDS, EMAIL, MAILCHIMP, MAILCHIMP_DRAFTS, WOO, WOO_NOTES, HUBSPOT, HUBSPOT_DEALS, APOLLO, META, META_PAUSES, INSTAGRAM, TIKTOK, GITHUB, GMAIL, GMAIL_READ, KLAVIYO, MERCURY, NOTION, QUICKBOOKS, SHOPIFY, SQUARE, STRIPE, SUPABASE, daysParam, usd } from "./shared";
+import { ANALYTICS, CALENDAR, CALENDAR_HOLDS, EMAIL, MAILCHIMP, MAILCHIMP_DRAFTS, WOO, WOO_NOTES, HUBSPOT, HUBSPOT_DEALS, APOLLO, META, META_PAUSES, INSTAGRAM, TIKTOK, GITHUB, GMAIL, GMAIL_READ, KLAVIYO, MERCURY, NOTION, QUICKBOOKS, SHOPIFY, SQUARE, STRIPE, SUPABASE, atCap, daysParam, usd } from "./shared";
 import { qboExpenseAccounts, qboProfitLoss, qboReceivables, qboUncategorized, qboUnpaidBills } from "@/integrations/quickbooks";
 import { squareAppointments, squareCustomers, squareLocations, squareOpenInvoices, squarePayments } from "@/integrations/square";
 import { MAX_BOOKING_DAYS, MAX_DAYS as SQ_MAX_DAYS, MAX_ROWS as SQ_MAX_ROWS, SQUARE_INVOICE } from "@/core/square-rules";
@@ -79,13 +80,29 @@ import { reportParts } from "@/core/run-brief-rules";
 import { openCounts } from "@/core/shopify-rules";
 import { openOrders, recentOrders } from "@/integrations/shopify/orders";
 import { stockLevels, variantStock } from "@/integrations/shopify/stock";
-import { LOW_DAYS, STOCK_WINDOW_DAYS, daysOfStock, lowDays, soldByVariant } from "@/core/stock-rules";
+import { LOW_DAYS, MAX_STOCK_ROWS, STOCK_WINDOW_DAYS, daysOfStock, lowDays, soldByVariant } from "@/core/stock-rules";
 import { productCopy } from "@/integrations/shopify/copy";
 import { ordersToShip } from "@/integrations/shopify/ship";
 import { discountCodes } from "@/integrations/shopify/discounts";
 import { ordersToRefund } from "@/integrations/shopify/refunds";
 import { BROWSER_TOOL } from "@/core/browser-rules";
 import { BROWSER_SUBMIT, BROWSER_SUBMIT_GRANT, FORM_LIMITS, formPreview, type FormArgs, type FormField } from "@/core/browser-form-rules";
+
+/** The text of one PDF on an email, read in code, or which part failed; the reason is logged, with no mail in it. */
+async function mailPdf(gmail: GmailReader, messageId: string, attachmentId: string): Promise<{ text: string | null; failed?: "fetch" }> {
+  let bytes: Buffer;
+  try { bytes = await gmail.attachment(messageId, attachmentId); } catch (e) {
+    console.warn("[gmail] an email's PDF couldn't be downloaded:", scrubSecrets(e instanceof Error ? e.message : String(e)).slice(0, 200));
+    return { text: null, failed: "fetch" };
+  }
+  try {
+    const { extractText, getDocumentProxy } = await import("unpdf");
+    return { text: (await extractText(await getDocumentProxy(new Uint8Array(bytes)), { mergePages: true })).text };
+  } catch (e) {
+    console.warn("[gmail] an email's PDF couldn't be opened:", e instanceof Error ? e.name : "error");
+    return { text: null };
+  }
+}
 
 const LEAD_TYPES = ["cafe", "restaurant", "office", "grocery", "other"] as const;
 const html = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -113,10 +130,13 @@ const TOOLS_LIST: ToolDef[] = [
     run: async () => { const cash = await mercuryCash(); const numbers: Record<string, number> = cash == null ? {} : { cash_usd: cash }; return { data: { cashUsd: cash }, numbers }; },
   },
   {
-    id: "mercury_charges", label: "Charges", detail: "Settled money in and out over a window: date, merchant, amount, category. Merchant names come from outside, so they are untrusted",
-    kind: "read", group: "mercury", params: [daysParam(30, 90, "How many days back.")], trusted: false, needs: MERCURY, costUsd: 0,
+    id: "mercury_charges", label: "Charges", detail: "Settled money in and out over a window: date, merchant, amount, category, plus money out and in added up for each calendar month (moves between the business's own accounts left out) and by category. Merchant names come from outside, so they are untrusted",
+    kind: "read", group: "mercury", params: [daysParam(30, 90, "How many days back. For a whole month's total, go back at least to its first day.")], trusted: false, needs: MERCURY, costUsd: 0,
     run: async ({ days }) => {
-      const txns = await mercuryTransactions((await orgDate(Number(days))), (await orgDate(0)));
+      const [tz, start, today] = await Promise.all([orgTz(), orgDate(Number(days)), orgDate(0)]);
+      const txns = await mercuryTransactions(start, today);
+      // over every transaction in the window, not only the rows shown
+      const byMonth = moneyByMonth(txns.map((t) => ({ date: txnDay(t.postedAt ?? t.createdAt, tz), amount: t.amount, kind: t.kind, category: t.categoryData?.name ?? t.categoryName })), start, today);
       const shown = txns.slice(-200);
       // charges that already have a category proposal (waiting, applied or rejected), so it isn't asked twice
       const proposed = new Set<string>();
@@ -126,11 +146,11 @@ const TOOLS_LIST: ToolDef[] = [
       } catch { /* the gateway tables are optional for reading charges */ }
       const picks: Record<string, Pick> = {};
       const rows = shown.map((t, i) => {
-        const date = (t.postedAt ?? t.createdAt ?? "").slice(0, 10), merchant = t.counterpartyNickname || t.counterpartyName || t.bankDescription || "?";
+        const date = txnDay(t.postedAt ?? t.createdAt, tz), merchant = t.counterpartyNickname || t.counterpartyName || t.bankDescription || "?";
         picks[`c${i + 1}`] = { kind: "charge", id: t.id, label: `${merchant.slice(0, 60)} · ${usd(t.amount)} · ${date}` };
         return { pick: `c${i + 1}`, date, merchant, amountUsd: t.amount, kind: t.kind ?? null, category: t.categoryData?.name ?? t.categoryName ?? null, merchantType: t.mercuryCategory ?? null, memo: t.note ?? null, ...(proposed.has(t.id) ? { categoryProposed: true } : {}) };
       });
-      return { data: { days: Number(days), shown: rows.length, of: txns.length, charges: rows }, numbers: { transactions: txns.length }, picks };
+      return { data: { days: Number(days), shown: rows.length, of: txns.length, byMonth, note: "byMonth is added up in code over every transaction from its from day to its to day, without moves between the business's own accounts: use it for totals.", charges: rows }, numbers: { transactions: txns.length }, picks };
     },
   },
 
@@ -141,7 +161,7 @@ const TOOLS_LIST: ToolDef[] = [
       const cats = await mercuryCategories();
       const picks: Record<string, Pick> = {};
       const rows = cats.slice(0, 300).map((c, i) => { picks[`k${i + 1}`] = { kind: "category", id: c.id, label: c.name }; return { pick: `k${i + 1}`, name: c.name }; });
-      return { data: { categories: rows }, numbers: { categories: cats.length }, picks };
+      return { data: { categories: rows, shown: rows.length, of: cats.length }, numbers: { categories: cats.length }, picks };
     },
   },
 
@@ -196,7 +216,7 @@ const TOOLS_LIST: ToolDef[] = [
           customer: o.customer ? { pick: customer, orders: Number(o.customer.numberOfOrders), tags: o.customer.tags } : null,
         };
       });
-      return { data: { days: Number(days), orders: rows }, numbers: { orders: rows.length, customers: custPick.size }, picks };
+      return { data: { days: Number(days), orders: rows, ...atCap(orders.length, 50) }, numbers: { orders: rows.length, customers: custPick.size }, picks };
     },
   },
   {
@@ -213,14 +233,14 @@ const TOOLS_LIST: ToolDef[] = [
     id: "shopify_stock_levels", label: "Stock levels", detail: "Stock of tracked items in active products, by location (up to 200 rows): product and variant, SKU, available and on hand. No customer data. Each row has a pick code a stock change can name",
     kind: "read", group: "shopify", params: [], trusted: true, needs: SHOPIFY, costUsd: 0,
     run: async () => {
-      const levels = await stockLevels();
+      const { rows: levels, more } = await stockLevels();
       const picks: Record<string, Pick> = {};
       const rows = levels.map((l, i) => {
         // the pick carries the count the change is staged against, so the model never supplies it
         picks[`st${i + 1}`] = { kind: "stock", id: `${stockTargetOf(l.item, l.location)}|${l.available}`, label: `${l.name} at ${l.locationName}` };
         return { pick: `st${i + 1}`, item: l.name, sku: l.sku, location: l.locationName, available: l.available, on_hand: l.onHand };
       });
-      return { data: { rows }, numbers: { rows: rows.length, units_available: levels.reduce((n, l) => n + Math.max(0, l.available), 0) }, picks };
+      return { data: { rows, truncated: more }, numbers: { rows: rows.length, units_available: levels.reduce((n, l) => n + Math.max(0, l.available), 0) }, picks };
     },
   },
   {
@@ -242,7 +262,7 @@ const TOOLS_LIST: ToolDef[] = [
         return { pick: `pc${i + 1}`, title: p.title, type: p.type, vendor: p.vendor, tags: p.tags, description: clip(p.description, COPY_SHOWN), description_chars: p.description.length, seo_title: p.seoTitle, seo_description: p.seoDescription };
       });
       const types = type && !rows.length ? [...new Set(all.map((x) => x.type).filter(Boolean))].slice(0, 20) : null;
-      return { data: { products: rows, ...(types ? { types } : {}), note: "A new text may state only numbers and certification words already in that product's data here." }, numbers: { products: rows.length }, picks };
+      return { data: { products: rows, ...atCap(all.length, 50), ...(types ? { types } : {}), note: "A new text may state only numbers and certification words already in that product's data here." }, numbers: { products: rows.length }, picks };
     },
   },
   {
@@ -258,7 +278,7 @@ const TOOLS_LIST: ToolDef[] = [
           ? { order: o.name, date: o.createdAt?.slice(0, 10) ?? null, cannot_mark_here: o.not }
           : { pick: `sh${i + 1}`, order: o.name, date: o.createdAt?.slice(0, 10) ?? null, items_left: o.items, ships_from: o.from };
       });
-      return { data: { orders: rows, note: "A tracking number must come from the owner or a carrier label, never be made up." }, numbers: { orders: rows.length, can_mark: Object.keys(picks).length }, picks };
+      return { data: { orders: rows, ...atCap(list.length, 50), note: "A tracking number must come from the owner or a carrier label, never be made up." }, numbers: { orders: rows.length, can_mark: Object.keys(picks).length }, picks };
     },
   },
   {
@@ -275,7 +295,7 @@ const TOOLS_LIST: ToolDef[] = [
         picks[`rf${i + 1}`] = { kind: "refund", label: `Order ${o.name}`, id: JSON.stringify({ o: o.id, rb: o.refundedCents, full: o.fullCents, lines: o.items.map((l) => ({ id: l.id, name: l.name, q: l.left, u: l.unitCents })) }) };
         return { pick: `rf${i + 1}`, order: o.name, date, total: usd(o.totalCents / 100), refunded_so_far: usd(o.refundedCents / 100), whole_order_refund: usd(o.fullCents / 100), items: o.items.map((l, n) => ({ item: n + 1, name: l.name, refundable: l.left, each_with_tax: usd(l.unitCents / 100) })) };
       });
-      return { data: { orders: rows, note: `A refund goes back to the original payment, at most $${REFUND_LIMITS.perRefund} each and $${REFUND_LIMITS.monthly} a month (the owner may set lower caps).` }, numbers: { orders: rows.length, can_refund: Object.keys(picks).length }, picks };
+      return { data: { orders: rows, ...atCap(list.length, 50), note: `A refund goes back to the original payment, at most $${REFUND_LIMITS.perRefund} each and $${REFUND_LIMITS.monthly} a month (the owner may set lower caps).` }, numbers: { orders: rows.length, can_refund: Object.keys(picks).length }, picks };
     },
   },
   {
@@ -286,7 +306,7 @@ const TOOLS_LIST: ToolDef[] = [
       const list = await discountCodes();
       const live = list.filter((d) => d.status === "active" || d.status === "scheduled");
       const rows = (which === "all" ? list : live).map((d) => ({ code: d.code, title: d.title, kind: d.kind, status: d.status, starts: d.starts, ends: d.ends, off: d.off, use_limit: d.usesLimit, used: d.used, made_by_agent: d.byAgent }));
-      return { data: { codes: rows, note: `A new code needs its own code text. At most ${DISCOUNT_LIMITS.live} agent-made codes can be live at once.` }, numbers: { codes: rows.length, live: live.length, agent_live: live.filter((d) => d.byAgent).length }, picks: {} };
+      return { data: { codes: rows, ...atCap(list.length, 100), note: `A new code needs its own code text. At most ${DISCOUNT_LIMITS.live} agent-made codes can be live at once.` }, numbers: { codes: rows.length, live: live.length, agent_live: live.filter((d) => d.byAgent).length }, picks: {} };
     },
   },
   {
@@ -431,7 +451,7 @@ const TOOLS_LIST: ToolDef[] = [
       const shown = rows.slice(0, REVIEW_MAX);
       const names = await agentNames([...new Set(shown.map((r) => String(r.agent_id)))]);
       return {
-        data: { drafts: shown.map((r) => ({ from: names[String(r.agent_id)] ?? "an agent", kind: KIND[r.tool], decided: String(r.decided_at).slice(0, 10), status: r.status, ...(r.status === "rejected" && r.reject_reason ? { reason: String(r.reject_reason).slice(0, 200) } : {}), words: wordsOf(r.preview) })), ...(rows.length > shown.length ? { note: `${rows.length - shown.length} older ones not shown.` } : {}) },
+        data: { drafts: shown.map((r) => ({ from: names[String(r.agent_id)] ?? "an agent", kind: KIND[r.tool], decided: String(r.decided_at).slice(0, 10), status: r.status, ...(r.status === "rejected" && r.reject_reason ? { reason: String(r.reject_reason).slice(0, 200) } : {}), words: wordsOf(r.preview) })), shown: shown.length, of: rows.length, ...(rows.length > shown.length ? { note: `${rows.length - shown.length} older ones not shown.` } : {}) },
         numbers: { drafts_decided: rows.length, drafts_approved: rows.filter((r) => r.status === "approved").length, drafts_edited: rows.filter((r) => r.status === "edited").length, drafts_rejected: rows.filter((r) => r.status === "rejected").length },
       };
     },
@@ -488,7 +508,7 @@ const TOOLS_LIST: ToolDef[] = [
       // the list a campaign goes to is named by pick code: its id comes from Klaviyo here, never from the model
       const picks: Record<string, Pick> = {};
       const rows = lists.slice(0, 200).map((l, i) => { picks[`l${i + 1}`] = { kind: "list", id: l.id, label: l.name.slice(0, 80) || l.id }; return { pick: `l${i + 1}`, ...l }; });
-      return { data: { lists: rows }, numbers: { lists: lists.length }, picks };
+      return { data: { lists: rows, ...atCap(lists.length, 100) }, numbers: { lists: lists.length }, picks };
     },
   },
   {
@@ -520,7 +540,7 @@ const TOOLS_LIST: ToolDef[] = [
     run: async () => {
       const [lists, f, metrics] = await Promise.all([klaviyoLists(), klaviyoFlows(), klaviyoMetricNames()]);
       const numbers = klaviyoSetupNumbers(lists.length, f.flows, metrics, f.more);
-      return { data: { ...numbers, flows_list: f.flows.filter((x) => !x.archived).slice(0, 60).map(({ name, status, trigger }) => ({ name, status, trigger })) }, numbers };
+      return { data: { ...numbers, flows_list: f.flows.filter((x) => !x.archived).slice(0, 60).map(({ name, status, trigger }) => ({ name, status, trigger })), truncated: f.more || f.flows.filter((x) => !x.archived).length > 60 }, numbers };
     },
   },
   {
@@ -536,7 +556,7 @@ const TOOLS_LIST: ToolDef[] = [
       { name: "period", type: "enum", options: REPORT_PERIODS, default: "last_30_days", description: "How far back to look, through yesterday." },
       { name: "limit", type: "number", integer: true, optional: true, description: "How many pages, 1 to 20 (10 if left out)." },
     ],
-    run: async (p) => { const r = await ga4TopPages(String(p.period) as Ga4Period, Number(p.limit ?? 10)); return { data: r, numbers: { page_views_listed: r.page_views_listed, pages_listed: r.pages.length } }; },
+    run: async (p) => { const r = await ga4TopPages(String(p.period) as Ga4Period, Number(p.limit ?? 10)); return { data: { ...r, ...atCap(r.pages.length, Number(p.limit ?? 10)) }, numbers: { page_views_listed: r.page_views_listed, pages_listed: r.pages.length } }; },
   },
   {
     id: "analytics_channels", label: "Where visits come from", detail: "Sessions and key events by Google’s own channel groups (organic search, direct, email, paid social and so on) in a period, from Google Analytics, with key events per 100 sessions worked out in code",
@@ -545,7 +565,7 @@ const TOOLS_LIST: ToolDef[] = [
       { name: "period", type: "enum", options: REPORT_PERIODS, default: "last_30_days", description: "How far back to look, through yesterday." },
       { name: "limit", type: "number", integer: true, optional: true, description: "How many channels, 1 to 20 (10 if left out)." },
     ],
-    run: async (p) => { const r = await ga4Channels(String(p.period) as Ga4Period, Number(p.limit ?? 10)); return { data: r, numbers: { sessions_listed: r.sessions_listed } }; },
+    run: async (p) => { const r = await ga4Channels(String(p.period) as Ga4Period, Number(p.limit ?? 10)); return { data: { ...r, ...atCap(r.channels.length, Number(p.limit ?? 10)) }, numbers: { sessions_listed: r.sessions_listed } }; },
   },
   {
     // card 281 (docs/setup-check.md): how the account is set up, for the setup check. Account text is untrusted.
@@ -565,12 +585,12 @@ const TOOLS_LIST: ToolDef[] = [
     params: [{ name: "low", type: "int", min: LOW_DAYS.min, max: LOW_DAYS.max, default: LOW_DAYS.start, description: "List items with fewer days of stock left than this." }],
     run: async (p) => {
       const low = lowDays(p.low);
-      const [stock, orders] = await Promise.all([variantStock(), ordersBetween(await orgDate(STOCK_WINDOW_DAYS), await orgDate(0))]);
+      const [{ rows: stock, more }, orders] = await Promise.all([variantStock(), ordersBetween(await orgDate(STOCK_WINDOW_DAYS), await orgDate(0))]);
       const sold = soldByVariant(orders.flatMap((o) => o.lineItems.nodes.map((l) => ({ variant: l.variant?.id ?? null, quantity: l.quantity }))));
       const r = daysOfStock(stock, sold, { low });
       const numbers = { items_counted: r.counted, items_selling: r.selling, running_low: r.rows.length, out_of_stock: r.rows.filter((x) => x.days_left === 0).length };
       const note = !stock.length ? "No tracked items in active products, so there is nothing to count." : !r.rows.length ? `Nothing runs out within ${low} days at the last ${STOCK_WINDOW_DAYS} days' rate.` : null;
-      return { data: { low_days: low, window_days: STOCK_WINDOW_DAYS, rows: r.rows, note }, numbers };
+      return { data: { low_days: low, window_days: STOCK_WINDOW_DAYS, rows: r.rows, truncated: more || r.rows.length >= MAX_STOCK_ROWS, note }, numbers };
     },
   },
   {
@@ -607,7 +627,7 @@ const TOOLS_LIST: ToolDef[] = [
     id: "stripe_open_invoices", label: "Unpaid Stripe invoices", detail: "Open invoices in Stripe, most overdue first: invoice number, customer, amount still owed, due date and days late (worked out in code). Customer names come from outside, so they are untrusted",
     kind: "read", group: "stripe", trusted: false, needs: STRIPE, costUsd: 0,
     params: [{ name: "limit", type: "number", integer: true, optional: true, description: "How many invoices, 1 to 25 (10 if left out)." }],
-    run: async (p) => { const r = await stripeOpenInvoices(Number(p.limit ?? 10)); return { data: { invoices: r.invoices, open: r.open, overdue: r.overdue, overdue_amount: r.overdue_amount }, numbers: { stripe_open_invoices: r.open, stripe_overdue_invoices: r.overdue } }; },
+    run: async (p) => { const r = await stripeOpenInvoices(Number(p.limit ?? 10)); return { data: { invoices: r.invoices, shown: r.invoices.length, of: r.open, open: r.open, truncated: r.truncated, overdue: r.overdue, overdue_amount: r.overdue_amount }, numbers: { stripe_open_invoices: r.open, stripe_overdue_invoices: r.overdue } }; },
   },
   {
     id: "stripe_customers", label: "Stripe customers", detail: "The business's most recent Stripe customers, each with a pick so an invoice can name one. Names come from outside, so they are untrusted",
@@ -617,7 +637,7 @@ const TOOLS_LIST: ToolDef[] = [
       const r = await stripeCustomers(Number(p.limit ?? 10));
       const picks: Record<string, Pick> = {};
       const rows = r.customers.map((c, i) => { picks[`s${i + 1}`] = { kind: "stripe_customer", id: c.id, label: c.label }; return { pick: `s${i + 1}`, name: c.label, currency: c.currency }; });
-      return { data: { customers: rows }, numbers: { customers_listed: rows.length }, picks };
+      return { data: { customers: rows, ...atCap(rows.length, Number(p.limit ?? 10)) }, numbers: { customers_listed: rows.length }, picks };
     },
   },
   {
@@ -629,7 +649,7 @@ const TOOLS_LIST: ToolDef[] = [
       const picks: Record<string, Pick> = {};
       const deals = r.deals.map((d, i) => { picks[`d${i + 1}`] = { kind: "deal", id: d.id, label: `${d.name || d.id} · ${d.stage} · ${d.pipeline}` }; const { stageId: _s, ...rest } = d; void _s; return { pick: `d${i + 1}`, ...rest }; });
       const stages = r.stage_ids.map((s, i) => { picks[`s${i + 1}`] = { kind: "stage", id: s.id, label: `${s.pipeline} · ${s.stage}` }; return { pick: `s${i + 1}`, stage: s.stage, pipeline: s.pipeline }; });
-      return { data: { deals, by_stage: r.stages, stages, totals: r.totals, truncated: r.truncated }, numbers: r.totals, picks };
+      return { data: { deals, by_stage: r.stages, stages, totals: r.totals, shown: deals.length, of: r.totals.open_deals, truncated: r.truncated }, numbers: r.totals, picks };
     },
   },
   {
@@ -732,7 +752,7 @@ const TOOLS_LIST: ToolDef[] = [
         return { ...(a.status === "ACTIVE" ? { pick: `a${i + 1}` } : {}), ...a, over_target: over };
       });
       const overActive = ads.filter((a) => a.status === "ACTIVE" && a.over_target).length;
-      return { data: { account: r.account, currency: r.currency, period: r.period, result, target, ads, totals: { ...r.totals, active_over_target: overActive }, truncated: r.truncated }, numbers: { ads: r.totals.ads, active_ads: r.totals.active_ads, spend: r.totals.spend, results: r.totals.results, active_over_target: overActive, ...(r.totals.cost_per_result === null ? {} : { cost_per_result: r.totals.cost_per_result }), ...(target === null ? {} : { target }) }, picks };
+      return { data: { account: r.account, currency: r.currency, period: r.period, result, target, ads, totals: { ...r.totals, active_over_target: overActive }, shown: ads.length, of: r.totals.ads, truncated: r.truncated }, numbers: { ads: r.totals.ads, active_ads: r.totals.active_ads, spend: r.totals.spend, results: r.totals.results, active_over_target: overActive, ...(r.totals.cost_per_result === null ? {} : { cost_per_result: r.totals.cost_per_result }), ...(target === null ? {} : { target }) }, picks };
     },
   },
   {
@@ -744,14 +764,14 @@ const TOOLS_LIST: ToolDef[] = [
       // the order a note goes on is named by pick code: its id comes from the store here, never from the model
       const picks: Record<string, Pick> = {};
       const orders = r.orders.map((o, i) => { picks[`o${i + 1}`] = { kind: "order", id: String(o.id), label: `#${o.number} · ${o.total} ${o.currency} · ${o.date.slice(0, 10)} · ${o.status}` }; return { pick: `o${i + 1}`, ...o }; });
-      return { data: { ...r, orders }, numbers: r.totals, picks };
+      return { data: { ...r, orders, ...atCap(orders.length, 50), cut_lists: r.best_sellers.length >= 10 ? ["best_sellers"] : [] }, numbers: r.totals, picks };
     },
   },
   {
     id: "woo_low_stock", label: "WooCommerce low stock", detail: "Products the business’s WooCommerce store tracks stock for that are at or below a level, or out of stock, lowest first",
     kind: "read", group: "woo", trusted: false, needs: WOO, costUsd: 0,
     params: [{ name: "at_or_below", type: "int", min: 0, max: 1000, default: 5, description: "Stock level at or below which a product is listed." }],
-    run: async (p) => { const r = await wooLowStock(Number(p.at_or_below)); return { data: r, numbers: { low_stock_products: r.products.length } }; },
+    run: async (p) => { const r = await wooLowStock(Number(p.at_or_below)); return { data: { ...r, ...atCap(r.products.length, 50) }, numbers: { low_stock_products: r.products.length } }; },
   },
   {
     id: "mailchimp_audiences", label: "Mailchimp audiences", detail: "Every audience in the business’s Mailchimp with its member count, unsubscribes and campaigns sent. Each carries a pick, so Draft a Mailchimp campaign can name one. Names were typed in Mailchimp, so they are untrusted",
@@ -761,7 +781,7 @@ const TOOLS_LIST: ToolDef[] = [
       // the audience a campaign goes to is named by pick code: its id comes from Mailchimp here, never from the model
       const picks: Record<string, Pick> = {};
       const audiences = r.audiences.map((a, i) => { picks[`a${i + 1}`] = { kind: "audience", id: a.id, label: a.name || a.id }; return { pick: `a${i + 1}`, ...a }; });
-      return { data: { audiences }, numbers: { audiences: audiences.length, members: r.members }, picks };
+      return { data: { audiences, ...atCap(audiences.length, 100) }, numbers: { audiences: audiences.length, members: r.members }, picks };
     },
   },
   {
@@ -773,13 +793,13 @@ const TOOLS_LIST: ToolDef[] = [
     id: "mailchimp_results", label: "Mailchimp campaign results", detail: "Mailchimp campaigns sent in a period: sent, opens, clicks, unsubscribes, orders and revenue, each with rates per 100 sent and totals worked out in code. Subjects can quote anyone, so they are untrusted",
     kind: "read", group: "mailchimp", trusted: false, needs: MAILCHIMP, costUsd: 0,
     params: [{ name: "period", type: "enum", options: REPORT_PERIODS, default: "last_90_days", description: "How far back to look." }],
-    run: async (p) => { const r = await mailchimpCampaigns(String(p.period) as McPeriod); return { data: r, numbers: r.totals }; },
+    run: async (p) => { const r = await mailchimpCampaigns(String(p.period) as McPeriod); return { data: { ...r, ...atCap(r.campaigns.length, 100) }, numbers: r.totals }; },
   },
   {
     id: "calendar_week", label: "The week ahead", detail: "Events on the business’s Google Calendar for the next days: each one’s time, a short title and how many guests (never their addresses), with meetings, hours in meetings and the busiest day counted in code. Titles come from whoever sent the invite, so they are untrusted",
     kind: "read", group: "calendar", trusted: false, needs: CALENDAR, costUsd: 0,
     params: [{ name: "days", type: "int", min: 1, max: CAL.days, default: 7, description: "How many days ahead, from now." }],
-    run: async (p) => { const r = await calendarWeek(Number(p.days)); return { data: r, numbers: r.totals }; },
+    run: async (p) => { const r = await calendarWeek(Number(p.days)); return { data: { ...r, ...atCap(r.events.length, 250) }, numbers: r.totals }; },
   },
   {
     id: "calendar_free_time", label: "Free time", detail: "Free slots of 30 minutes or more in working hours on the business’s Google Calendar for the next days, worked out in code in the calendar’s own time zone. Each slot carries a pick, so Hold time on the calendar can name one",
@@ -794,7 +814,7 @@ const TOOLS_LIST: ToolDef[] = [
       // the time a hold takes is named by pick code: it comes from the calendar here, never from the model
       const picks: Record<string, Pick> = {};
       const slots = r.slots.map((s, i) => { picks[`s${i + 1}`] = { kind: "slot", id: `${s.start}/${s.end}`, label: s.label }; return { pick: `s${i + 1}`, ...s }; });
-      return { data: { time_zone: r.time_zone, slots }, numbers: { free_slots: slots.length, free_minutes: slots.reduce((n, s) => n + s.minutes, 0) }, picks };
+      return { data: { time_zone: r.time_zone, slots, ...atCap(slots.length, r.max_slots) }, numbers: { free_slots: slots.length, free_minutes: slots.reduce((n, s) => n + s.minutes, 0) }, picks };
     },
   },
   {
@@ -816,7 +836,7 @@ const TOOLS_LIST: ToolDef[] = [
         if (pick) picks[pick] = { kind: "lead", id: r.id, label: `${String(r.business).slice(0, 80)} <${r.email}>` };
         return { ...(pick ? { pick } : {}), business: r.business, domain: r.domain, city: r.city, stage: r.stage, hasEmail: !!r.email, ...(r.email && r.email_source === "apollo" ? { emailFrom: "Apollo" } : {}), fit: r.fit_score, added: String(r.created_at).slice(0, 10) };
       });
-      return { data: { leads: rows }, numbers: { leads_total: rows.length, leads_new: rows.filter((r) => r.stage === "new").length }, picks };
+      return { data: { leads: rows, ...atCap(rows.length, 300) }, numbers: { leads_total: rows.length, leads_new: rows.filter((r) => r.stage === "new").length }, picks };
     },
   },
   {
@@ -880,7 +900,7 @@ const TOOLS_LIST: ToolDef[] = [
       const since = new Date(Date.now() - Number(days) * 864e5).toISOString();
       const { data, error } = await db().from("wholesale_leads").select("business, city, type, fit_score, stage, created_at").gte("created_at", since).order("created_at", { ascending: false }).limit(100);
       if (error) throw new Error(error.message);
-      return { data: data ?? [], numbers: { leads: data?.length ?? 0 } };
+      return { data: { leads: data ?? [], ...atCap(data?.length ?? 0, 100) }, numbers: { leads: data?.length ?? 0 } };
     },
   },
 
@@ -1055,7 +1075,7 @@ const TOOLS_LIST: ToolDef[] = [
         const got = await Promise.all(ids.slice(i, i + MAIL_LIMITS.parallel).map((id) => gmail.read(id, 1000)));
         rows.push(...got.map(searchRow));
       }
-      return { data: { query: q.q, found: rows.length, emails: rows, ...(rows.length ? {} : { note: "Nothing in the mailbox matches this search." }) }, numbers: { emails_found: rows.length } };
+      return { data: { query: q.q, found: rows.length, emails: rows, ...atCap(ids.length, Number(p.max ?? 10)), ...(rows.length ? {} : { note: "Nothing in the mailbox matches this search." }) }, numbers: { emails_found: rows.length } };
     },
   },
   {
@@ -1067,11 +1087,8 @@ const TOOLS_LIST: ToolDef[] = [
       const gmail = await GmailReader.open();
       const m = await gmail.read(String(p.id), 20000);
       const pdfs = await Promise.all(pdfsToRead(m.attachments).map(async (a) => {
-        try {
-          const { extractText, getDocumentProxy } = await import("unpdf");
-          const doc = await getDocumentProxy(new Uint8Array(await gmail.attachment(m.id, a.id)));
-          return pdfText(a.filename, (await extractText(doc, { mergePages: true })).text);
-        } catch { return pdfText(a.filename, null); }
+        const got = await mailPdf(gmail, m.id, a.id);
+        return pdfText(a.filename, got.text, got.failed);
       }));
       return { data: mailView(m, pdfs) };
     },
@@ -1096,13 +1113,8 @@ const TOOLS_LIST: ToolDef[] = [
           const m = await gmail.read(id, 20000);
           // the bill's own PDF often holds the amount and due date: its text is read in code, like Read an email's
           const pdf = pdfsToRead(m.attachments)[0];
-          let pdfWords = "";
-          if (pdf) {
-            try {
-              const { extractText, getDocumentProxy } = await import("unpdf");
-              pdfWords = (await extractText(await getDocumentProxy(new Uint8Array(await gmail.attachment(m.id, pdf.id))), { mergePages: true })).text.slice(0, MAIL_LIMITS.pdfText);
-            } catch { /* a PDF that can't be read leaves the email's own words */ }
-          }
+          // a PDF that can't be read leaves the email's own words
+          const pdfWords = pdf ? ((await mailPdf(gmail, m.id, pdf.id)).text ?? "").slice(0, MAIL_LIMITS.pdfText) : "";
           const from = senderOf(m.from);
           return { id: m.id, from: from.name, domain: from.domain, subject: scrubMail(m.subject).slice(0, 200), date: m.date, text: scrubMail(`${m.text}\n${pdfWords}`).slice(0, 20000) };
         })));
@@ -1471,7 +1483,7 @@ const QUICKBOOKS_TOOLS: ToolDef[] = [
     params: [{ name: "period", type: "enum", options: QBO_PERIODS, default: "last_month", description: "Which period." }],
     run: async (p) => {
       const r = await qboProfitLoss(String(p.period) as QboPeriod);
-      return { data: r, numbers: { qbo_income: r.totals.income, qbo_cost_of_goods: r.totals.cost_of_goods, qbo_gross_profit: r.totals.gross_profit, qbo_expenses: r.totals.expenses, qbo_net_income: r.totals.net_income } };
+      return { data: { ...r, ...atCap(r.expense_lines.length, QBO_MAX_ROWS) }, numbers: { qbo_income: r.totals.income, qbo_cost_of_goods: r.totals.cost_of_goods, qbo_gross_profit: r.totals.gross_profit, qbo_expenses: r.totals.expenses, qbo_net_income: r.totals.net_income } };
     },
   },
   {
@@ -1489,7 +1501,7 @@ const QUICKBOOKS_TOOLS: ToolDef[] = [
         picks[`q${i + 1}`] = { kind: "qbo_expense", id: `${l.purchaseId}:${l.lineId}`, label };
         return { pick: `q${i + 1}`, date: l.date, payee: l.payee, amount: l.amount, currency: l.currency, description: l.description, paid_from: l.paid_from };
       });
-      return { data: { lines: rows, count: r.count, total: r.total, more_than_read: r.cut }, numbers: { qbo_uncategorized: r.count, qbo_uncategorized_total: r.total }, picks };
+      return { data: { lines: rows, shown: rows.length, of: r.count, count: r.count, total: r.total, more_than_read: r.cut }, numbers: { qbo_uncategorized: r.count, qbo_uncategorized_total: r.total }, picks };
     },
   },
   {
@@ -1508,7 +1520,7 @@ const QUICKBOOKS_TOOLS: ToolDef[] = [
     params: [{ name: "limit", type: "int", min: 1, max: QBO_MAX_ROWS, default: 20, description: "How many bills to list." }],
     run: async (p) => {
       const r = await qboUnpaidBills(Number(p.limit ?? 20));
-      return { data: { ...r, more_than_read: r.cut }, numbers: { qbo_bills_open: r.open, qbo_bills_owed: r.owed, qbo_bills_overdue: r.overdue, qbo_bills_overdue_amount: r.overdue_amount, qbo_bills_due_soon: r.due_soon, qbo_bills_due_soon_amount: r.due_soon_amount } };
+      return { data: { ...r, shown: r.bills.length, of: r.open, more_than_read: r.cut }, numbers: { qbo_bills_open: r.open, qbo_bills_owed: r.owed, qbo_bills_overdue: r.overdue, qbo_bills_overdue_amount: r.overdue_amount, qbo_bills_due_soon: r.due_soon, qbo_bills_due_soon_amount: r.due_soon_amount } };
     },
   },
   {
@@ -1527,7 +1539,7 @@ const QUICKBOOKS_TOOLS: ToolDef[] = [
     params: [{ name: "limit", type: "int", min: 1, max: QBO_MAX_ROWS, default: 20, description: "How many customers to list." }],
     run: async (p) => {
       const r = await qboReceivables(Number(p.limit ?? 20));
-      return { data: r, numbers: { qbo_receivables_total: r.totals.total, qbo_receivables_current: r.totals.current, qbo_receivables_over_30: Math.round((r.totals.days_31_60 + r.totals.days_61_90 + r.totals.over_90) * 100) / 100, qbo_receivables_over_90: r.totals.over_90, qbo_receivables_customers: r.customer_count } };
+      return { data: { ...r, shown: r.customers.length, of: r.customer_count }, numbers: { qbo_receivables_total: r.totals.total, qbo_receivables_current: r.totals.current, qbo_receivables_over_30: Math.round((r.totals.days_31_60 + r.totals.days_61_90 + r.totals.over_90) * 100) / 100, qbo_receivables_over_90: r.totals.over_90, qbo_receivables_customers: r.customer_count } };
     },
   },
   {
@@ -1575,7 +1587,7 @@ const SQUARE_TOOLS: ToolDef[] = [
     id: "square_open_invoices", label: "Unpaid Square invoices", detail: "Open invoices across the business's Square locations, most overdue first: number, customer, location, amount still owed, due date and days late (worked out in code). Customer names come from outside, so they are untrusted",
     kind: "read", group: "square", trusted: false, needs: SQUARE, costUsd: 0,
     params: [{ name: "limit", type: "int", min: 1, max: SQ_MAX_ROWS, default: 10, description: "How many invoices to list." }],
-    run: async (p) => { const r = await squareOpenInvoices(Number(p.limit ?? 10)); return { data: { invoices: r.invoices, open: r.open, overdue: r.overdue, overdue_amount: r.overdue_amount }, numbers: { square_open_invoices: r.open, square_overdue_invoices: r.overdue } }; },
+    run: async (p) => { const r = await squareOpenInvoices(Number(p.limit ?? 10)); return { data: { invoices: r.invoices, shown: r.invoices.length, of: r.open, open: r.open, truncated: r.truncated, overdue: r.overdue, overdue_amount: r.overdue_amount }, numbers: { square_open_invoices: r.open, square_overdue_invoices: r.overdue } }; },
   },
   {
     id: "square_appointments", label: "Square appointments", detail: "Bookings in Square Appointments over the last or next 1 to 31 days: booked, cancelled and no-shows by day and by location, minutes booked and the no-show rate, all counted in code. No customer names or contact details",
@@ -1597,7 +1609,7 @@ const SQUARE_TOOLS: ToolDef[] = [
       const r = await squareCustomers(Number(p.limit ?? 10));
       const picks: Record<string, Pick> = {};
       const rows = r.customers.map((c, i) => { picks[`c${i + 1}`] = { kind: "sq_customer", id: c.id, label: c.label }; return { pick: `c${i + 1}`, name: c.label }; });
-      return { data: { customers: rows }, numbers: { customers_listed: rows.length }, picks };
+      return { data: { customers: rows, ...atCap(rows.length, Number(p.limit ?? 10)) }, numbers: { customers_listed: rows.length }, picks };
     },
   },
   {

@@ -147,7 +147,7 @@ assert.ok(/rulesFor\(aps\)/.test(read("app/(room)/inbox/page.tsx")), "the drawn 
 assert.ok(/kind: "fyi", source: "approval"/.test(loader), "drafts still with their lead are FYIs, so they aren't in the red count");
 assert.ok(/alerting\(needs\(/.test(loader), "what was in Needs you and the bell are FYIs (never connect a tool, which is setup)");
 const layout = read("app/(room)/layout.tsx");
-assert.ok(/const waiting = redOfFloor\(floor\);/.test(layout) && /it\.href === INBOX_HREF \? \{ \.\.\.it, count: waiting/.test(layout) && /href: "\/inbox"[^\n]*label: "Inbox"/.test(read("dashboard/nav-rules.ts")) && /<Link href=\{INBOX_HREF\} className="round hp-bell"/.test(layout), "the menu's Inbox and the bell show one red count, from the floor");
+assert.ok(/const waiting = redOfFloor\(counts\);/.test(layout) && /it\.href === INBOX_HREF \? \{ \.\.\.it, count: waiting/.test(layout) && /href: "\/inbox"[^\n]*label: "Inbox"/.test(read("dashboard/nav-rules.ts")) && /<Link href=\{INBOX_HREF\} className="round hp-bell"/.test(layout), "the menu's Inbox and the bell show one red count, from the floor");
 assert.ok(/label: "Feed"/.test(read("dashboard/nav-rules.ts")) && !/label: "(Company|Today|Overview)"/.test(layout + read("dashboard/nav-rules.ts")), "home is the Feed (simpler menu, decided 2026-12-22)");
 assert.ok(!existsSync("dashboard/needs-rules.ts") && !existsSync("scripts/check-interrupts.ts"), "the four-kind filter and its check are gone");
 const pkg = read("package.json");

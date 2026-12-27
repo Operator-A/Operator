@@ -2,14 +2,15 @@
 // Jobs (docs/job-maps.md, slice 1): the parts that need the browser. Start a run (practice or real) with preflight's
 // fixes, stop it, answer your own step, run a blocked step again, and the map editor. Each tap is one server action; the
 // page is redrawn by revalidatePath, never by a refresh from here.
-import { createContext, useContext, useEffect, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
+import { keyOf, settleKeys } from "@/dashboard/step-keys";
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
 import Link from "next/link";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { Toast } from "@/dashboard/components/client";
 import { RULE_CAPS, WHERES, ruleFromAnswer, whereLabel, whereSub, type RememberWhere } from "@/core/rule-page-rules";
 import type { ActionResult } from "@/dashboard/actions";
-import { answerJobStep, answerStepOffer, keepCompareWinner, archiveJobMap, chooseJobPicture, finishJobUpload, startJobUpload, setJobStepLevel, pulseOf, retryJobStep, answerJobAsk, skipJobAsk, saveJobMap, startJobRun, stopJobRun, noteJobStep, pauseJobRun, carryOnJobRun, askJobRun, clearJobLine, makeStartToken, sendStartTest } from "@/dashboard/jobmapActions";
+import { answerJobStep, answerStepOffer, keepCompareWinner, archiveJobMap, chooseJobPicture, finishJobUpload, startJobUpload, setJobStepLevel, retryJobStep, answerJobAsk, skipJobAsk, saveJobMap, startJobRun, stopJobRun, noteJobStep, pauseJobRun, carryOnJobRun, askJobRun, clearJobLine, makeStartToken, sendStartTest } from "@/dashboard/jobmapActions";
 import { LINK_CAPS, exampleCurl, startPath } from "@/core/start-link-rules";
 import type { EditorMenu, EventChoice, ToolGroupView } from "@/dashboard/jobmaps";
 import { hostedToolUse } from "@/dashboard/connectionActions";
@@ -31,6 +32,7 @@ import { JOB_ASK_CAPS, MISSING_WORDS, missingOf, type Missing } from "@/core/job
 import { COORD_CAPS, COORD_START, type CoordSetting } from "@/core/coordinator-rules";
 import { VIDEO_SECONDS, videoCostWords, type VideoSeconds } from "@/core/video-rules";
 import { START_CAPS, type EventStart, type WhenBusy } from "@/core/job-start-rules";
+import { askRefresh, pagePoller } from "@/dashboard/refresh-gate";
 import { ACTION_DONE, ASKS, ASK_WORDS, CLAUDE_DONE, CLAUDE_WAIT_HOURS, TASKS_HREF, PICTURE_DONE, givesPictures, givesWords, PICK_FROM, CALC_OPS, CALC_WORDS, BY_HAND, DEPT_MAX, JOBMAP_CAPS, PULSE_MS, RELOAD_HREF, SHAPES, SHAPE_WORDS, jobDaySet, jobDaysOf, outWords, preflightRows, startWords, withBack, type Ask, type CalcOp, type JobStep, type JobStart, type Problem, type Shape } from "@/core/jobmap-rules";
 import { NOTION_REPORT, afterWords } from "@/core/job-report-rules";
 import { notionPageId } from "@/core/notion-blocks";
@@ -619,7 +621,10 @@ export function StepOffer({ jobId, stepKey, words = ["Allow it", "Keep asking"],
 // ---- The map editor
 
 type Draft = {
-  key?: string; title: string; kind: JobStep["kind"]; goesIn: string; comesOut: string; doneWhen: string; waitsOn: string[];
+  key?: string;
+  /** a new step's own id until the save gives it a key, so "waits on" keeps pointing at the same step when steps are removed or moved */
+  tmp?: string;
+  title: string; kind: JobStep["kind"]; goesIn: string; comesOut: string; doneWhen: string; waitsOn: string[];
   model: string; instructions: string; tools: string[]; action: string; shape: Shape; check: boolean; doer?: string;
   /** If something's missing (jobs unblock slice 2): "" is where the step's kind starts (missingOf) */
   missing: Missing | "";
@@ -1022,11 +1027,13 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
   const [when, setWhen] = useState<JobStart>(st0);
   const [recap, setRecap] = useState<RecapLayout | null>(r0);
   const [coord, setCoord] = useState<CoordSetting>(c0);
-  const [steps, setSteps] = useState<Draft[]>(s0.length ? s0.map((s) => toDraft(s, firstModel, firstPic, firstVid)) : [blank(firstModel, firstPic, firstVid)]);
+  const [steps, setSteps] = useState<Draft[]>(() => (s0.length ? s0.map((s) => toDraft(s, firstModel, firstPic, firstVid)) : [blank(firstModel, firstPic, firstVid)]).map((d, i) => (d.key ? d : { ...d, tmp: `new_${i}_0` })));
   const [busy, start] = useTransition();
   const [toast, setToast] = useState<ActionResult | null>(null);
   const put = (i: number, patch: Partial<Draft>) => setSteps((xs) => xs.map((x, k) => (k === i ? { ...x, ...patch } : x)));
-  const keyOf = (d: Draft, i: number) => d.key ?? `new_${i}`;
+  // a new step gets an id that stays with it, never its place in the list (dashboard/step-keys.ts)
+  const tmpN = useRef(0);
+  const addStep = () => setSteps((xs) => [...xs, { ...blank(firstModel, firstPic), tmp: `new_${xs.length}_${++tmpN.current}`, waitsOn: xs.length ? [keyOf(xs[xs.length - 1], xs.length - 1)] : [] }]);
   // the connections' tools; a server tool the owner turns on here becomes a read every step may pick, without a reload
   const [groups, setGroups] = useState(menu.groups);
   const turnOn: TurnOn = async (g, t) => {
@@ -1035,11 +1042,9 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
     return r;
   };
   const move = (i: number, by: number) => setSteps((xs) => { const j = i + by; if (j < 0 || j >= xs.length) return xs; const c = [...xs]; [c[i], c[j]] = [c[j], c[i]]; return c; });
-  // the map as it stands: new steps get their keys from code; "waits on" names steps above by their place until then
+  // the map as it stands: new steps get their keys from code, and every "waits on" follows (dashboard/step-keys.ts)
   const current = () => {
-    const withKeys = steps.map((d, i) => ({ ...d, key: d.key ?? undefined, _k: keyOf(d, i) }));
-    const keyMap = new Map(withKeys.map((d, i) => [d._k, d.key ?? `s${i + 1}`]));
-    const mapped = withKeys.map((d, i) => ({ ...d, key: d.key ?? `s${i + 1}`, waitsOn: d.waitsOn.map((w) => keyMap.get(w) ?? w), from: keyMap.get(d.from) ?? d.from, a: d.a.startsWith("@") ? `@${keyMap.get(d.a.slice(1)) ?? d.a.slice(1)}` : d.a, b: d.b.startsWith("@") ? `@${keyMap.get(d.b.slice(1)) ?? d.b.slice(1)}` : d.b }));
+    const mapped = settleKeys(steps);
     return { title, why, department: dept, budgetUsd: Number(budget), start: when, steps: mapped.map(fromDraft), recap, ...(embed ? {} : { coordinator: coord }) };
   };
   const phone = useNarrow();
@@ -1386,10 +1391,10 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
         ? <details className="jb-glass rc-pdet"><summary>Recap: what a run shows</summary><RecapPanel steps={current().steps as unknown as JobStep[]} layout={recap} onChange={setRecap} nums={recapNums} lastRun={lastRun} /></details>
         : <RecapPanel steps={current().steps as unknown as JobStep[]} layout={recap} onChange={setRecap} nums={recapNums} lastRun={lastRun} />)}
       {banner?.left && banner.left.length > 0 && <section className="lb-left" aria-label="Left out of the draft"><b>Left out of the draft</b>{banner.left.map((l, i) => <span key={i}>{l}</span>)}</section>}
-      {rows && <button type="button" className="jc-add" onClick={() => { setSteps((xs) => [...xs, { ...blank(firstModel, firstPic), waitsOn: xs.length ? [keyOf(xs[xs.length - 1], xs.length - 1)] : [] }]); setOpen(steps.length); }} disabled={steps.length >= JOBMAP_CAPS.steps}>+ Add a step</button>}
+      {rows && <button type="button" className="jc-add" onClick={() => { addStep(); setOpen(steps.length); }} disabled={steps.length >= JOBMAP_CAPS.steps}>+ Add a step</button>}
       {embed && <div className="jc-legend" aria-label="Colors"><span><i className="w-ai" /> AI does it</span><span><i className="w-check" /> AI drafts, you check</span><span><i className="w-you" /> You do it</span><span><i className="w-code" /> Code works it out</span></div>}
       {!rows && <div className="jb-row wrap">
-        <button type="button" className="jb-btn" onClick={() => setSteps((xs) => [...xs, { ...blank(firstModel, firstPic), waitsOn: xs.length ? [keyOf(xs[xs.length - 1], xs.length - 1)] : [] }])} disabled={steps.length >= JOBMAP_CAPS.steps}>+ Add a step</button>
+        <button type="button" className="jb-btn" onClick={addStep} disabled={steps.length >= JOBMAP_CAPS.steps}>+ Add a step</button>
         <span className="jb-grow" />
         {id && <button type="button" className="jb-btn ghost" onClick={archive} disabled={busy}>Archive job</button>}
         <button type="button" className="jb-btn dark tall" onClick={() => save()} disabled={busy}>{busy ? "Saving…" : "Save map"}</button>
@@ -1402,30 +1407,34 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
   );
 }
 
-// ---- Movement on a running job (step editor slice): while a run goes and the page is visible, ask every PULSE_MS what its
-// working steps are doing. The lines show under those steps; the page is drawn again only when a step's state changed.
+// ---- Movement on a running job (step editor slice): while a run goes and the page is visible, ask /live/job every
+// PULSE_MS what its working steps are doing (a GET, so it never waits in the line of the person's own taps, docs/speed.md
+// rule 18). The lines show under those steps; the page is drawn again, through the refresh gate, only when a step's state changed.
 const PulseCtx = createContext<Record<string, string>>({});
 export function JobPulse({ runId, sig, children }: { runId: string; sig: string; children: ReactNode }) {
   const router = useRouter();
   const [lines, setLines] = useState<Record<string, string>>({});
   useEffect(() => {
     let dead = false, busy = false;
+    const gone = pagePoller();
     const tick = async () => {
       if (dead || busy || document.visibilityState !== "visible") return;
       busy = true;
       try {
-        const p = await pulseOf(runId);
+        const res = await fetch(`/live/job?run=${encodeURIComponent(runId)}`, { cache: "no-store" });
+        if (!res.ok) return;
+        const p = ((await res.json()) as { pulse?: { sig: string; going: boolean; lines: Record<string, string> } | null }).pulse;
         if (dead || !p) return;
         setLines(p.lines);
         if (p.sig !== sig || !p.going) {
           dead = true;
-          router.refresh(); // refresh-ok: a job step changed state, seen by the pulse poll
+          askRefresh(() => router.refresh()); // refresh-ok: a job step changed state, seen by the pulse poll
         }
       } catch { /* offline or signed out: try again on the next tick */ } finally { busy = false; }
     };
     void tick();
     const h = setInterval(tick, PULSE_MS);
-    return () => { dead = true; clearInterval(h); };
+    return () => { dead = true; gone(); clearInterval(h); };
   }, [runId, sig, router]);
   return <PulseCtx.Provider value={lines}>{children}</PulseCtx.Provider>;
 }

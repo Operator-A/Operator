@@ -77,7 +77,8 @@ assert.equal(totalsLine([runs[1]]), "1 run · 1 OK · 0 failed · 0 skipped");
 // ---- files
 const page = read("app/(room)/activity/page.tsx"), layout = read("app/(room)/layout.tsx");
 assert.equal(ACTIVITY_HREF, "/activity");
-for (const p of ["app/(room)/runs/page.tsx", "app/(room)/status/page.tsx"]) assert.match(read(p), /redirect\(/, `${p} only sends old links to Activity`);
+// the month-long redirects went 2026-12-24 (department pages slice 13): old /runs, /status and /approvals links now 404
+for (const p of ["app/(room)/runs/page.tsx", "app/(room)/status/page.tsx", "app/(room)/approvals/page.tsx"]) assert.ok(!existsSync(p), `${p} is gone`);
 assert.ok(existsSync("app/(room)/runs/[id]/page.tsx"), "a run's replay stays at /runs/<id>");
 assert.ok(!existsSync("dashboard/components/RunTable.tsx"), "the Runs table is gone");
 for (const bit of ["readOpsOnce()", "<OpsCheck ", "getRunWho()", "matchRuns(roster.runs, q, runWho.who)", "byDay(", "`/runs/${r.id}`", "runWho.depts"])

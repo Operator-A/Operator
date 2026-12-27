@@ -10,7 +10,11 @@ job saved with that department label (`job_maps.department`) and is laid out in 
 1. **Results**: a headline about the results, up to four number tiles, and "What it means" lines, each pointing at the job it
    comes from. It is about what the jobs are for (each job's *why*), not whether runs finished.
 2. **Job runs**: each job with its runs as dots (finished or stopped), how many finished, and a short note; jobs that didn't
-   run are listed together.
+   run are listed together. Under a job, the Claude artifacts its Claude task steps handed back in the range (decided
+   2026-12-25): newest first, at most 3 a job, each with its title and line (the session's words), when it was made and Open in
+   Claude, a link code builds again from the kept claude.ai id (`core/claude-artifact-rules.ts`). Code adds them to the job rows
+   after the model's reply is read (`withArtifacts`), from the same `agent_runs` read that brings the numbers; the model never
+   sees them. On a phone, Open in Claude goes full width. `get_report` lists them as `made_in_claude`.
 3. **Suggestions**: For you (opens the Inbox), Change a job (opens that job's chat with the suggestion waiting in the box,
    unsent: `/jobs/new?job=<id>&say=...`) and New job (opens New job's chat the same way). Nothing changes until the owner
    sends the chat and saves the job.
@@ -18,19 +22,18 @@ job saved with that department label (`job_maps.department`) and is laid out in 
 ## Where you find it
 
 - **Feed**: tap a department chip; its report card sits above the runs, with the last report's headline (a bold lead and a
-  lighter follow-on, cut in code at its first ", but", ";" or ":") and two clear buttons (report card redesign, decided
+  lighter follow-on: the first sentence, `reportLead`, else a cut at its first ", but", ";" or ":") and two clear buttons, at
+  compact sizes like the report page (17 to 18px lead, 34px buttons once the card is wide; decided 2026-12-23) (report card redesign, decided
   2026-12-23). A fresh report, one with no real run of the department's jobs finished since its window ended, shows only Open
   the report; Write a report comes back once one finishes, with a chip saying how many runs finished since. No report yet shows
   only Write a report; one writing shows Writing the report · View.
-- **Jobs**: each department has a Report link. On a wide screen it opens the report in the side panel beside the map
-  (`/jobs?report=<department>`), the map still usable; a toast says when a report written there is ready. On a phone it opens
-  the report page.
+- **Jobs**: each department has a Report link. It opens the report page on every screen (decided 2026-12-24; it was a side
+  panel beside the map on a wide screen, and an old `/jobs?report=<department>` link now goes to the page).
 - **The report page**, `/reports/<department>`: Write a report, the writing screen, then the report. On a phone the back
   arrow goes to the Feed. From 900px wide (desktop report page, decided 2026-12-23) it is one 1,056px column: the title row
   holds the range picker (one segmented control) and Write again; Results spans the column (the headline's first sentence
   bold, `reportLead`; tile labels without their unit tag, `tileLabel`; each change as an arrow chip, `changeWay`); then What
-  it means and Job runs sit left of Your goals and Earlier reports, and Suggestions close it two by two. Narrower, and in the
-  Jobs side panel, the same cards stack: Results, goals, what it means, job runs, suggestions, earlier reports.
+  it means and Job runs sit left of Your goals and Earlier reports, and Suggestions close it two by two. Narrower, the same cards stack: Results, goals, what it means, job runs, suggestions, earlier reports.
   Sizes there are compact, like a dashboard (decided 2026-12-23): small type and tight outlined cards; the range picker's white
   thumb slides to the picked range (none when motion is turned off); Write again is a small outlined button with a redo mark,
   and only Write a report or Try again, with no report to show, is the coral one.

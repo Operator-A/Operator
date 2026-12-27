@@ -71,7 +71,7 @@ assert.ok(long.length < 8000 && long.length <= ROUTINE_API.maxText, "the job and
 
 // ---- finish_run
 const RUN = "0e1a7c4e-0002-4000-8000-000000000002";
-assert.deepEqual(readFinish({ run: RUN, status: "ok", result: " Filed 3 invoices. " }), { runId: RUN, status: "ok", result: "Filed 3 invoices.", numbers: {}, pr: null, leftOff: null });
+assert.deepEqual(readFinish({ run: RUN, status: "ok", result: " Filed 3 invoices. " }), { runId: RUN, status: "ok", result: "Filed 3 invoices.", numbers: {}, pr: null, leftOff: null, artifacts: [], dropped: [] });
 // overview slice 4: the session may give up to 12 named numbers, read in code, never more and never twice
 assert.deepEqual(readNumbers("orders: 12; Cash USD: $8,420\nrefund-rate = 2.5%"), { numbers: { orders: 12, cash_usd: 8420, refund_rate: 2.5 } });
 assert.deepEqual(readNumbers(" "), { numbers: {} });
@@ -263,7 +263,7 @@ assert.match(read("app/api/dispatch/route.ts"), /expireWaits\(now\)/, "the sched
   const rp = read("dashboard/components/runPr.tsx");
   assert.match(rp, /<Suspense fallback=/, "GitHub's state is read behind a skeleton");
   assert.match(rp, /href=\{prUrl\(pr\)\}/, "the link is built from checked parts");
-  assert.match(read("dashboard/data.ts"), /claude_pr:claude_session->pr"/);
+  assert.match(read("dashboard/data.ts"), /claude_pr:claude_session->pr[,"]/);
   const srv = read("integrations/github-server.ts");
   assert.doesNotMatch(srv.slice(srv.indexOf("export async function githubPull"), srv.indexOf("/** A JSON-RPC handler")), /method:/, "GET only");
 }

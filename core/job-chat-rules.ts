@@ -134,7 +134,7 @@ export function chatPrompt(p: { turns: readonly { role: TurnRole; text: string; 
     "- kind \"picture\": a picture model makes pictures, kept in OPERATOR and sent nowhere. Give \"model\" (one of the picture models above), \"instructions\" (what to make; the words of the steps it waits on go in as notes, so say how to use them), \"size\" (\"1024x1024\" square, \"1024x1536\" tall, \"1536x1024\" wide) and \"count\" (1 to 4). \"waitsOn\": the steps above whose words it uses and whose pictures it looks at (an upload, a pick, another picture step).",
     "- Steps of kind \"video\" (and code, compare, claude) are set by the owner: copy them as they are. On a \"video\" step you may change only \"from\": the earlier step whose picture it starts from.",
     "- Use only the tool ids above. Anything the tools can't do (ordering, paying, calling, anything not listed) is a \"you\" step; on that step put \"needs\": a few words naming the tool or service it would take (like \"post to Instagram\").",
-    "- Never have a model work out a number: use a tool that gives it, or leave it to the owner.",
+    "- Never have a model work out a number in its head. A model step that reads with a tool can add up, count, average, group, or find the highest or lowest over the rows it read (OPERATOR does that math in code, with no tool to list), so write the step that way. For any other math use a tool that gives it, or leave it to the owner.",
     "- No links, email addresses or phone numbers anywhere.",
     "",
     "Rules for what you say:",

@@ -22,7 +22,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import {
   RANGES, RANGE_WORDS, REPORT_CAPS, REPORTER_PREFIX, REPORT_TRIGGER, changeWords, jobRows, rangeStart, readDays, readDept, readRange, readSince, reportAt, readReport, readSay, readStoredReport, reportHref, reportNumbers, reportProblem, reportPrompt, reportRecord,
   resultNumbers, shownState, stageWords, sugHref, readSavedNumbers, youAct, type InJob, type InRun,
-  agoWords, countSince, feedCardState, newRunsWords, reportEnd, splitHeadline, reportLead, tileLabel, changeWay,
+  agoWords, countSince, feedCardState, newRunsWords, reportEnd, splitHeadline, reportLead, tileLabel, changeWay, withArtifacts, storedArts,
 } from "../core/dept-report-rules";
 import { GOAL_CAPS, GOAL_WORDS, goalLines, goalView, measureSay, readGoal, type GoalRow, type SavedNumber } from "../core/dept-goal-rules";
 import { phoneParent, phoneTitle } from "../dashboard/phone-header-rules";
@@ -65,10 +65,8 @@ assert.deepEqual(rangeStart("last", "2026-12-23T00:00:00Z", now).words, "in the 
 assert.equal(readSince("2026-12-19T08:00:00Z", now), Date.parse("2026-12-19T08:00:00Z"));
 assert.equal(readSince("2026-10-01T00:00:00Z", now), null, "the worker never reads past 30 days");
 assert.equal(readSince("2026-12-23T00:00:00Z", now), null); assert.equal(readSince("soon", now), null); assert.equal(readSince(null, now), null);
-assert.equal(reportAt("Paid ads", "page"), "/reports/Paid%20ads");
-assert.equal(reportAt("Paid ads", "panel"), "/jobs?report=Paid%20ads");
-assert.equal(reportAt("Finance", "panel", "abc"), "/jobs?report=Finance&id=abc");
-assert.equal(reportAt("Finance", "page", "abc"), "/reports/Finance?id=abc");
+assert.equal(reportAt("Paid ads"), "/reports/Paid%20ads");
+assert.equal(reportAt("Finance", "abc"), "/reports/Finance?id=abc");
 assert.equal(REPORT_CAPS.past, 5);
 
 const jobs: InJob[] = [
@@ -200,17 +198,18 @@ assert.match(client, /router\.refresh\(\); \/\/ refresh-ok:/, "the writing scree
 assert.doesNotMatch(client, /dangerouslySetInnerHTML/);
 assert.match(read("dashboard/components/overviewFeed.tsx"), /<DeptReportCard /, "the Feed's department card");
 const ovSrc = read("dashboard/components/overview.tsx");
-assert.match(ovSrc, /reportAt\(d\.name, "panel"\)[\s\S]{0,200}reportAt\(d\.name, "page"\)/, "Report on each department: the side panel on a wide screen, the page on a phone");
-assert.match(ovSrc, /report \? <aside className="ov-side dr-side"/, "the report takes the side panel");
+// Jobs' Report opens the report page on every screen (decided 2026-12-24): no side panel, no wide/narrow pair of links
+assert.match(ovSrc, /<Link href=\{reportAt\(d\.name\)\} className="ov-rep"/, "Report on each department opens the report page");
+assert.doesNotMatch(ovSrc, /dr-side|ov-rep wide|ov-rep narrow/, "the Jobs side panel report is gone");
 const jobsPage = read("app/(room)/jobs/page.tsx");
-assert.match(jobsPage, /readDept\(typeof q\.report === "string"/, "the panel's department is read in code");
-assert.match(jobsPage, /reportView\(dept, [\s\S]{0,1600}where="panel"/, "read in the page's one round and shown in the panel");
-assert.match(client, /setToast\(true\)/, "a toast says when the panel's report is ready");
+assert.match(jobsPage, /readDept\(typeof q\.report === "string"[\s\S]{0,200}redirect\(reportAt\(dept, /, "an old side panel link goes to the report page");
+assert.doesNotMatch(jobsPage, /ReportPage|reportView/, "Jobs reads no report");
+assert.doesNotMatch(client, /where === "panel"|dr-panel|dr-toast/, "the report has one place: its page");
 assert.match(client, /role="radiogroup" aria-label="Report on"/, "the range chips");
 assert.match(client, /Earlier reports/, "earlier reports under a report");
 assert.match(read("app/(room)/reports/[dept]/page.tsx"), /reportView\(dept, typeof id === "string" \? id : null, tz\)/, "the page opens an earlier report by ?id=");
 const css = read("app/globals.css");
-assert.match(css, /\.ov-rep\.wide/); assert.match(css, /\.dr-side/);
+assert.match(css, /\.ov-rep \{/); assert.doesNotMatch(css, /\.dr-side|\.dr-panel|\.dr-toast|\.ov-rep\.wide/);
 
 // Claude's get_report reads the new reports; the old ones are gone (slice 2)
 const mcp = read("core/operator-mcp.ts");
@@ -330,6 +329,10 @@ assert.doesNotMatch(card, /<polyline/, "the drawing is decoration, not a hand-ma
 assert.match(read("app/(room)/page.tsx"), /runsSince\(r\)/, "the Feed counts runs since each report in the same round");
 assert.match(read("core/dept-reports.ts"), /export async function runsSince[\s\S]{0,900}\.eq\("practice", false\)\.neq\("state", "running"\)/, "practice and running runs don't count");
 assert.match(css, /@container \(min-width: 560px\)/, "the buttons sit side by side once the card is wide");
+// compact Feed card (decided 2026-12-23): only the first sentence is bold, small type and buttons
+assert.match(card, /last\?\.headline \? reportLead\(last\.headline\) : null/, "the card's bold lead is the headline's first sentence");
+assert.match(css, /\.dr-fc-lead \{ margin: 0; font-size: 17px;/, "a 17px lead on phones");
+assert.match(css, /@container \(min-width: 560px\) \{[\s\S]*?\.dr-fc-btn \{ height: 34px;/, "34px buttons once the card is wide");
 assert.match(css, /:root\[data-theme="dark"\] \.dr-feedcard \{/, "the card has its own dark look");
 
 // 5. the desktop report page (decided 2026-12-23)
@@ -342,8 +345,8 @@ assert.equal(tileLabel("Cash ($)"), "Cash"); assert.equal(tileLabel("Now session
 assert.equal(tileLabel("Runway months"), "Runway months"); assert.equal(tileLabel("Now"), "Now", "a bare Now stays"); assert.equal(tileLabel("Click rate (%)"), "Click rate");
 assert.equal(changeWay("up from $45.96"), "up"); assert.equal(changeWay("down from 5"), "down"); assert.equal(changeWay("same all range"), "flat"); assert.equal(changeWay("one reading"), null);
 const page = read("dashboard/components/deptReport.tsx");
-assert.match(page, /className=\{where === "page" \? "dp jb of dr dr-page" : "dr dr-panel"\}/, "only the report page gets the wide layout; the Jobs side panel stays one column");
-assert.match(page, /\{where === "page" && again\}/, "on the page, Write again and the ranges sit in the title row");
+assert.match(page, /<div className="dp jb of dr dr-page">/, "the report page gets the wide layout");
+assert.match(page, /<p>\{sub\}<\/p><\/div>\n\s*\{again\}/, "on the page, Write again and the ranges sit in the title row");
 assert.match(page, /<div className="dr-cols">[\s\S]*className="dr-col dr-left"[\s\S]*className="dr-col dr-right"[\s\S]*\{goals\}[\s\S]*\{past\}/, "two sides: what it means and job runs, then goals and earlier reports");
 assert.match(css, /\.dr-cols, \.dr-col \{ display: contents; \}/, "narrow screens fold the two sides back into one column");
 assert.match(css, /\.dr-res \{ order: 1; \} \.dr-goals \{ order: 2; \} \.dr-meanssec \{ order: 3; \} \.dr-runs \{ order: 4; \} \.dr-sugs \{ order: 5; \} \.dr-past \{ order: 6; \}/, "the phone keeps the report's order");
@@ -357,5 +360,37 @@ assert.match(css, /prefers-reduced-motion: reduce\) \{ \.dr-thumb, \.dr-rg \{ tr
 assert.match(page, /label="Write again" dark=\{false\}/, "Write again is not the primary (dark) button");
 assert.match(css, /\.dr-page \.dr-head \.dr-write \{ height: 34px;/, "Write again is small on the desktop page");
 assert.match(read("app/(room)/layout.tsx"), /label: "Connections", count: connect \? String\(connect\) : undefined, hint:/, "the sidebar shows what to connect as a count badge, not words that run into the label");
+
+// 6. Claude artifacts under each job in Job runs (decided 2026-12-25): code adds them after the model wrote the report
+{
+  const A = (id: string, at: string, title = "Spend review") => ({ id, place: "artifact" as const, title, note: "Spend by month", at });
+  const aRuns: InRun[] = [
+    { id: "r1", jobId: "j1", state: "done", startedAt: "2026-12-24T18:00:00Z", headline: null, lines: [], stop: null, numbers: [], arts: [A("Ks38x2MHVUCHrVZjcWeMWr", "2026-12-24T18:34:00Z")] },
+    { id: "r2", jobId: "j1", state: "done", startedAt: "2026-12-20T18:00:00Z", headline: null, lines: [], stop: null, numbers: [], arts: [A("Aaaaaaaaaaaa1", "2026-12-20T18:00:00Z"), A("Aaaaaaaaaaaa2", "2026-12-20T18:01:00Z"), A("Ks38x2MHVUCHrVZjcWeMWr", "2026-12-20T18:02:00Z")] },
+    { id: "r3", jobId: "j1", state: "stopped", startedAt: "2026-12-10T18:00:00Z", headline: null, lines: [], stop: "x", numbers: [], arts: [A("Aaaaaaaaaaaa3", "2026-12-10T18:00:00Z")] },
+    { id: "r4", jobId: "j2", state: "done", startedAt: "2026-12-10T18:00:00Z", headline: null, lines: [], stop: null, numbers: [] },
+  ];
+  const aRows = [{ id: "j1", title: "Monthly spend review", runs: 3, done: 2, dots: ["f", "f", "s"] as ("f" | "s")[], note: "" }, { id: "j2", title: "Weekly note", runs: 1, done: 1, dots: ["f"] as ("f" | "s")[], note: "" }];
+  const out = withArtifacts(aRows, aRuns);
+  assert.deepEqual(out[0].arts?.map((a) => a.id), ["Ks38x2MHVUCHrVZjcWeMWr", "Aaaaaaaaaaaa2", "Aaaaaaaaaaaa1"], "newest first, an artifact once, at most 3 a job");
+  assert.equal(out[1].arts, undefined, "a job with no artifacts looks as it did");
+  assert.equal(withArtifacts(aRows, aRuns, 1)[0].arts?.length, 1);
+  // the model never sees them: the prompt is built from rows and runs before code adds them
+  const ap = reportPrompt({ dept: "Finance", days: 30, jobs: [{ id: "j1", title: "Monthly spend review", why: "" }], rows: aRows, idle: [], nums: [], record: reportRecord([{ id: "j1", title: "Monthly spend review", why: "" }], aRuns) }, "abc");
+  assert.ok(!/Ks38x2MHVUCHrVZjcWeMWr|claude\.ai|Spend by month/.test(ap), "the report's prompt holds no artifact");
+  // read back from a saved report, checked again
+  assert.deepEqual(storedArts([{ id: "Ks38x2MHVUCHrVZjcWeMWr", place: "artifact", title: "T", note: "N", at: "2026-12-24T18:34:00Z" }]).map((a) => a.id), ["Ks38x2MHVUCHrVZjcWeMWr"]);
+  assert.deepEqual(storedArts([{ id: "bad id!", place: "artifact", title: "T", at: "2026-12-24T18:34:00Z" }, { id: "Ks38x2MHVUCHrVZjcWeMWr", place: "evil.com", title: "T", at: "2026-12-24T18:34:00Z" }, { id: "Ks38x2MHVUCHrVZjcWeMWr", place: "artifact", title: "T", at: "soon" }]), [], "a bad id, place or time is dropped");
+  assert.equal(storedArts(Array.from({ length: 5 }, (_, i) => A(`Aaaaaaaaaaaa${i}`, "2026-12-24T18:34:00Z"))).length, 3, "at most 3 read back");
+  const back = readStoredReport({ headline: "Cash is thin.", tiles: [], means: [], runSum: "", jobs: [{ ...aRows[0], arts: [A("Ks38x2MHVUCHrVZjcWeMWr", "2026-12-24T18:34:00Z")] }, aRows[1]], idle: [], sugs: [], from: "", to: "" });
+  assert.equal(back?.jobs[0].arts?.[0].id, "Ks38x2MHVUCHrVZjcWeMWr"); assert.equal(back?.jobs[1].arts, undefined);
+  const w = read("core/dept-reports.ts");
+  assert.match(w, /select\("id, metrics, ended_at, started_at, artifacts:claude_session->artifacts"\)/, "the existing agent_runs read brings the artifacts, no new query");
+  assert.match(w, /const ok = reportNumbers[\s\S]*readReport\(text[\s\S]*body\.jobs = withArtifacts\(body\.jobs, input\.runs\)/, "code adds them after the model's reply is read");
+  const pg = read("dashboard/components/deptReport.tsx");
+  assert.match(pg, /href=\{artifactLink\(a\)\} target="_blank" rel="noopener noreferrer">Open in Claude/, "the link is built in code from the kept id");
+  assert.match(css, /@media \(max-width: 640px\) \{\n  \.dr-art \{[\s\S]*?\.dr-ago \{ width: 100%; height: 44px;/, "on a phone Open in Claude is full width and 44px tall");
+  assert.match(read("core/operator-mcp.ts"), /made_in_claude: j\.arts\.map/, "get_report lists them too");
+}
 
 console.log("check:dept-report ok");

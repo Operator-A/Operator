@@ -209,7 +209,7 @@ assert.deepEqual(used, { j1: [mcTool.id] }, "a job's tools are its steps' reads 
 assert.equal(toConnect(allOff, used), 1, "a saved job's step on a connection not set up counts once");
 assert.ok(tileChips(mailchimp, used).users.length > 0, "and the page's tile names that job, so the badge and the page agree");
 const layout = readFileSync("app/(room)/layout.tsx", "utf8");
-assert.ok(/toConnect\(floor\.health, jobTools\(uses\)\)/.test(layout) && !/toConnect\([^)]*grants/.test(layout), "the sidebar counts from the saved jobs, not agents' grants");
+assert.ok(/toConnect\(healthOf, jobTools\(uses\)\)/.test(layout) && !/toConnect\([^)]*grants/.test(layout), "the sidebar counts from the saved jobs, not agents' grants");
 for (const a of AI_KINDS) { assert.ok(isAiKind(a.kind)); assert.equal(aiHref(a.kind), `/connections/ai/${a.kind}`); assert.ok(a.line.length <= 110, `${a.kind}: one short line`); }
 assert.ok(!isAiKind("shopify") && !CONNECTIONS.some((c) => (c.id as string) === "ai" || (c.id as string) === "add"), "ai and add don't clash with a connection id");
 for (const gone of ["GatewayCard", "ClaudeCard", "ModelKeysCard", "LiveEventsCard", "BEHIND_THE_SCENES", "CustomDetail", "AddServerCard", "conn-detail", "Behind the scenes"]) assert.ok(!grid.includes(gone), `grid page no longer has ${gone}`);

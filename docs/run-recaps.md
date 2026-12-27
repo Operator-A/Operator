@@ -19,6 +19,11 @@ away (phone tabs Recap / Steps / Desk / Runs; on desktop the recap sits above th
   - a tool step: its cards as before and after (from the card's preview), what waits on the owner first, with counts by
     status; a practice run shows its previews ("Would have").
   - a list step: its rows (at most 12, then "and N more").
+  - a Claude task step (Claude task artifacts slice 2, decided 2026-12-24): Made in Claude, each artifact its session
+    handed back through `finish_run`, its title and line labelled as the session's words, and Open in Claude (a link code
+    builds again from the kept claude.ai id, `savedArtifacts`). Read in the same `agent_runs` query as the metrics. The
+    owner may move or hide it like any block (`made:<step key>`). A Feed card shows "N artifacts from Claude", which opens
+    the run on this block; `get_job_run` lists them (`made_in_claude`).
   - the last text step: its words, folded.
   - the owner's own steps: what they chose, typed or uploaded.
 - **Steps strip**: every step with its time and cost, or why it stopped.

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import { cookies } from "next/headers";
+import { Analytics } from "@vercel/analytics/next";
 import "./globals.css";
 
 // Plus Jakarta Sans (SIL OFL, app/fonts/OFL.txt), kept in the repo so a build never downloads it: the Google Fonts download at build time started
@@ -13,7 +14,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const theme = (await cookies()).get("cr_theme")?.value === "dark" ? "dark" : "light";
   return (
     <html lang="en" data-theme={theme} className={sans.variable}>
-      <body>{children}</body>
+      <body>
+        {children}
+        <Analytics />
+      </body>
     </html>
   );
 }

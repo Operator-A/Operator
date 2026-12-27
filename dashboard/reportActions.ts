@@ -16,7 +16,6 @@ export async function writeReport(dept: string, range?: string): Promise<{ ok: b
     const res = await startReport(dept, range, me, await selfOrigin());
     if (!res.ok) return res;
     revalidatePath(reportHref(dept));
-    revalidatePath("/jobs"); // the Jobs side panel shows it on a wide screen (slice 2)
     return { ...res, href: reportHref(dept) };
   } catch (e) { return { ok: false, text: e instanceof Error ? e.message.slice(0, 300) : String(e) }; }
 }
@@ -27,7 +26,7 @@ export async function setDeptGoal(dept: string, form: { title: string; number: s
   const { me, no } = await asRole("owner"); if (no) return no;
   try {
     const res = await addGoal(dept, form, me);
-    if (res.ok) { revalidatePath(reportHref(dept)); revalidatePath("/jobs"); }
+    if (res.ok) { revalidatePath(reportHref(dept)); }
     return res;
   } catch (e) { return { ok: false, text: e instanceof Error ? e.message.slice(0, 300) : String(e) }; }
 }
@@ -36,7 +35,7 @@ export async function dropDeptGoal(dept: string, id: string): Promise<{ ok: bool
   const { me, no } = await asRole("owner"); if (no) return no;
   try {
     const res = await dropGoal(dept, id, me);
-    if (res.ok) { revalidatePath(reportHref(dept)); revalidatePath("/jobs"); }
+    if (res.ok) { revalidatePath(reportHref(dept)); }
     return res;
   } catch (e) { return { ok: false, text: e instanceof Error ? e.message.slice(0, 300) : String(e) }; }
 }

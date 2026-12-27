@@ -56,6 +56,12 @@ assert.equal(warn("(node:12) DeprecationWarning: Buffer() is deprecated"), null)
 assert.notEqual(warn("[jobs] abc answered 508"), null);
 assert.notEqual(warn("ExperimentalWarning in my own code failed"), null);
 
+// ---- Safari skipping a page's slide because the phone was locked or the tab hidden is not an error (decided 2026-12-24)
+assert.equal(warn("InvalidStateError: Transition was aborted because of invalid state. Document hidden"), null);
+assert.equal(warn("Transition was aborted because of invalid state. Document hidden"), null);
+assert.notEqual(warn("InvalidStateError: The object is in an invalid state."), null, "any other invalid state is still reported");
+assert.notEqual(warn("InvalidStateError: Transition was aborted because of invalid state. Duplicate name"), null, "a slide that broke is still reported");
+
 // ---- options: errors only
 const o = reportOptions("https://k@o1.ingest.sentry.io/1");
 assert.equal(o.sendDefaultPii, false);

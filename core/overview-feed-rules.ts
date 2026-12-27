@@ -40,6 +40,8 @@ export interface FeedCard {
   /** The headline and lines are the run's short summary (slice 2): the Run summary agent's words, checked in code. */
   summary: boolean;
   pic: { url: string; name: string } | null;
+  /** Claude artifacts the run's Recap shows (Claude task artifacts slice 2): the chip's words and where it opens, else null. */
+  made: { label: string; href: string } | null;
   /** The one next step: open the run (with a label), or start the job again (a stopped run, or a practice run for real). */
   act: { label: string; dark: boolean; start?: { practice: boolean } };
   href: string;
@@ -184,6 +186,7 @@ export function feedCard(run: FeedRunIn, rows: readonly FeedStepIn[], job: FeedJ
     tiles: run.state === "running" ? [] : (recap?.tiles ?? []).filter((t) => t.keep).slice(0, FEED_CAPS.tiles),
     pic: thumb?.kind === "picture" && thumb.url ? { url: thumb.url, name: thumb.name } : null,
     act, href: `/jobs/${run.job_id}?run=${run.id}`,
+    made: run.state !== "running" && recap?.made?.n ? { label: `${plural(recap.made.n, "artifact")} from Claude`, href: `/jobs/${run.job_id}?run=${run.id}#rc-${recap.made.block.replace(":", "-")}` } : null,
   };
 }
 

@@ -87,6 +87,7 @@ function Card({ c, canAsk }: { c: FeedCard; canAsk: boolean }) {
       <div className="of-acts">
         <button type="button" className="of-lk" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide steps" : "See each step"}</button>
         <span className="of-gap" />
+        {c.made && <Link href={c.made.href} className="of-pill of-made">{c.made.label}</Link>}
         {canAsk && (
           <button type="button" className="of-pill of-askb" aria-label="Ask about this run" aria-expanded={asking} onClick={() => setAsking(!asking)}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 5h11M4 5v12l3-3h8a2 2 0 0 0 2-2v-2" /><path d="M19 2l.8 2.2L22 5l-2.2.8L19 8l-.8-2.2L16 5l2.2-.8z" /></svg>

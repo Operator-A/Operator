@@ -409,8 +409,9 @@ builder), `/integrations` and `/access` (both became Connections). Nothing in th
 
 Two kinds stay. `/agents/<id>` is an agent's lasting address: approval results, lessons, the agent map and the
 connections list link to it, and it works out the agent's department when opened, so it follows the agent when it
-moves. The newest moves (`/approvals`, `/proposals`, `/crew`, `/runs`, `/status`, slices 10 to 12) keep redirecting
-for about a month, while this month's morning emails and bookmarks still point at them; then they go too.
+moves. The newest moves (`/approvals`, `/proposals`, `/crew`, `/runs`, `/status`, slices 10 to 12) kept redirecting for
+a month while that month's emails and bookmarks still pointed at them; the last of them went on 2026-12-24 (`/runs/<id>`
+replays stay).
 
 Tests: `npm run check:dept` (the pages are gone, nothing links to them, the ones that stay are there).
 

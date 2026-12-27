@@ -7,6 +7,7 @@ import type { JobStep, StepState } from "@/core/jobmap-rules";
 import type { StepAsk } from "@/core/job-ask-rules";
 import type { StepCoord, MoveKind } from "@/core/coordinator-rules";
 import { looksSecret } from "@/core/job-ask-rules";
+import { MATH } from "@/core/result-pages";
 
 /** Limits on what one feed shows, so a long run stays readable. */
 export const FEED_CAPS = { acts: 6, outChars: 1200, youChars: 240, coordChars: 600 } as const;
@@ -20,7 +21,7 @@ export interface FeedRow {
   note?: StepNote | null;
 }
 /** One tool call of a step's run (run_steps), in order. */
-export interface FeedCall { kind: string; tool: string | null; ok?: boolean }
+export interface FeedCall { kind: string; tool: string | null; ok?: boolean; /** A do_math calculation in code's words. */ said?: string }
 export interface FeedIn {
   run: { practice: boolean; state: "running" | "done" | "stopped"; started_by: string; started_at: string; ended_at: string | null; budget_usd: number; spent_usd: number; steps: JobStep[]; pause_after?: string | null; start_label?: string | null };
   /** What started the run (job starts slice 1): code's rows from the kept event and its note (untrusted), or null. */
@@ -85,14 +86,17 @@ export function whoWords(s: JobStep, models: Readonly<Record<string, string>> = 
 /**
  * A step run's tool calls as feed lines, in order: "Read Shopify products", "Staged a card: Klaviyo campaign draft". The same
  * tool twice in a row is one line with "×2"; at most FEED_CAPS.acts lines, then "and N more". Only tool labels from code show,
- * never a call's inputs (a model picked those).
+ * never a call's inputs (a model picked those). A do_math
+ * calculation shows the line code wrote about it.
  */
 export function actLines(calls: readonly FeedCall[], labels: Readonly<Record<string, string>>, acts: ReadonlySet<string>): string[] {
   const out: { line: string; n: number }[] = [];
   for (const c of calls) {
     if (c.kind !== "tool" || !c.tool || c.tool === "finish") continue;
+    // a calculation that was refused says nothing: the step tried again or said what is missing
+    if (c.tool === MATH && !c.said) continue;
     const name = labels[c.tool] ?? c.tool.replace(/_/g, " ");
-    const line = acts.has(c.tool) ? `Staged a card: ${name}` : `Read ${name}`;
+    const line = c.tool === MATH ? c.said! : acts.has(c.tool) ? `Staged a card: ${name}` : `Read ${name}`;
     const last = out[out.length - 1];
     if (last && last.line === line) last.n++; else out.push({ line, n: 1 });
   }

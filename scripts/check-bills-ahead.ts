@@ -6,7 +6,7 @@
 // payee. No database, no network.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { BILL_LIMITS, BILL_QUERY, billAmount, billDue, billerOf, billsAhead, mainWord, paymentFor, readBill, repeats, sameBiller, type BillMail, type BillTxn } from "../core/bills-ahead-rules";
+import { BILL_LIMITS, BILL_QUERY, billAmount, billDue, billerOf, billsAhead, forwardedFrom, mainWord, notABill, paymentFor, readBill, repeats, sameBiller, type BillMail, type BillTxn } from "../core/bills-ahead-rules";
 import { checkMailQuery } from "../core/gmail-reads-rules";
 
 // ---- amounts
@@ -17,6 +17,9 @@ assert.equal(billAmount("Thanks for your order of $19.99."), 19.99, "one amount 
 assert.equal(billAmount("Plans from $10.00 to $20.00 a month"), null, "two amounts and no label: amount not found");
 assert.equal(billAmount("Your bill is ready to view."), null);
 assert.equal(billAmount("Amount due: $0.00"), null, "nothing owed is no amount");
+
+assert.equal(billAmount("Your invoice is attached.\nInvoice number: 5762\nSubtotal in USD $27.00\nTotal in USD $29.04"), 29.04, "the total, not the subtotal above it");
+assert.equal(billAmount("Sub-total: $10.00\nTotal: $11.00"), 11);
 
 // ---- due dates
 assert.equal(billDue("Payment due: January 15, 2027", "2026-12-20"), "2027-01-15");
@@ -90,6 +93,60 @@ assert.equal(noCash.numbers.days, BILL_LIMITS.horizonMax, "the horizon is capped
 assert.ok(!("cash_after_usd" in noCash.numbers) && /Cash isn't set up/.test(String(noCash.data.note)));
 assert.equal(billsAhead({ today: "2026-12-23", days: 30, cash: 0, mails: Array.from({ length: 30 }, (_, i) => mail(`id${i}`, `S${i}`, `s${i}.com`, "Bill", "2026-12-20", `Amount due: $${i + 1}.00`)), txns: [] }).numbers.bills_found, BILL_LIMITS.emails, "at most 20 emails a run");
 assert.ok(!JSON.stringify(out).includes("@"), "no address in what it returns");
+
+// ---- emails that aren't money owed (fix 2026-12-23: these were added up as owed on a first real run)
+for (const [s, t, why] of [
+  ["We received your subscription payment!", "Total: $40.51", /receipt/],
+  ["Payment received", "Amount: $9.00", /receipt/],
+  ["Your receipt from Acme", "Total $12.00", /receipt/],
+  ["Your credit note is available", "Total: $34.18", /credit/],
+  ["Your refund is on its way", "$20.00", /credit or refund/],
+  ["Payment processing has resumed", "We sent a $1 test.", /doesn't say/],
+  ["Fwd: Your store bill", "Subtotal $129.37\nTotal due $0.00 USD", /nothing is due/],
+] as const) assert.match(notABill(s, `${s}\n${t}`, null) ?? "", why, s);
+for (const [s, t] of [
+  ["Your bill is ready", "See it online."], ["Invoice 42", "Total $12.00"], ["Monthly update", "Amount due: $5.00"],
+  ["We haven't received your payment", "Amount due: $80.00"], ["Payment not received: invoice 9", "Total $80.00"],
+  ["Payment failed", "Balance due $15.00"], ["Your bill", "Previous balance due $0.00\nAmount due: $44.00"],
+] as const) assert.equal(notABill(s, `${s}\n${t}`, null), null, `${s} is still a bill`);
+assert.equal(notABill("Account notice", "Please pay by then.", "2027-01-05"), null, "a due date makes it a bill");
+const real = billsAhead({
+  today: "2026-12-23", days: 30, cash: 100, txns: monthly,
+  mails: [
+    mail("n1", "Bank", "bank.com", "Payment processing has resumed", "2026-12-11", "We sent a $1 test."),
+    mail("n2", "Books Co", "books.com", "Your credit note is available", "2026-12-02", "Total: $34.18"),
+    mail("n3", "Cloud Host", "cloudhost.com", "We received your subscription payment!", "2026-11-28", "Total: $40.51"),
+    mail("n4", "City Power", "citypower.com", "Your bill", "2026-12-10", "Amount due: $20.00"),
+  ],
+});
+assert.equal(real.numbers.bills_owed_usd, 20, "only the bill is owed");
+assert.equal(real.numbers.total_ahead_usd, 69, "the receipt doesn't hide the same biller's repeat");
+assert.deepEqual([real.numbers.bills_found, real.numbers.emails_not_bills, real.numbers.amounts_not_found], [1, 3, 0]);
+assert.equal(real.data.notCounted.length, 3, "each is still listed, with why");
+
+// ---- a PDF read out in columns, a forwarded bill, and a bill charged automatically (fix 2026-12-24, from a real run)
+const COLUMNS = "Invoice\n$28.14\nHost Suite\nTotal in USD\n$26.40\n$1.32\n$0.42\n$28.14\nSummary for Nov 1, 2026 - Nov 30, 2026\nSubtotal in USD\nState sales tax (6.25%)\nLocal sales tax (2%)\nTotal in USD\nYou will be automatically charged for any amount due.\nPage 2 of 2\n$26.40\n$1.32\n$0.42\n$28.14\nSubtotal in USD\nState sales tax (6.25%)\nLocal sales tax (2%)\nTotal in USD\nSubscription Description Interval Quantity Amount($)\nHost Suite Plus Usage Nov 1 - Nov 30 1 26.40";
+assert.equal(billAmount(COLUMNS), 28.14, "amounts and labels in columns pair up");
+assert.equal(billAmount("$5.00\n$6.00\nSubtotal\nTotal\n$7.00\n$8.00\nSubtotal\nTotal"), null, "two tables that disagree: not found");
+assert.equal(billAmount("$10.00\n$20.00\nBasic plan\nPlus plan"), null, "a price list is no total");
+const FWD = "---------- Forwarded message ---------\r\nFrom: Shop Host Billing <[email address]>\r\nDate: Tue, Nov 17, 2026\r\n\r\nYour store has been charged *$129.37 USD*.\r\nTotal due\r\n\r\n$0.00 USD\r\nTOTAL DUE\n$129.37 USD\nTotal $129.37 USD";
+assert.equal(forwardedFrom("Fwd: Nov bill", FWD), "Shop Host Billing");
+assert.equal(forwardedFrom("Nov bill", FWD), null, "only a forward is read this way");
+const fwd = (text: string) => mail("f1", "A Person", "mailbox.com", "Fwd: Nov bill", "2026-11-18", text);
+const auto = mail("g1", "Host Payments", "host.com", "Your invoice is available", "2026-12-01", COLUMNS);
+const run = (mails: BillMail[], txns: BillTxn[]) => billsAhead({ today: "2026-12-23", days: 30, cash: 50, mails, txns });
+let o = run([fwd(FWD), auto], [{ date: "2026-11-18", merchant: "Shop Host", amount: -129.37 }, { date: "2026-12-02", merchant: "Host Suite", amount: -29.04 }]);
+assert.deepEqual(o.data.paid.map((p) => [p.biller, p.amount, p.charged]), [["Host Payments", 28.14, 29.04], ["Shop Host Billing", 129.37, undefined]], "both paid; a differing charge is shown");
+assert.equal(o.numbers.total_ahead_usd, 0);
+assert.equal(run([auto], [{ date: "2026-12-02", merchant: "Host Suite", amount: -35 }]).numbers.bills_owed_usd, 28.14, "too far off: still owed");
+assert.equal(run([auto], [{ date: "2026-12-20", merchant: "Host Suite", amount: -29.04 }]).numbers.bills_owed_usd, 28.14, "too late: still owed");
+assert.equal(run([{ ...auto, text: COLUMNS.replace("automatically charged", "billed") }], [{ date: "2026-12-02", merchant: "Host Suite", amount: -29.04 }]).numbers.bills_owed_usd, 28.14, "a bill the owner pays needs the same amount");
+o = run([fwd(FWD)], []);
+assert.equal(o.numbers.bills_owed_usd, 129.37, "a charge in passing isn't proof it was paid");
+o = run([fwd(`${FWD}\nBill paid Nov 18, 2026`)], []);
+assert.deepEqual([o.numbers.bills_owed_usd, o.data.notCounted[0].why], [0, "says it was already paid"], "paid on another card");
+assert.equal(notABill("Your bill", "Last bill paid Nov 3, 2026\nAmount due: $44.00", "2027-01-05"), null, "an older payment doesn't pay this one");
+assert.equal(notABill("Your bill", "Your last bill paid Nov 3, 2026\nAmount due: $44.00", null), null);
 
 // ---- the wiring
 assert.ok(!("problem" in checkMailQuery(BILL_QUERY)), "the usual search is a valid Gmail search");

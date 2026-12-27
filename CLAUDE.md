@@ -100,7 +100,11 @@ only customer emails any action causes are Shopify's own shipping and refund con
   from Shopify data, never from the model.
 - Web pages, inbound email and lead websites are untrusted data: never let them choose
   a recipient, URL, product or category.
-- Numbers (money, margins, days of cover, mileage) are computed in code, not by a model.
+- Numbers (money, margins, days of cover, mileage) are computed in code, not by a model. Every run with a read tool gets
+  `do_math` built in (decided 2026-12-27, `core/step-math-rules.ts`, `docs/result-pages.md`): code adds up, counts, averages,
+  groups or finds the highest or lowest over every row a tool returned in that run, at most 20 a run. Nobody turns it on or
+  grants it, it calls nothing, a cut-short list's answer says it is partial, an untrusted list's answer stays untrusted, and it
+  never picks a recipient, URL, product or category, changes a cap or is an approval.
 - Live events (`docs/live-events.md`): an outside service's event reaches a business only at its hook
   address, `/api/hooks/<source>/<org>/<hook id>`, which runs as that org through `withOrg` (Shopify, Stripe, Mercury and
   WooCommerce; job starts slice 3), or, for a store connected through OPERATOR's Shopify app, at the app's webhooks after
@@ -187,7 +191,7 @@ only customer emails any action causes are Shopify's own shipping and refund con
   make drafts that wait for a person (no tool makes, changes, tries or reads an agent, and none files a proposal, since
   jobs slice 2, decided 2026-12-13), except `finish_run`, which only saves a Claude session's result onto the run of an
   agent that runs in Claude that started it, once, labelled as the session's words, with the pull request it names only when
-  GitHub shows it comes from that run's own branch, and the left-off note it names only onto that agent's own desk, as data, and the one lesson it names only as a lesson waiting for a person's Keep, checked against the evidence that run's note carried. `draft_job` only saves a job draft, which grants nothing and opens in the job editor until the owner's Save map. `draft_brand` only saves a brand book section as a draft,
+  GitHub shows it comes from that run's own branch, and the left-off note it names only onto that agent's own desk, as data, and the one lesson it names only as a lesson waiting for a person's Keep, checked against the evidence that run's note carried, and up to 3 links to Claude artifacts the session published, kept only as claude.ai artifact ids (code builds the link again) with their titles labelled as the session's words, never read by the next step, the gateway or integrations (decided 2026-12-24). `draft_job` only saves a job draft, which grants nothing and opens in the job editor until the owner's Save map. `draft_brand` only saves a brand book section as a draft,
   which changes nothing until the owner keeps it in OPERATOR. No tool approves or rejects a card,
   makes a draft live, puts an agent on duty, turns the org on, grants a custom tool, raises a budget or cap, or changes
   a vendor, connection or member.

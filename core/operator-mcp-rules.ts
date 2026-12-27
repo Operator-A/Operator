@@ -10,6 +10,7 @@ import { atLeast, type Role } from "@/core/roles";
 import { scrubSecrets } from "@/core/mcp-rules";
 import { SECTION_IDS } from "@/core/handbook-rules";
 import { BRIEF_CAPS as BC } from "@/core/run-brief-rules";
+import { ARTIFACT_CAPS } from "@/core/claude-artifact-rules";
 
 /** Where Claude reaches the server, and what the sign-in calls it. */
 export const MCP_PATH = "/api/mcp";
@@ -119,7 +120,7 @@ export const OP_TOOLS: readonly OpTool[] = [
       steps: text(12000, "The steps, as a JSON array, in order. Each: {\"key\": \"short_key\", \"title\": \"...\", \"kind\": \"model\" | \"action\" | \"you\", \"waitsOn\": [keys of steps above]}. A model step adds \"model\", \"tools\" (read tool ids), \"instructions\", \"doneWhen\" and \"shape\" (\"text\" or \"list\"). An action step adds \"model\", \"tools\", \"action\" (one action id) and \"instructions\"; it only proposes, as an approval card. A you step adds \"ask\": \"done\", or \"pick\" with \"from\" (the key of an earlier model step whose lines, one choice a line, are the choices when the job runs) or, for choices the same every run like yes or no, \"options\" (2 to 4). No model works out a number."),
     }, additionalProperties: false, required: ["title", "steps"] } },
   { name: "finish_run", title: "Finish a run", kind: "finish", min: "owner",
-    description: "For an agent that runs in Claude: posts this session's result onto the run OPERATOR started (the run id is in OPERATOR's note), as a brief (line, found, missing, next, write_up) or a short result, and optionally where it left off, saved on the agent's desk for its next run, and one lesson resting on the note's \"Since your last run\", which waits for a person's Keep. Once per run, within 24 hours. It changes nothing else; anything outward is a next step for the owner, decided in OPERATOR.",
+    description: "For an agent that runs in Claude: posts this session's result onto the run OPERATOR started (the run id is in OPERATOR's note), as a brief (line, found, missing, next, write_up) or a short result, and optionally where it left off, saved on the agent's desk for its next run, one lesson resting on the note's \"Since your last run\", which waits for a person's Keep, and links to Claude artifacts it published, for the owner to open. Once per run, within 24 hours. It changes nothing else; anything outward is a next step for the owner, decided in OPERATOR.",
     inputSchema: { type: "object", properties: {
       run: { type: "string", maxLength: 40, description: "The run id from OPERATOR's note." },
       status: { type: "string", enum: ["ok", "failed"], description: "How the run went." },
@@ -138,6 +139,12 @@ export const OP_TOOLS: readonly OpTool[] = [
         text: text(200, "The lesson, at most 200 characters."),
         because: { type: "array", minItems: 1, maxItems: 3, items: { type: "string", maxLength: 3 }, description: "The ids of the lines in \"Since your last run\" it rests on, like e2." },
       }, additionalProperties: false, required: ["text", "because"] },
+      // Claude task artifacts slice 1 (decided 2026-12-24): only the claude.ai artifact id is kept; code builds the link again
+      artifacts: { type: "array", maxItems: ARTIFACT_CAPS.max, description: `Optional: up to ${ARTIFACT_CAPS.max} Claude artifacts this session published (a page, a report, pictures, a long draft), so the owner can open them from OPERATOR. Only claude.ai artifact links are kept.`, items: { type: "object", properties: {
+        link: { type: "string", maxLength: 200, description: "The artifact's link, like https://claude.ai/artifact/…" },
+        title: { type: "string", maxLength: ARTIFACT_CAPS.title * 2, description: `A short title, at most ${ARTIFACT_CAPS.title} characters.` },
+        note: { type: "string", maxLength: ARTIFACT_CAPS.note * 2, description: `One line on what it is, at most ${ARTIFACT_CAPS.note} characters, with no email addresses, phone numbers or links.` },
+      }, additionalProperties: false, required: ["link"] } },
       numbers: text(600, "Optional: up to 12 numbers the session read or counted, as name: value pairs, one per line or split by semicolons, e.g. \"orders: 12; cash_usd: 8,420\". They go on OPERATOR's charts and reports, labelled as the session's numbers."),
     }, additionalProperties: false, required: ["run", "status"] } },
 ];

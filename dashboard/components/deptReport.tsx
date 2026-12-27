@@ -10,8 +10,9 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransiti
 import { dropDeptGoal, setDeptGoal, writeReport } from "@/dashboard/reportActions";
 import { Select } from "@/dashboard/components/select";
 import { GOAL_CAPS, type GoalPick, type GoalView } from "@/core/dept-goal-rules";
+import { ARTIFACT_CAPS, artifactLink } from "@/core/claude-artifact-rules";
 import { setPhoneTitle } from "@/dashboard/phone-title-store";
-import { REPORT_CAPS, changeWay, feedCardState, newRunsWords, reportLead, splitHeadline, tileLabel, youAct, rangeWords, reportAt, reportHref, stageWords, type PageReport, type PastReport, type RangeChip, type ReportBody, type ReportRange, type ReportState, type FeedCardReport } from "@/core/dept-report-rules";
+import { REPORT_CAPS, changeWay, feedCardState, newRunsWords, reportLead, tileLabel, youAct, rangeWords, reportAt, reportHref, stageWords, type PageReport, type PastReport, type RangeChip, type ReportBody, type ReportRange, type ReportState, type FeedCardReport } from "@/core/dept-report-rules";
 
 const POLL_MS = 2500;
 const START_EVENT = "dr:start";
@@ -19,7 +20,7 @@ const SEEN_KEY = "dr-seen";
 
 interface LiveReport { id: string; dept: string; state: ReportState; stage: number; runs: number; sugs: number }
 
-/** Write a report: starts it over the picked range, tells the pill, and opens the report (its page, or the Jobs side panel). */
+/** Write a report: starts it over the picked range, tells the pill, and opens its page. */
 export function WriteReport({ dept, range = "30", to, label = "Write a report", className = "dr-pill dark", arrow = false, redo = false, onError }: { dept: string; range?: ReportRange; to?: string; label?: string; className?: string; arrow?: boolean; redo?: boolean; onError?: (t: string) => void }) {
   const router = useRouter();
   const [busy, start] = useTransition();
@@ -86,31 +87,28 @@ function useLive(on: boolean, round = 0): LiveReport[] | null {
   return got;
 }
 
-/** What a report page and the Jobs side panel show (core/dept-reports.ts reportView). */
+/** What a report page shows (core/dept-reports.ts reportView). */
 export interface ReportViewData { report: PageReport | null; newest: boolean; past: readonly PastReport[]; ranges: readonly RangeChip[]; jobs: number; titles: readonly string[]; goals: readonly GoalView[]; numbers: readonly GoalPick[]; waiting: number; missing?: string }
 
 /**
- * The report: what it would read and Write a report, the writing screen, the report, or why it stopped; on its own page (the
- * phone) or in the Jobs side panel (desktop, slice 2), where a toast says when it is ready.
+ * The report on its own page: what it would read and Write a report, the writing screen, the report, or why it stopped. Jobs'
+ * Report button opens this page on every screen (decided 2026-12-24; the Jobs side panel is gone).
  */
-export function ReportPage({ dept, view, canWrite, owner, where }: { dept: string; view: ReportViewData; canWrite: boolean; owner: boolean; where: "page" | "panel" }) {
+export function ReportPage({ dept, view, canWrite, owner }: { dept: string; view: ReportViewData; canWrite: boolean; owner: boolean }) {
   const { report } = view;
   const [range, setRange] = useState<ReportRange>("30");
-  const [toast, setToast] = useState(false);
   const writing = report?.state === "writing";
   const chip = view.ranges.find((r) => r.range === range) ?? view.ranges[0];
   const sub = writing ? "Writing…" : report?.body ? `${rangeWords(report.body.from, report.body.to)} · written ${report.written}` : `Last ${REPORT_CAPS.start} days`;
-  const to = reportAt(dept, where);
+  const to = reportAt(dept);
   useOnScreen(report?.id ?? null);
-  useEffect(() => { if (where !== "page") return; setPhoneTitle({ title: `${dept} report`, sub }); return () => setPhoneTitle(null); }, [dept, sub, where]);
-  const done = () => { if (where === "panel" && report) { markSeen(report.id); setToast(true); } };
-  const Title = where === "page" ? "h1" : "h2";
+  useEffect(() => { setPhoneTitle({ title: `${dept} report`, sub }); return () => setPhoneTitle(null); }, [dept, sub]);
   const again = report?.state === "ready" && view.newest && canWrite ? <WriteBar dept={dept} ranges={view.ranges} range={range} pick={setRange} to={to} label="Write again" dark={false} /> : null;
   const past = view.past.length > 0 ? (
     <section className="dr-sec dr-past" aria-label="Earlier reports">
       <h3 className="dr-st">Earlier reports</h3>
       {view.past.map((p) => (
-        <Link key={p.id} href={reportAt(dept, where, p.id)} scroll={false} className="dr-prow">
+        <Link key={p.id} href={reportAt(dept, p.id)} scroll={false} className="dr-prow">
           <span className="dr-small">{p.range} · written {p.written}</span>
           <span className="dr-ph">{p.headline}</span>
         </Link>
@@ -119,27 +117,19 @@ export function ReportPage({ dept, view, canWrite, owner, where }: { dept: strin
   ) : null;
   const ready = report?.state === "ready" && report.body ? report.body : null;
   return (
-    <div className={where === "page" ? "dp jb of dr dr-page" : "dr dr-panel"}>
+    <div className="dp jb of dr dr-page">
       {/* desktop report page (decided 2026-12-23): the title and the range picker with Write again share one row, on the report's column */}
       <div className="jb-head dr-head">
-        <div className="jb-title"><Title>{dept} report</Title><p>{sub}</p></div>
-        {where === "page" && again}
-        {where === "panel" && <Link href="/jobs" scroll={false} className="dr-x" aria-label="Close the report"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></Link>}
+        <div className="jb-title"><h1>{dept} report</h1><p>{sub}</p></div>
+        {again}
       </div>
       {view.missing && <p className="jb-note">{view.missing}</p>}
       {!view.newest && <p className="dr-older">An earlier report. <Link href={to} scroll={false}>See the newest</Link></p>}
-      {where === "panel" && again}
-      {writing ? <><Writing dept={dept} report={report} titles={view.titles} where={where} onDone={done} />{past}</>
+      {writing ? <><Writing dept={dept} report={report} titles={view.titles} />{past}</>
         : ready ? <Report body={ready} meta={`${report?.model} · ${report?.cents} · every number counted in code`} owner={owner} waiting={view.waiting} past={past}
             goals={view.newest ? <Goals dept={dept} goals={view.goals} numbers={view.numbers} owner={owner} /> : null} />
         : <><Start dept={dept} jobs={view.jobs} runs={chip?.runs ?? 0} canWrite={canWrite} stopped={report?.state === "failed" ? report.error : null}
             bar={<WriteBar dept={dept} ranges={view.ranges} range={range} pick={setRange} to={to} label={report?.state === "failed" ? "Try again" : "Write a report"} />} />{past}</>}
-      {toast && (
-        <div className="dr-toast" role="status">
-          <span className="dr-ready" aria-hidden="true" /><b>{dept} report is ready</b>
-          <button type="button" className="dr-pill" onClick={() => setToast(false)}>Close</button>
-        </div>
-      )}
     </div>
   );
 }
@@ -160,7 +150,7 @@ function Start({ dept, jobs, runs, canWrite, stopped, bar }: { dept: string; job
 const DOC_LINES = ["92%", "80%", "88%", "60%", "75%"];
 
 /** The writing screen: the jobs' runs fly into a page that writes itself, and the four stages tick as the worker reaches them. */
-function Writing({ dept, report, titles, where, onDone }: { dept: string; report: PageReport; titles: readonly string[]; where: "page" | "panel"; onDone: () => void }) {
+function Writing({ dept, report, titles }: { dept: string; report: PageReport; titles: readonly string[] }) {
   const router = useRouter();
   const live = useLive(true);
   const mine = live?.find((r) => r.id === report.id);
@@ -169,10 +159,9 @@ function Writing({ dept, report, titles, where, onDone }: { dept: string; report
   useEffect(() => {
     if (mine && mine.state !== "writing" && !asked.current) {
       asked.current = true;
-      if (mine.state === "ready") onDone();
       router.refresh(); // refresh-ok: the report finished writing in the background, seen by the /live/reports poll
     }
-  }, [mine, router, onDone]);
+  }, [mine, router]);
   const stages = stageWords(stage, report.runs);
   return (
     <div className="dr-writing">
@@ -186,7 +175,7 @@ function Writing({ dept, report, titles, where, onDone }: { dept: string; report
       </div>
       <div className="dr-wtext">
         <b>Writing your {dept} report</b>
-        <span>{where === "page" ? "Usually under a minute. You can leave this page; it keeps going and tells you when it’s ready." : "Keep working. You can close this panel or leave the page; the report keeps going and tells you when it’s ready."}</span>
+        <span>Usually under a minute. You can leave this page; it keeps going and tells you when it’s ready.</span>
       </div>
       <ol className="dr-stages" aria-live="polite">
         {stages.map((t, i) => (
@@ -196,7 +185,7 @@ function Writing({ dept, report, titles, where, onDone }: { dept: string; report
           </li>
         ))}
       </ol>
-      {where === "page" && <Link href="/" className="dr-pill dr-keep">Keep browsing</Link>}
+      <Link href="/" className="dr-pill dr-keep">Keep browsing</Link>
     </div>
   );
 }
@@ -312,8 +301,16 @@ export function Report({ body, meta, owner, goals, past, waiting = 0 }: { body: 
                   <span className="dr-small dr-jn">{j.done} of {j.runs} finished</span>
                 </div>
                 {j.note && <span className="dr-note">{j.note}</span>}
+                {j.arts?.map((a) => (
+                  <div key={a.id} className="dr-art">
+                    <span className="dr-aic" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 9h18M8 13h8M8 16h5" /></svg></span>
+                    <span className="dr-atx"><b>{a.title}</b><span>{[a.note, a.when].filter(Boolean).join(" · ")}</span></span>
+                    <a className="dr-ago" href={artifactLink(a)} target="_blank" rel="noopener noreferrer">Open in Claude<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8" /></svg></a>
+                  </div>
+                ))}
               </div>
             ))}
+            {body.jobs.some((j) => j.arts?.length) && <p className="dr-small dr-afoot">Made in Claude: links a Claude task handed back, newest first, up to {ARTIFACT_CAPS.max} a job. Titles and lines are the session’s words; they open on claude.ai.</p>}
             {body.idle.length > 0 && (
               <div className="dr-job">
                 <div className="dr-jtop"><b className="dr-jt">{body.idle.length} {body.idle.length === 1 ? "job" : "jobs"} didn’t run</b></div>
@@ -361,7 +358,7 @@ function markSeen(id: string) {
   } catch { /* private mode: the pill shows again */ }
   seenSubs.forEach((f) => f());
 }
-// the reports showing on this screen now (a report page or the Jobs side panel), so the pill doesn't repeat them
+// the reports showing on this screen now (a report page), so the pill doesn't repeat them
 const screenSubs = new Set<() => void>();
 let onScreen: readonly string[] = [];
 const tellScreen = () => screenSubs.forEach((f) => f());
@@ -440,7 +437,7 @@ const ReportArt = () => (
 export function DeptReportCard({ dept, last, canWrite }: { dept: string; last: FeedCardReport | null; canWrite: boolean }) {
   const kind = feedCardState(last);
   const href = reportHref(dept);
-  const h = (kind === "fresh" || kind === "older") && last?.headline ? splitHeadline(last.headline) : null;
+  const h = (kind === "fresh" || kind === "older") && last?.headline ? reportLead(last.headline) : null;
   const lead = h ? h.lead : kind === "writing" ? `Writing the ${dept} report.` : "No report yet.";
   const rest = h ? h.rest : kind === "writing" ? "It goes on if you leave this page." : `What ${dept}’s jobs achieved in the last ${REPORT_CAPS.start} days, how the runs went, and what to change.`;
   const write = canWrite && (kind === "none" || kind === "older");

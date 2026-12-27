@@ -6,6 +6,8 @@ import { readFileSync } from "node:fs";
 import { CLAUDE_BLOCK, CLAUDE_DONE, JOBMAP_CAPS, blockOf, claudeStepOutcome, preflight, readMap, type Catalog, type PreflightFacts } from "../core/jobmap-rules";
 import { FINISH, STEP_INPUT_CHARS, practiceStepWords, stepFireNote } from "../core/routine-rules";
 import { jobFileFor } from "../core/job-catalog-rules";
+import { ARTIFACT_CAPS, FIRE_ARTIFACT, artifactLink, artifactOf, readArtifacts, savedArtifacts } from "../core/claude-artifact-rules";
+import { fireNote, readFinish } from "../core/routine-rules";
 
 const read = (p: string) => readFileSync(p, "utf8");
 const cat: Catalog = { tools: {}, models: new Set(["claude-sonnet-5-5"]), tasks: new Set(["ct_0123456789ab", "b_sage"]) };
@@ -111,6 +113,61 @@ const step = (x: Record<string, unknown> = {}) => ({ title: "Find ads", kind: "c
   const page = read("dashboard/components/inClaude.tsx");
   assert.match(page, /target="_blank" rel="noopener noreferrer"/);
   assert.ok(!/router\.refresh\(\)/.test(page), "the job page's own pulse redraws it (docs/speed.md)");
+}
+
+// ---- artifacts a session made in Claude (Claude task artifacts slice 1, decided 2026-12-24)
+{
+  const id = "Fe6x1RPGB8BZPiK3hnnTcX";
+  assert.deepEqual(artifactOf(`https://claude.ai/artifact/${id}`), { place: "artifact", id });
+  assert.deepEqual(artifactOf(`https://claude.ai/artifact/${id}?live=1#part`), { place: "artifact", id }, "a query or fragment is dropped");
+  assert.deepEqual(artifactOf("https://claude.ai/public/artifacts/0e6f8a2c-4b1d-4c3e-9f70-2a5b6c7d8e9f"), { place: "public/artifacts", id: "0e6f8a2c-4b1d-4c3e-9f70-2a5b6c7d8e9f" });
+  assert.deepEqual(artifactOf("https://claude.ai/code/artifact/0e6f8a2c-4b1d-4c3e-9f70-2a5b6c7d8e9f"), { place: "code/artifact", id: "0e6f8a2c-4b1d-4c3e-9f70-2a5b6c7d8e9f" });
+  for (const bad of [`http://claude.ai/artifact/${id}`, `https://claude.ai.evil.com/artifact/${id}`, `https://evil.com/?https://claude.ai/artifact/${id}`, `https://claude.ai/chat/${id}`,
+    "https://claude.ai/artifact/short", `https://claude.ai/artifact/${id}/../../x`, `https://user@claude.ai/artifact/${id}`, `https://claude.ai/artifact/${"a".repeat(41)}`, 42, null])
+    assert.equal(artifactOf(bad), null, `refused: ${String(bad)}`);
+  assert.equal(artifactLink({ id, place: "artifact" }), `https://claude.ai/artifact/${id}`, "the link is built in code from the id");
+  const got = readArtifacts([
+    { link: `https://claude.ai/artifact/${id}`, title: "Five cafés, mail me at a@b.co or see https://x.io", note: "Call 555-123-4567. " + "z".repeat(400) },
+    { link: "https://evil.com/x" },
+    { link: `https://claude.ai/artifact/${id}#again` },
+    { link: "https://claude.ai/artifact/BBBBBBBBBBBBBBBBBBBBBB" },
+    { link: "https://claude.ai/artifact/CCCCCCCCCCCCCCCCCCCCCC", title: "" },
+    { link: "https://claude.ai/artifact/DDDDDDDDDDDDDDDDDDDDDD" },
+  ]);
+  assert.equal(got.artifacts.length, ARTIFACT_CAPS.max, "at most 3 kept");
+  assert.equal(got.dropped.length, 3, "the bad link, the repeat and the one past the cap are named");
+  assert.match(got.dropped[0], /isn't a claude.ai artifact link/);
+  assert.match(got.dropped[1], /same artifact/);
+  assert.match(got.dropped[2], /at most 3/);
+  const a = got.artifacts[0];
+  assert.doesNotMatch(a.title + a.note, /a@b\.co|https:\/\/x\.io|555-123-4567/, "no address, link or phone number in the session's words");
+  assert.ok(a.title.length <= ARTIFACT_CAPS.title && a.note.length <= ARTIFACT_CAPS.note, "words cut to their caps");
+  assert.equal(got.artifacts[2].title, "An artifact from Claude", "a missing title gets code's words");
+  assert.deepEqual(readArtifacts(undefined), { artifacts: [], dropped: [] });
+  assert.match(readArtifacts("https://claude.ai/artifact/x").dropped[0], /must be a list/);
+  // a saved row is read again: a tampered id or place never makes a link
+  assert.deepEqual(savedArtifacts([{ id: "../../evil", place: "artifact", title: "x" }, { id, place: "chat", title: "x" }, "x"]), []);
+  assert.equal(savedArtifacts(got.artifacts).length, 3);
+  assert.deepEqual(savedArtifacts(null), []);
+  // readFinish hands them on, and a bad one never refuses the result
+  const run = "11111111-1111-4111-8111-111111111111";
+  const f = readFinish({ run, status: "ok", line: "Found five cafés.", artifacts: [{ link: `https://claude.ai/artifact/${id}`, title: "Cafés" }, { link: "nope" }] });
+  assert.ok(!("problem" in f) && f.artifacts.length === 1 && f.dropped.length === 1);
+  assert.ok(!("problem" in f) && !f.result.includes("claude.ai"), "the next step gets the result's words, not the artifact");
+  // both notes ask for one only when the session made something to look at
+  assert.ok(stepFireNote({ task: "T", job: "J", jobId: "j", step: "S", n: 1, of: 1, instructions: "i", inputs: [], runId: run, origin: "" }).includes(FIRE_ARTIFACT));
+  assert.ok(fireNote({ agentName: "A", agentId: "a", runId: run, start: "hand", origin: "", job: "j" } as Parameters<typeof fireNote>[0]).includes(FIRE_ARTIFACT));
+  // saved on the run with the result, and shown with links built in code
+  const agents = read("core/claude-agents.ts");
+  assert.match(agents, /\.\.\.\(artifacts\.length \? \{ artifacts: \[\.\.\.artifacts\] \} : \{\}\)/);
+  assert.match(agents, /artifactsKept = false/, "a result too long for its artifacts still saves");
+  const card = read("dashboard/components/claudeArtifacts.tsx");
+  assert.match(card, /href=\{artifactLink\(a\)\} target="_blank" rel="noopener noreferrer"/);
+  assert.match(card, /the session’s words/);
+  const jobs = read("dashboard/components/jobs.tsx");
+  assert.match(jobs, /<ClaudeArtifacts items=\{inClaude\[s\.key\]\.artifacts!\} session=/, "the run feed shows them under the step");
+  assert.match(read("app/(room)/jobs/[id]/page.tsx"), /artifacts: savedArtifacts\(x\.artifacts\)/, "read again from the row");
+  for (const f2 of ["core/gateway/index.ts", "integrations/mcp.ts"]) { try { assert.doesNotMatch(read(f2), /claude-artifact-rules|artifacts/); } catch (e) { if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e; } }
 }
 
 console.log("check:claude-steps ok");

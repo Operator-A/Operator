@@ -1002,7 +1002,12 @@ assert.match(mesrv, /overTarget\(spend, results, a\.target\)/, "the server check
 // every Gmail tool input is checked before it reaches a URL or a draft
 assert.deepEqual(checkGmailArgs("gmail_search", { q: "$12.50 after:2026/11/01" }), { tool: "gmail_search", q: "$12.50 after:2026/11/01", max: 3 });
 assert.deepEqual(checkGmailArgs("gmail_message", { id: "18c2a9f0e1b2c3d4" }), { tool: "gmail_message", id: "18c2a9f0e1b2c3d4", maxChars: 6000 });
+// an attachment's id is far longer than a message's: a 200 character limit on both refused every PDF (fix 2026-12-24)
+const longId = "ANGjdJ_-".repeat(50);
+assert.deepEqual(checkGmailArgs("gmail_attachment", { messageId: "18c2a9f0e1b2c3d4", attachmentId: longId }), { tool: "gmail_attachment", messageId: "18c2a9f0e1b2c3d4", attachmentId: longId });
 for (const [tool, args, why] of [
+  ["gmail_attachment", { messageId: longId, attachmentId: longId }, /messageId/],
+  ["gmail_attachment", { messageId: "18c2a9f0e1b2", attachmentId: "A".repeat(2001) }, /attachmentId/],
   ["gmail_search", { q: "" }, /q must/],
   ["gmail_search", { q: "x", max: 500 }, /max/],
   ["gmail_message", { id: "../../drafts" }, /id must/],

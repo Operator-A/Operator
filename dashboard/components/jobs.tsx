@@ -24,6 +24,8 @@ import { TeammateList } from "./team";
 import type { TeamCard } from "@/core/teammates";
 import { type FeedDay, type FeedWeek } from "@/core/overview-feed-rules";
 import { InClaude } from "./inClaude";
+import { ClaudeArtifacts } from "./claudeArtifacts";
+import type { SessionArtifact } from "@/core/claude-artifact-rules";
 import type { FileView } from "@/core/job-files";
 import type { DeskView } from "@/core/job-desk";
 import { DESK_CAPS, deskBadge, deskFromWords, deskRoomWords, isDeskId } from "@/core/job-desk-rules";
@@ -60,11 +62,10 @@ const CHIP: Readonly<Record<RunState | "new", { label: string; cls: string }>> =
 };
 
 /** cards: each job's last run's recap as a row, by run id (run recaps slice 3); only ended runs have one. */
-export function JobsHome({ jobs, runs, steps, tz, owner, approver = false, now: nowMs = 0, me = "", waiting = new Map(), missing, view, more, cards = {}, feed, mates, report }: { jobs: JobRow[]; runs: Map<string, RunRow>; steps: Map<string, StepRow[]>; tz: string; owner: boolean; /** may start runs and ask about them */ approver?: boolean; /** the page's clock, for when each job last ran */ now?: number; /** the member looking ("by you") */ me?: string; /** starts waiting in line per job */ waiting?: ReadonlyMap<string, number>; missing?: string; view: "map" | "feed"; more?: { allow: ReadonlySet<string>; time: ThenNow; ready: ReadyStep[] }; cards?: Readonly<Record<string, RecapCard>>;
+export function JobsHome({ jobs, runs, steps, tz, owner, approver = false, now: nowMs = 0, me = "", waiting = new Map(), missing, view, more, cards = {}, feed, mates }: { jobs: JobRow[]; runs: Map<string, RunRow>; steps: Map<string, StepRow[]>; tz: string; owner: boolean; /** may start runs and ask about them */ approver?: boolean; /** the page's clock, for when each job last ran */ now?: number; /** the member looking ("by you") */ me?: string; /** starts waiting in line per job */ waiting?: ReadonlyMap<string, number>; missing?: string; view: "map" | "feed"; more?: { allow: ReadonlySet<string>; time: ThenNow; ready: ReadyStep[] }; cards?: Readonly<Record<string, RecapCard>>;
   /** the Feed (Overview feed slice 2), worked out on the page from the last 7 days' runs */ feed?: { days: FeedDay[]; filters: { key: string; label: string; n: number }[]; week: FeedWeek | null;
     /** each department's newest report (department reports slice 1) */ reports?: Readonly<Record<string, FeedCardReport>> };
-  /** the named teammates, under the map (simpler menu, decided 2026-12-22) */ mates?: readonly TeamCard[];
-  /** a department's report in the side panel (department reports slice 2) */ report?: { dept: string; node: ReactNode } }) {
+  /** the named teammates, under the map (simpler menu, decided 2026-12-22) */ mates?: readonly TeamCard[] }) {
   const recaps = Object.fromEntries(jobs.flatMap((j) => { const r = runs.get(j.id); return r && cards[r.id] ? [[j.id, cards[r.id]]] : []; }));
   return (
     <div className={`dp jb ov-page ${view}`}>
@@ -76,7 +77,7 @@ export function JobsHome({ jobs, runs, steps, tz, owner, approver = false, now: 
       </div>
       {missing && <p className="jb-note">{missing}</p>}
       {!jobs.length && !missing && <div className="jb-glass jb-empty"><b>No jobs yet.</b><span>Map one job you do by hand: each step, what goes in, who does it, what comes out and when it’s done. Then try a practice run: nothing is sent.</span>{owner && <Link href="/jobs/new" className="jb-btn dark">New job</Link>}</div>}
-      {view === "map" && jobs.length > 0 && <OverviewMap ov={overviewOf(jobs, runs, steps, more?.allow, { now: nowMs, tz, me }, approver, waiting)} time={more?.time ?? null} ready={more?.ready ?? []} owner={owner} newJob={owner ? <NewJobPlus /> : null} marks={overviewMarks(jobs, runs)} recaps={recaps} report={report} />}
+      {view === "map" && jobs.length > 0 && <OverviewMap ov={overviewOf(jobs, runs, steps, more?.allow, { now: nowMs, tz, me }, approver, waiting)} time={more?.time ?? null} ready={more?.ready ?? []} owner={owner} newJob={owner ? <NewJobPlus /> : null} marks={overviewMarks(jobs, runs)} recaps={recaps} />}
       {view === "map" && mates && <TeammateList mates={mates} />}
       {view === "feed" && jobs.length > 0 && feed && <OverviewFeed days={feed.days} filters={feed.filters} week={feed.week} canAsk={approver} reports={feed.reports ?? {}} />}
     </div>
@@ -162,7 +163,7 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
   scores?: Readonly<Record<string, Score>>;
   /** Claude task names by id, and this run's Claude sessions by step key (decided 2026-12-14). */
   tasks?: Readonly<Record<string, string>>;
-  inClaude?: Readonly<Record<string, { url: string; firedAt: string; finishedAt: string | null }>>;
+  inClaude?: Readonly<Record<string, { url: string; firedAt: string; finishedAt: string | null; artifacts?: readonly SessionArtifact[] }>>;
   /** Each step's connection marks and its model's mark, by step key, from code profiles (decided 2026-12-15). */
   marks?: Readonly<Record<string, StepMarks>>;
   /** The job's desk with short signed links (picture references slice 2), or why it can't be read; left out, no desk shows. */
@@ -303,6 +304,7 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
                   {s.kind === "claude" && inClaude[s.key] && (st === "holding" || st === "done" || st === "blocked") && (
                     <InClaude task={tasks[s.task] ?? "The Claude task"} url={inClaude[s.key].url} firedAt={inClaude[s.key].firedAt} finishedAt={inClaude[s.key].finishedAt} going={st === "holding"} />
                   )}
+                  {s.kind === "claude" && st === "done" && inClaude[s.key]?.artifacts?.length ? <ClaudeArtifacts items={inClaude[s.key].artifacts!} /> : null}
                   {s.kind === "claude" && r?.previews?.length ? (
                     <details className="jb-out"><summary>{run?.practice ? "What OPERATOR would send it (practice: not started)" : "What OPERATOR sent it"}</summary><pre className="jb-note-pre">{r.previews[0].lines.join("\n")}</pre></details>
                   ) : null}
@@ -341,6 +343,9 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
   } : null;
   const slots: Record<string, ReactNode> = Object.fromEntries(map.flatMap((s, i) => {
     const r = steps.find((x) => x.key === s.key) ?? null;
+    // what a Claude task's session made in Claude (Claude task artifacts slice 1), under its words
+    const made = s.kind === "claude" && r?.state === "done" && inClaude[s.key]?.artifacts?.length ? <ClaudeArtifacts items={inClaude[s.key].artifacts!} session={inClaude[s.key].url} /> : null;
+    if (made) return [[s.key, made as ReactNode] as const];
     return r && (r.state === "yours" || r.state === "blocked" || (r.state === "holding" && s.kind !== "claude")) ? [[s.key, choice(s, r, i, "feed")]] : [];
   }));
   // the feed's foot (run feed slice 2): Carry on while paused, and the note box for steps that haven't started

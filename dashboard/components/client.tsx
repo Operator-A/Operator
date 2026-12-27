@@ -9,6 +9,7 @@ import { IntentLink } from "./intentLink";
 import { closeOnPressOutside } from "./sheetTouch";
 import { AUTO_RAIL_MAX_WIDTH, SIDE_COOKIE, SIDE_COOKIE_MAX_AGE, isRail, toggledSide, type SideMode } from "../compact-rules";
 import { LIVE_POLL_MS, liveKey, runOfPath, shouldRefresh } from "../live-rules";
+import { askRefresh, pagePolling } from "../refresh-gate";
 import { BACK_SLIDE, backHref, phoneParent } from "../phone-header-rules";
 
 export function ThemeToggle({ initial, wide }: { initial: "light" | "dark"; wide?: boolean }) {
@@ -339,9 +340,10 @@ export interface RecentRun { id: string; name: string; status: string; live: boo
 /**
  * Keeps the floor current while an agent works, and says so when a run finishes. Mounted once in the room layout,
  * so it follows the owner around. While a run is live it asks /live which runs are live now (one small query) and
- * renders the page again only when that set changes, or every tick on a live run's own page, whose steps arrive as
- * it runs (slice 1 of the click-speed fix, docs/speed.md rule 10). `watch` keeps the old every-tick render for a
- * page that shows one run's progress outside the room (setup's first job).
+ * renders the page again only when that set changes, or on a live run's own page when that run logged a step
+ * (slice 1 of the click-speed fix, docs/speed.md rules 10 and 18). A page with its own poll (a job's page, the Jobs
+ * map) is left to it, and every render goes through the refresh gate, so one change is one render. `watch` keeps
+ * the old every-tick render for a page that shows one run's progress outside the room (setup's first job).
  */
 export function LiveRefresher({ runs, watch }: { runs: RecentRun[]; watch?: boolean }) {
   const router = useRouter();
@@ -361,23 +363,28 @@ export function LiveRefresher({ runs, watch }: { runs: RecentRun[]; watch?: bool
   }
   useEffect(() => {
     if (!anyLive) return;
-    let busy = false, lastAsked: string | null = null;
+    let busy = false, lastAsked: string | null = null, lastSig: string | null = null, sigOf: string | null = null;
     const tick = async () => {
       if (busy || document.visibilityState !== "visible") return;
       const { shown, path, watch } = now.current;
       const run = runOfPath(path);
-      const watching = watch || (!!run && shown.split(",").includes(run));
+      const watching = !watch && !!run && shown.split(",").includes(run);
+      if (sigOf !== run) { sigOf = run; lastSig = null; }
       busy = true;
       try {
-        let got = shown;
-        if (!watching) {
-          const res = await fetch("/live", { cache: "no-store" });
+        let got = shown, sig: string | null = null;
+        if (!watch) {
+          const res = await fetch(watching ? `/live?run=${run}` : "/live", { cache: "no-store" });
           if (!res.ok) return;
-          got = liveKey(((await res.json()) as { live?: string[] }).live ?? []);
+          const j = (await res.json()) as { live?: string[]; sig?: string | null };
+          got = liveKey(j.live ?? []);
+          sig = j.sig ?? null;
         }
-        if (!shouldRefresh({ shown, got, lastAsked, watching })) return;
-        lastAsked = got;
-        router.refresh(); // refresh-ok: a run started or finished (or this page shows a live run's steps), seen by the /live poll
+        const go = shouldRefresh({ shown, got, lastAsked, watching, always: watch, pageWatches: pagePolling(), sig, lastSig });
+        if (watching && sig) lastSig = sig;
+        if (!go) return;
+        if (!watching) lastAsked = got;
+        askRefresh(() => router.refresh()); // refresh-ok: a run started or finished (or this live run's page logged a step), seen by the /live poll
       } catch { /* offline for a moment: the next tick tries again */ } finally { busy = false; }
     };
     const h = setInterval(tick, LIVE_POLL_MS);

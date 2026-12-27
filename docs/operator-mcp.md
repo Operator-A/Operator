@@ -237,7 +237,8 @@ onto the run OPERATOR started: once per run, within 24 hours, and only on a run 
 named numbers (`numbers`, like `orders: 12; cash_usd: 8,420`), read in code and saved to the run's metrics as the
 session's numbers (overview slice 4, `docs/department-pages.md`), and one lesson (`lesson: { text, because }`) when
 OPERATOR's note listed "Since your last run": checked like a built agent's and waiting for a person's Keep
-(`docs/learning.md`, slice 3). See `docs/live-events.md`, slice 2.
+(`docs/learning.md`, slice 3), and up to 3 Claude artifacts it published (`artifacts: [{ link, title, note }]`, kept only as
+claude.ai artifact ids; Claude task artifacts slice 1, decided 2026-12-24). See `docs/live-events.md`, slice 2.
 
 ## Slice 4: actions and starts in a draft (decided 2026-11-23)
 

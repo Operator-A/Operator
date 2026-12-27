@@ -2,6 +2,7 @@ import Link from "next/link";
 import { TrendLine } from "@/dashboard/components/charts";
 import { RunLines } from "@/dashboard/components/recapThumb";
 import { CHANGE_WORDS, type Change, type Recap, type RecapBlock, type Tile } from "@/core/recap-rules";
+import { ARTIFACT_WHO, artifactLink } from "@/core/claude-artifact-rules";
 
 // A run's recap (docs/run-recaps.md, slice 1), ported from the approved mockup (boards Desktop and Phone): the headline and
 // number tiles, then a block per step that left something to see, then the steps strip. Server-rendered, no client code;
@@ -124,6 +125,24 @@ function Block({ b }: { b: RecapBlock }) {
       <div className="jb-glass rc-card">
         <div className="rc-shead"><span className="rc-lab">{b.label} · last {b.points.length} runs</span><span className="rc-note">copied from your tools by code</span></div>
         <TrendLine points={b.points} label={`${b.label} went from ${first.value} to ${last.value} over ${b.points.length} runs`} />
+      </div>
+    );
+  }
+  if (b.kind === "made") {
+    // Claude task artifacts slice 2, to the approved mockup's Recap view: each artifact's title and line (the session's words)
+    // and Open in Claude, a link code built from the kept claude.ai id. The Feed's chip opens the run here.
+    return (
+      <div className="jb-glass rc-card rc-made" id={`rc-${b.id.replace(":", "-")}`}>
+        <p className="rc-lab">Made in Claude · step {b.n} {b.title}</p>
+        <div className="rc-arts">
+          {b.items.map((a) => (
+            <div key={a.id} className="ca-card rc-art">
+              <div className="ca-txt"><b className="ca-t">{a.title}</b>{a.note && <span className="ca-n">{a.note}</span>}</div>
+              <a className="jb-btn dark ca-go" href={artifactLink(a)} target="_blank" rel="noopener noreferrer">Open in Claude</a>
+            </div>
+          ))}
+        </div>
+        <p className="rc-note">Titles and lines are the session’s words. {ARTIFACT_WHO}</p>
       </div>
     );
   }

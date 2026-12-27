@@ -9,6 +9,8 @@ const obj = (x: unknown): Json => (x && typeof x === "object" && !Array.isArray(
 
 /** Gmail's own ids: hex-ish, short. Checked before they go into a URL. */
 const GID = /^[A-Za-z0-9_-]{6,200}$/;
+/** An attachment's id is much longer than a message's (often 300 characters or more), so it has its own limit (fix 2026-12-24). */
+const ATTACHMENT_ID = /^[A-Za-z0-9_-]{6,2000}$/;
 /** One plain address, no display name, no second recipient, no header injection. */
 export const isPlainAddress = (s: string) => s.length <= 254 && /^[A-Za-z0-9._%+'-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(s);
 
@@ -38,7 +40,7 @@ export function checkGmailArgs(tool: string, raw: unknown): GmailArgs | { proble
     }
     case "gmail_attachment": {
       if (typeof a.messageId !== "string" || !GID.test(a.messageId)) return bad("messageId must be a Gmail message id");
-      if (typeof a.attachmentId !== "string" || !GID.test(a.attachmentId)) return bad("attachmentId must be a Gmail attachment id");
+      if (typeof a.attachmentId !== "string" || !ATTACHMENT_ID.test(a.attachmentId)) return bad("attachmentId must be a Gmail attachment id");
       return { tool, messageId: a.messageId, attachmentId: a.attachmentId };
     }
     case "gmail_create_draft":

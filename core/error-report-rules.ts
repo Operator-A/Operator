@@ -24,21 +24,26 @@ const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.i
 
 /** Node's own runtime warnings ("(node:7) ExperimentalWarning: ..."), printed through console.error: not errors. */
 const NODE_WARNING = /^\(node:\d+\) [A-Za-z]*Warning: /;
-const isNodeWarning = (e: Obj) => {
+/**
+ * Safari skipping a page slide because the page was hidden (phone locked, tab switched). The page still changed; React
+ * ignores the same skip in other browsers' words, but not in these.
+ */
+const HIDDEN_SLIDE = /^(?:InvalidStateError: )?Transition was aborted because of invalid state\. Document hidden$/;
+const isNoise = (e: Obj) => {
   const values = isObj(e.exception) && Array.isArray(e.exception.values) ? e.exception.values : [];
   const first = values.find(isObj);
   const text = typeof e.message === "string" ? e.message : first && typeof first.value === "string" ? first.value : "";
-  return NODE_WARNING.test(text);
+  return NODE_WARNING.test(text) || HIDDEN_SLIDE.test(text);
 };
 
 /**
  * An event as it may leave (Sentry's beforeSend): everything but the error's own words and where in the code it was.
- * Null (not sent) for Node's own runtime warnings (decided 2026-12-18).
+ * Null (not sent) for Node's own runtime warnings (decided 2026-12-18) and a page slide Safari skipped while hidden (decided 2026-12-24).
  */
 export function cleanEvent<E>(event: E): E | null {
   if (!isObj(event)) return event;
   const e = event as Obj;
-  if (isNodeWarning(e)) return null;
+  if (isNoise(e)) return null;
   delete e.user; delete e.breadcrumbs; delete e.extra; delete e.server_name;
   if (isObj(e.request)) {
     const url = typeof e.request.url === "string" ? cleanText(e.request.url) : undefined;

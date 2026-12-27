@@ -9,7 +9,8 @@
 import { readStoredSummary, type SummaryLine } from "@/core/run-summary-rules";
 import { moneyWords, type JobStep } from "@/core/jobmap-rules";
 import { labelOfField, unitOfField } from "@/core/goal-number-rules";
-import { TREND, arrange, trendId, type RecapLayout } from "@/core/recap-layout-rules";
+import { TREND, arrange, madeId, trendId, type RecapLayout } from "@/core/recap-layout-rules";
+import { artifactLink, savedArtifacts, type SessionArtifact } from "@/core/claude-artifact-rules";
 
 /** Caps in code: how much of each block a recap shows. */
 export const RECAP_CAPS = {
@@ -55,6 +56,8 @@ export type RecapBlock = { id: string } & (
   | { kind: "list"; n: number; step: string; title: string; rows: string[]; more: number }
   | { kind: "choices"; items: { n: number; title: string; answer: string }[] }
   | { kind: "words"; n: number; step: string; title: string; text: string }
+  /** Claude task artifacts slice 2 (decided 2026-12-24): links to Claude artifacts a Claude task step's session published. */
+  | { kind: "made"; n: number; step: string; title: string; items: SessionArtifact[] }
   | { kind: "trend"; key: string; label: string; unit: TileUnit; points: TrendPoint[] });
 
 export interface StripStep { n: number; key: string; title: string; kind: JobStep["kind"]; state: string; line: string }
@@ -81,6 +84,8 @@ export interface RecapInput {
   endedAt: string | null;
   /** agent_runs.metrics by run id (each step's doer run). */
   metrics: Readonly<Record<string, unknown>>;
+  /** What each Claude task step's session handed back as artifacts (agent_runs.claude_session->artifacts), by agent run id. */
+  artifacts?: Readonly<Record<string, unknown>>;
   /** The run's files by step key. */
   files: Readonly<Record<string, readonly { id: string; name: string; kind: string; url: string | null }[]>>;
   /** Approval cards by action id: their title, preview fields and status. */
@@ -322,7 +327,11 @@ export function recapOf(p: RecapInput): Recap {
           : firstLine(r.output, 160) || "Done";
         choices.push({ n, title: s.title, answer });
       }
-    } else if ((s.kind === "model" || s.kind === "claude") && r.state === "done" && r.output) {
+    } else if (s.kind === "model" || s.kind === "claude") {
+      // a Claude task step's artifacts, checked again in code from the saved row; only links to claude.ai, built in code
+      const made = s.kind === "claude" && r.state === "done" && r.agent_run_id ? savedArtifacts(p.artifacts?.[r.agent_run_id]) : [];
+      if (made.length) blocks.push({ id: madeId(s.key), kind: "made", n, step: s.key, title: s.title, items: made });
+      if (r.state !== "done" || !r.output) return;
       const rows = s.kind === "model" && s.shape === "list" ? listRows(r.output) : [];
       if (rows.length) blocks.push({ id, kind: "list", n, step: s.key, title: s.title, rows: rows.slice(0, RECAP_CAPS.rows).map((x) => cut(x, 300)), more: Math.max(0, rows.length - RECAP_CAPS.rows) });
       head = { n, title: s.title, text: r.output };
@@ -406,17 +415,21 @@ export interface RecapCard {
   thumb: { kind: "picture"; id: string; url: string | null; name: string } | { kind: "number"; label: string; value: string } | null;
   /** The recap's number tiles, for the Overview's Feed (Overview feed slice 2): code's numbers only. */
   tiles?: Tile[];
+  /** Claude artifacts the recap shows (Claude task artifacts slice 2): how many, and the first block's id for the Feed's chip. */
+  made?: { n: number; block: string } | null;
 }
 
 /** The row a list shows for a recap: the headline, and the first picture the owner picked (else the first one made), else
  *  the first tile that isn't what the run spent (every list already shows that). Worked out in code from the recap. */
 export function recapCard(r: Recap): RecapCard {
+  const madeBlocks = r.blocks.filter((b): b is Extract<RecapBlock, { kind: "made" }> => b.kind === "made");
+  const made = madeBlocks.length ? { n: madeBlocks.reduce((t, b) => t + b.items.length, 0), block: madeBlocks[0].id } : null;
   const gallery = r.blocks.find((b): b is Extract<RecapBlock, { kind: "gallery" }> => b.kind === "gallery" && b.files.some((f) => f.kind === "picture"));
   const pics = gallery ? gallery.files.filter((f) => f.kind === "picture") : [];
   const pic = pics.find((f) => f.picked) ?? pics[0];
-  if (pic) return { line: r.headline, picked: r.picked, summary: r.summary, thumb: { kind: "picture", id: pic.id, url: pic.url, name: pic.name }, tiles: r.tiles };
+  if (pic) return { line: r.headline, picked: r.picked, summary: r.summary, thumb: { kind: "picture", id: pic.id, url: pic.url, name: pic.name }, tiles: r.tiles, made };
   const tile = r.tiles.find((t) => t.label !== "Spent");
-  return { line: r.headline, picked: r.picked, summary: r.summary, thumb: tile ? { kind: "number", label: tile.label, value: tile.value } : null, tiles: r.tiles };
+  return { line: r.headline, picked: r.picked, summary: r.summary, thumb: tile ? { kind: "number", label: tile.label, value: tile.value } : null, tiles: r.tiles, made };
 }
 
 /** A recap as data for OPERATOR's MCP (get_job_run): each block with what it shows, agent words marked as such. */
@@ -431,6 +444,7 @@ export function recapForMcp(r: Recap): Record<string, unknown> {
       case "list": return { kind: "list", step: b.n, title: b.title, rows: b.rows.map(words), more: b.more };
       case "choices": return { kind: "your_steps", items: b.items.map((c) => ({ step: c.n, title: c.title, answer: c.answer })) };
       case "words": return { kind: "words", step: b.n, title: b.title, text: words(b.text.slice(0, 2000)) };
+      case "made": return { kind: "made_in_claude", step: b.n, title: b.title, artifacts: b.items.map((a) => ({ title: words(a.title), ...(a.note ? { note: words(a.note) } : {}), link: artifactLink(a) })) };
       case "trend": return { kind: "trend", number: b.label, points: b.points.map((p) => ({ day: p.day, value: p.value, this_run: p.now })) };
     }
   };
