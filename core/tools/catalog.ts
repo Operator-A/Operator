@@ -536,7 +536,7 @@ const TOOLS_LIST: ToolDef[] = [
     run: async () => {
       const [lists, f, metrics] = await Promise.all([klaviyoLists(), klaviyoFlows(), klaviyoMetricNames()]);
       const numbers = klaviyoSetupNumbers(lists.length, f.flows, metrics, f.more);
-      return { data: { ...numbers, flows_list: f.flows.filter((x) => !x.archived).slice(0, 60).map(({ name, status, trigger }) => ({ name, status, trigger })), truncated: f.more || f.flows.filter((x) => !x.archived).length > 60 }, numbers };
+      return { data: { ...numbers, flows_list: f.flows.filter((x) => !x.archived).slice(0, 60).map(({ name, status, trigger }) => ({ name, status, trigger })), truncated: f.more || f.flows.filter((x) => !x.archived).length > 60 }, numbers, whole: !f.more };
     },
   },
   {
@@ -586,7 +586,7 @@ const TOOLS_LIST: ToolDef[] = [
       const r = daysOfStock(stock, sold, { low });
       const numbers = { items_counted: r.counted, items_selling: r.selling, running_low: r.rows.length, out_of_stock: r.rows.filter((x) => x.days_left === 0).length };
       const note = !stock.length ? "No tracked items in active products, so there is nothing to count." : !r.rows.length ? `Nothing runs out within ${low} days at the last ${STOCK_WINDOW_DAYS} days' rate.` : null;
-      return { data: { low_days: low, window_days: STOCK_WINDOW_DAYS, rows: r.rows, truncated: more || r.rows.length >= MAX_STOCK_ROWS, note }, numbers };
+      return { data: { low_days: low, window_days: STOCK_WINDOW_DAYS, rows: r.rows, truncated: more || r.rows.length >= MAX_STOCK_ROWS, note }, numbers, whole: !more };
     },
   },
   {
@@ -760,14 +760,14 @@ const TOOLS_LIST: ToolDef[] = [
       // the order a note goes on is named by pick code: its id comes from the store here, never from the model
       const picks: Record<string, Pick> = {};
       const orders = r.orders.map((o, i) => { picks[`o${i + 1}`] = { kind: "order", id: String(o.id), label: `#${o.number} · ${o.total} ${o.currency} · ${o.date.slice(0, 10)} · ${o.status}` }; return { pick: `o${i + 1}`, ...o }; });
-      return { data: { ...r, orders, ...atCap(orders.length, 50), cut_lists: r.best_sellers.length >= 10 ? ["best_sellers"] : [] }, numbers: r.totals, picks };
+      return { data: { ...r, orders, ...atCap(orders.length, 50), cut_lists: r.best_sellers.length >= 10 ? ["best_sellers"] : [] }, numbers: r.totals, whole: !r.truncated, picks };
     },
   },
   {
     id: "woo_low_stock", label: "WooCommerce low stock", detail: "Products the business’s WooCommerce store tracks stock for that are at or below a level, or out of stock, lowest first",
     kind: "read", group: "woo", trusted: false, needs: WOO, costUsd: 0,
     params: [{ name: "at_or_below", type: "int", min: 0, max: 1000, default: 5, description: "Stock level at or below which a product is listed." }],
-    run: async (p) => { const r = await wooLowStock(Number(p.at_or_below)); return { data: { ...r, ...atCap(r.products.length, 50) }, numbers: { low_stock_products: r.products.length } }; },
+    run: async (p) => { const r = await wooLowStock(Number(p.at_or_below)); return { data: { ...r, ...atCap(r.products.length, 50) }, numbers: { low_stock_products: r.products.length }, whole: !r.truncated }; },
   },
   {
     id: "mailchimp_audiences", label: "Mailchimp audiences", detail: "Every audience in the business’s Mailchimp with its member count, unsubscribes and campaigns sent. Each carries a pick, so Draft a Mailchimp campaign can name one. Names were typed in Mailchimp, so they are untrusted",
@@ -1479,7 +1479,7 @@ const QUICKBOOKS_TOOLS: ToolDef[] = [
     params: [{ name: "period", type: "enum", options: QBO_PERIODS, default: "last_month", description: "Which period." }],
     run: async (p) => {
       const r = await qboProfitLoss(String(p.period) as QboPeriod);
-      return { data: { ...r, ...atCap(r.expense_lines.length, QBO_MAX_ROWS) }, numbers: { qbo_income: r.totals.income, qbo_cost_of_goods: r.totals.cost_of_goods, qbo_gross_profit: r.totals.gross_profit, qbo_expenses: r.totals.expenses, qbo_net_income: r.totals.net_income } };
+      return { data: { ...r, ...atCap(r.expense_lines.length, QBO_MAX_ROWS) }, whole: true, numbers: { qbo_income: r.totals.income, qbo_cost_of_goods: r.totals.cost_of_goods, qbo_gross_profit: r.totals.gross_profit, qbo_expenses: r.totals.expenses, qbo_net_income: r.totals.net_income } };
     },
   },
   {

@@ -3,14 +3,17 @@
 // tool returned in this run, on every page. It calls nothing again, and the answer is a number code made, so finish can
 // cite it. A list the tool cut short gives an answer marked partial; mixed currencies, an unknown column and an empty
 // match are refused with the reason, never a zero. Pure: no I/O, so check:step-math tests it directly.
-import { MATH } from "./result-pages";
+import { GIVEN_MAX, MATH } from "./result-pages";
 import { localDate } from "./time";
 
 export { MATH };
-export const MATH_CAPS = { perRun: 20, keep: 6, values: 20, valueChars: 200, groups: 60, columns: 60, rowChars: 500, /** The most a long run carries to its next hop for do_math. */ hopChars: 1_000_000, /** A longer cell isn't a number or a date; nothing slow ever runs on one. */ cellChars: 60, /** A number past this isn't money or a count. */ biggest: 1e15 } as const;
+export const MATH_CAPS = { perRun: 20, keep: 6, values: 20, valueChars: 200, groups: 60, columns: 60, rowChars: 500, /** The most numbers from earlier steps of a job one step is handed. */ given: GIVEN_MAX, /** The most a long run carries to its next hop for do_math. */ hopChars: 1_000_000, /** A longer cell isn't a number or a date; nothing slow ever runs on one. */ cellChars: 60, /** A number past this isn't money or a count. */ biggest: 1e15 } as const;
 
 export const MATH_OPS = ["sum", "count", "average", "highest", "lowest"] as const;
 export type MathOp = (typeof MATH_OPS)[number];
+/** Math on two numbers code already has. */
+export const PAIR_OPS = ["difference", "share", "percent_change"] as const;
+export type PairOp = (typeof PAIR_OPS)[number];
 export const KEEP_TESTS = ["is", "is_not", "at_least", "at_most", "above", "below", "from", "to"] as const;
 export type KeepTest = (typeof KEEP_TESTS)[number];
 export const PERIODS = ["value", "day", "week", "month"] as const;
@@ -19,7 +22,7 @@ export type Period = (typeof PERIODS)[number];
 type Row = Record<string, unknown>;
 export interface MathList { name: string; rows: Row[]; /** Why the list isn't whole, or null when it is. */ part: string | null }
 export type MathAnswer =
-  | { ok: true; data: Record<string, unknown>; numbers: Record<string, number>; /** The overall answer under the name the recap keeps it by; null when there is none. */ metric: { key: string; value: number } | null; line: string; partial: string | null }
+  | { ok: true; data: Record<string, unknown>; numbers: Record<string, number>; /** What each of `numbers` is, as a recap name, for math on two numbers. */ names: Record<string, string>; /** The unit of each of `numbers`: a currency, "%", "points" or "count". */ units: Record<string, string>; /** The overall answer under the name the recap keeps it by; null when there is none. */ metric: { key: string; value: number } | null; line: string; partial: string | null }
   /** `why` is code's words only; `data` is what came from the tool (column names, values), so it is fenced as data. */
   | { ok: false; why: string; data?: Record<string, unknown> };
 
@@ -163,13 +166,14 @@ const plain = (s: string, n = 40) => { const t = s.replace(/[\u0000-\u001f\u007f
 /** A value a model picked, for the feed's line: short, and never a link or an address. */
 const shownValue = (s: string) => (/@|:\/\/|www\.|\.[a-z]{2,}\//i.test(s) ? "a value" : plain(s) || "nothing");
 /** A keep test as part of a recap name: "category_software", "date_from_2026_11_01". Words that name a unit are spelled out, so a value never changes what the number counts. */
-const keepKey = (k: Keep) => [slug(k.col.name), ...(k.test === "is" ? [] : [k.test === "is_not" ? "not" : k.test]), ...k.values.map(valueKey).sort()].join("_")
-  .split("_").map((w) => ({ usd: "dollars", days: "day", months: "month" })[w] ?? w).join("_");
+const keepKey = (k: Keep) => noUnits([slug(k.col.name), ...(k.test === "is" ? [] : [k.test === "is_not" ? "not" : k.test]), ...k.values.map(valueKey).sort()].join("_"));
+const noUnits = (s: string) => s.split("_").map((w) => ({ usd: "dollars", days: "day", months: "month" })[w] ?? w).join("_");
 /** A value in a name: a minus is spelled out, and a mark is added when spelling it loses something, so two values never share a name. */
 const valueKey = (v: string) => {
   const s = slug(v), whole = v.toLowerCase().replace(/^[-−]|[\s_.,:/-]+/g, "") === s.replace(/_/g, "");
   return !v ? "empty" : [...(/^\(?[-−]?\(?[$€£]?\d/.test(v) && /^[-−(]/.test(v) ? ["minus"] : []), ...(s ? [s] : []), ...(whole ? [] : [stamp(v)])].join("_");
 };
+const lastDay = (first: string) => new Date(Date.UTC(Number(first.slice(0, 4)), Number(first.slice(5, 7)), 0)).toISOString().slice(0, 10);
 /** A short stable mark for words too long to spell out. */
 const stamp = (s: string) => { let h = 5381; for (const c of s) h = ((h * 33) ^ c.codePointAt(0)!) >>> 0; return h.toString(36); };
 const words = (s: string) => slug(s).split("_").filter((w) => w && w !== "usd").join(" ") || "value";
@@ -232,15 +236,15 @@ export function doMath(result: unknown, raw: unknown, tz: string, taken: Readonl
   const all = listsIn(result);
   if (!all.some((l) => l.rows.length)) return no("that result has no rows to work with");
   const needs = [wantCol, wantGroup, ...rawKeep.map((k) => str(isObj(k) ? k.column : ""))].filter(Boolean);
-  const names = { lists: all.slice(0, 20).map((l) => ({ list: plain(l.name, 80), rows: l.rows.length })) };
+  const inIt = { lists: all.slice(0, 20).map((l) => ({ list: plain(l.name, 80), rows: l.rows.length })) };
   let list: MathList | undefined;
   if (wantList) {
     list = all.find((l) => l.name === wantList) ?? all.find((l) => norm(l.name) === norm(wantList));
-    if (!list) return no("that result has no list with that name", names);
+    if (!list) return no("that result has no list with that name", inIt);
   } else if (all.length === 1) list = all[0];
   else {
     const fits = needs.length ? all.filter((l) => { const c = columnsOf(l.rows); return needs.every((n) => findCol(c, n)); }) : [];
-    if (fits.length !== 1) return no("that result has more than one list, so name one in list", names);
+    if (fits.length !== 1) return no("that result has more than one list, so name one in list", inIt);
     list = fits[0];
   }
 
@@ -335,13 +339,20 @@ export function doMath(result: unknown, raw: unknown, tz: string, taken: Readonl
   // finish cites `answer` (and g1, g2 for groups): the model is never handed a name from outside as code's words. The
   // recap's name says which rows it covers, so the same name always means the same thing from one run to the next.
   const numbers: Record<string, number> = answer !== null ? { answer } : {};
+  const names: Record<string, string> = {}, units: Record<string, string> = {};
+  const unitOf = (c: string | null) => (op === "count" ? "count" : c);
   let metric: { key: string; value: number } | null = null;
   if (answer !== null) {
     const base = slug(op === "count" ? list.name : col!.name) || "rows";
     let key = op === "sum" && /^total(_|$)/.test(base) ? base : `${PREFIX[op]}_${base}`;
     if (currency && !new RegExp(`(^|_)${currency.toLowerCase()}($|_)`).test(key)) key = `${key}_${currency.toLowerCase()}`;
-    const which = keeps.map(keepKey).sort().join("_and_");
+    // from the first to the last day of one month is said as the month
+    const month = (k: Keep) => keeps.some((f) => f.col === k.col && f.test === "from" && f.values[0].endsWith("-01") && keeps.some((t) => t.col === k.col && t.test === "to" && t.values[0] === lastDay(f.values[0])) && (k === f || (k.test === "to" && k.values[0] === lastDay(f.values[0])))) ? `${slug(k.col.name)}_${k.values[0].slice(0, 7).replace("-", "_")}` : null;
+    const which = [...new Set(keeps.map((k) => month(k) ?? keepKey(k)))].sort().join("_and_");
     if (which) key = `${key}_${which.length > 80 ? `${which.slice(0, 80)}_${stamp(which)}` : which}`;
+    names.answer = key;
+    const u = unitOf(currency);
+    if (u) units.answer = u;
     if (list.part) key = `${key}_partial`;
     let free = key;
     for (let i = 2; taken.has(free); i++) free = `${key}_${i}`;
@@ -350,7 +361,12 @@ export function doMath(result: unknown, raw: unknown, tz: string, taken: Readonl
   const worked = groups?.map((g) => ({ ...g, currency: currencies(g.rows)[0] ?? null, answer: work(op, g.rows.map((u) => u.n), currencies(g.rows).length > 0) }));
   worked?.sort((a, b) => (by !== "value" ? (a.name < b.name ? -1 : 1) : Math.abs(b.answer) - Math.abs(a.answer)));
   const shown = worked?.slice(0, MATH_CAPS.groups);
-  shown?.forEach((g, i) => { numbers[`g${i + 1}`] = g.answer; });
+  shown?.forEach((g, i) => {
+    numbers[`g${i + 1}`] = g.answer;
+    names[`g${i + 1}`] = [PREFIX[op], slug(op === "count" ? list.name : col!.name), ...(g.currency ? [g.currency.toLowerCase()] : []), noUnits(valueKey(g.name))].join("_");
+    const u = unitOf(g.currency);
+    if (u) units[`g${i + 1}`] = u;
+  });
   const pickRow = (op === "highest" || op === "lowest") && !groups ? inUse.find((u) => u.n === answer)?.row : undefined;
   const left = { ...(noTest ? { no_usable_value_in_a_keep_column: noTest } : {}), ...(noNumber ? { no_usable_number: noNumber } : {}), ...(noGroup ? { no_usable_date_to_group_by: noGroup } : {}) };
   const data: Record<string, unknown> = {
@@ -375,7 +391,7 @@ export function doMath(result: unknown, raw: unknown, tz: string, taken: Readonl
   const grouped = group ? `by ${by === "value" ? words(group.name) : by}` : "";
   const result1 = answer !== null ? money(answer, currency) : `${num(groups!.length)} groups`;
   const line = `${[head, when, ...tests, grouped].filter(Boolean).join(", ")}: ${result1}${list.part ? " (partial list)" : ""}`;
-  return { ok: true, data, numbers, metric, line: plain(line, 300), partial: list.part };
+  return { ok: true, data, numbers, names, units, metric, line: plain(line, 300), partial: list.part };
 }
 
 /** The read results a long run takes to its next hop: the newest that fit in MATH_CAPS.hopChars. */
@@ -386,19 +402,158 @@ export function carryRead<T>(read: ReadonlyMap<number, T>, cap: number = MATH_CA
   return out;
 }
 
+// ---- math on two numbers
+
+/** What code keeps beside a step's numbers, saved with the step so a later step of the job can compare them. */
+export interface About {
+  names: Record<string, string>;
+  units: Record<string, string>;
+  /** Why the numbers cover only part of a list, or null. */
+  partial: string | null;
+  trusted: boolean;
+  /** What the tool was asked for, like "last_month", which tells two calls of one tool apart. */
+  tag: string;
+}
+/**
+ * A number code already has: a tool's, a calculation's, or one an earlier step of the same job run got. `name` is its recap
+ * name; `unit` is a currency, "%", "points" or "count", and null when nothing says.
+ */
+export interface Known { value: number; name: string; unit: string | null; partial: string | null; trusted: boolean; tag: string }
+
+/** A tool's own number's unit, from the name code gave it. */
+const COUNTED = /(^|_)(count|qty|quantity|units?|items?|rows|orders?|customers|transactions|charges|clicks|impressions|results|sessions|views|visits|members|invoices|deals|products|leads|campaigns|events|people|contacts)$/;
+const unitIn = (name: string) => {
+  const s = slug(name), w = s.split("_");
+  return w.includes("usd") ? "USD" : w.includes("pct") || w.includes("percent") ? "%" : w.includes("rate") || w.includes("margin") ? "rate" : COUNTED.test(s) && !MONEY.test(s) ? "count" : null;
+};
+/**
+ * What to keep beside a tool's own numbers: a read that stopped before the end of its list gives partial numbers, unless
+ * the tool says they are whole, and a money number is in the currency the result names.
+ */
+export function aboutTool(result: unknown, input: unknown, trusted: boolean, out: { numbers?: Record<string, number>; whole?: boolean } = {}): About {
+  const cut = isObj(result) && out.whole !== true && (result.truncated === true || result.more_than_read === true);
+  const c = isObj(result) && typeof result.currency === "string" ? result.currency.trim().toUpperCase() : "";
+  const units = CODES.has(c) ? Object.fromEntries(Object.keys(out.numbers ?? {}).filter((k) => !unitIn(k) && MONEY.test(slug(k))).map((k) => [k, c])) : {};
+  return { names: {}, units, partial: cut ? "the tool stopped before the end of its list" : null, trusted, tag: tagOf(input) };
+}
+const tagOf = (input: unknown) => { const s = isObj(input) ? Object.values(input).map(text).filter(Boolean).join(" ") : ""; return s ? valueKey(s) : ""; };
+/** One of a step's numbers, with what code kept beside it. A step with nothing kept is taken as untrusted. */
+export function knownOf(numbers: unknown, key: string, about: About | null): Known | null {
+  const value = isObj(numbers) && Object.hasOwn(numbers, key) ? numbers[key] : undefined;
+  if (typeof value !== "number" || !Number.isFinite(value)) return null;
+  const own = <T,>(o: Record<string, T> | undefined) => (o && Object.hasOwn(o, key) ? o[key] : undefined);
+  return { value, name: own(about?.names) ?? key, unit: own(about?.units) ?? (own(about?.names) ? null : unitIn(key)), partial: about?.partial ?? null, trusted: about?.trusted === true, tag: about?.tag ?? "" };
+}
+const isMoney = (u: string | null) => !!u && CODES.has(u);
+const UNIT_WORDS: Readonly<Record<string, string>> = { "%": "a percentage", points: "percentage points", count: "a count", rate: "a rate" };
+/** b's name without the words it shares with the start of a's, so "total_2026_11_from_2026_10" says both months; a number in it is never split. */
+const tail = (a: string, b: string) => {
+  const x = a.split("_"), y = b.split("_");
+  let i = 0;
+  while (i < y.length && x[i] === y[i]) i++;
+  if (i === y.length) return b;
+  while (i > 0 && /^\d/.test(y[i - 1])) i--;
+  return y.slice(i).join("_");
+};
+const pct = (n: number) => (n !== 0 && Math.abs(n) < 0.01 ? Number(n.toPrecision(2)) : (Math.sign(n) * Math.round(Math.abs(n) * 100)) / 100 || 0);
+
+/**
+ * a minus b, a as a share of b, or the change from b to a in percent. Nothing is guessed: dividing by zero, two currencies,
+ * and a share or change between a negative and a positive are refused. Two negatives (money out) are compared by size, so
+ * spending 200 after 100 is up 100%.
+ */
+export function mathOnTwo(op: PairOp, a: Known, b: Known, taken: ReadonlySet<string> = new Set()): MathAnswer {
+  const no = (why: string): MathAnswer => ({ ok: false, why });
+  if (!Number.isFinite(a.value) || !Number.isFinite(b.value) || Math.max(Math.abs(a.value), Math.abs(b.value)) > MATH_CAPS.biggest) return no("both a and b must be numbers");
+  const said = (u: string) => UNIT_WORDS[u] ?? `in ${u}`;
+  if (a.unit && b.unit && a.unit !== b.unit) return no(`a is ${said(a.unit)} and b is ${said(b.unit)}, so they can't be compared`);
+  let answer: number;
+  if (op === "difference") answer = addUp([a.value, -b.value]).total;
+  else {
+    if (b.value === 0) return no("b is zero, and nothing can be divided by zero. Give the two numbers as they are");
+    if (a.value * b.value < 0) return no(`one is negative and the other isn't, so a ${op === "share" ? "share" : "percent change"} would mislead. Use difference`);
+    const x = Math.abs(a.value), y = Math.abs(b.value);
+    answer = pct(((op === "share" ? x : x - y) / y) * 100);
+  }
+  const partial = a.partial ?? b.partial;
+  // a currency only one of them names is never put on the answer
+  const currency = op === "difference" && a.unit === b.unit && isMoney(a.unit) ? a.unit : null;
+  const unit = op !== "difference" ? "%" : a.unit !== b.unit ? null : a.unit === "%" ? "points" : a.unit;
+  // two numbers with one name are told apart by what each tool was asked for
+  const apart = a.name === b.name && a.tag !== b.tag;
+  const full = (k: Known) => noUnits(apart && k.tag ? `${k.name}_${k.tag}` : k.name);
+  const both = `${full(a)}_${op === "share" ? "of" : op === "difference" ? "less" : "from"}_${tail(full(a), full(b))}`;
+  const head = op === "difference" ? (unit === "points" ? "difference_points" : "difference") : `${op === "share" ? "share" : "change"}_pct`;
+  const long = `${head}_${both}`;
+  const name = `${long.length > 120 ? `${long.slice(0, 110)}_${stamp(long)}` : long}${currency ? `_${currency.toLowerCase()}` : ""}`;
+  const key = partial ? `${name}_partial` : name;
+  let free = key;
+  for (let i = 2; taken.has(free); i++) free = `${key}_${i}`;
+  const show = (n: number, u: string | null) => `${money(n, isMoney(u) ? u : null)}${u === "%" ? "%" : u === "points" ? " points" : ""}`;
+  const [aw, bw] = [show(a.value, a.unit), show(b.value, b.unit)];
+  const line = op === "difference" ? `Took ${bw} from ${aw}: ${show(answer, unit)}`
+    : op === "share" ? `Worked out ${aw} as a share of ${bw}: ${show(answer, "%")}`
+    : `Worked out the change from ${bw} to ${aw}: ${answer === 0 ? "no change" : `${answer > 0 ? "up" : "down"} ${show(Math.abs(answer), "%")}`}`;
+  const unsure = !a.unit !== !b.unit && isMoney(a.unit ?? b.unit) ? `${a.unit ? "b" : "a"} doesn't say what currency it is in, if any` : null;
+  return {
+    ok: true, numbers: { answer }, names: { answer: name }, units: unit ? { answer: unit } : {}, metric: { key: free, value: answer }, line: `${line}${partial ? " (partial list)" : ""}`, partial,
+    data: { do: op, a: a.value, b: b.value, answer, ...(op !== "difference" ? { unit: "percent" } : currency ? { currency } : unit === "points" ? { unit: "percentage points" } : {}), ...(op !== "difference" && a.value < 0 ? { compared: "by size, since both are negative" } : {}), ...(unsure ? { note: unsure } : {}), ...(partial ? { partial } : {}) },
+  };
+}
+
+/** A number an earlier step of the same job run already has, with the code a calculation names it by (e1, e2). `how` is where that step got it. */
+export interface Given extends Known { id: string; from: string; how: string }
+/** One saved tool call of a done step (run_steps). `input.about` and `input.said` are code's. */
+export interface GivenCall { tool: string | null; input: unknown; numbers: unknown }
+export function givenOf(steps: readonly { title: string; value: number | null; calls: readonly GivenCall[] }[]): Given[] {
+  const out: (Omit<Given, "id"> & { rank: number })[] = [], seen = new Set<string>();
+  steps.forEach((s, at) => {
+    if (s.value !== null && Number.isFinite(s.value)) out.push({ value: s.value, name: slug(s.title) || "number", unit: null, partial: null, trusted: true, tag: "", from: s.title, how: "the step's own number", rank: -1 });
+    let nth = 0;
+    for (const c of s.calls) {
+      const { about, said, ...asked } = isObj(c.input) ? c.input : ({} as Row);
+      const kept = isObj(about) && isObj(about.names) && isObj(about.units) ? (about as unknown as About) : null;
+      const how = c.tool === MATH && typeof said === "string" ? `${said}${kept?.tag ? ` (from a read of ${kept.tag.replace(/_/g, " ")})` : ""}` : plain(`${c.tool ?? "a tool"} ${Object.entries(asked).map(([k, v]) => `${k} ${text(v)}`).join(", ")}`, 160);
+      for (const key of isObj(c.numbers) ? Object.keys(c.numbers) : []) {
+        const k = knownOf(c.numbers, key, kept);
+        // the same call made twice gives the same number once
+        const mark = k && JSON.stringify([at, k.name, k.value, how, key]);
+        if (!k || !mark || seen.has(mark)) continue;
+        seen.add(mark);
+        out.push({ ...k, from: s.title, how, rank: c.tool === MATH && key === "answer" ? 0 : c.tool === MATH ? 1e6 + nth++ : 1 + nth++ });
+      }
+    }
+  });
+  // each step's own number and calculations first, then tools' numbers a step at a time, a grouped answer's groups last, so
+  // one step with many numbers never pushes out another step's
+  return out.sort((a, b) => a.rank - b.rank).slice(0, MATH_CAPS.given).map(({ rank: _, ...x }, i) => ({ ...x, id: `e${i + 1}` })); // eslint-disable-line @typescript-eslint/no-unused-vars
+}
+
 /** Said under a read result that has rows, so the model knows it can work with all of them. */
 export const mathNote = (step: number) => `\nTo add up, count, average, group or find the highest or lowest over the rows above, call ${MATH} with step ${step}: it covers every row on every page.`;
+
+/** Which number: one shown under a tool result, or one from an earlier step of the job. A number typed in is never taken. */
+const NUMBER_REF = {
+  type: "object",
+  properties: {
+    step: { type: "integer", description: "The step number it is shown under." },
+    key: { type: "string", description: "Its name there, like answer, g2 or cash_usd." },
+    earlier: { type: "string", description: "Or, for a number from an earlier step of the job, its code, like e1." },
+  },
+} as const;
 
 /** The do_math tool, as the model sees it. */
 export const MATH_TOOL = {
   name: MATH,
-  description: `Does the math in code over the rows a tool returned earlier in this run, on every page, read or not. Use it for every total, count, average, highest or lowest you need and no tool gave you; never work one out yourself. It calls nothing again. At most ${MATH_CAPS.perRun} calculations a run.`,
+  description: `Does the math in code over the rows a tool returned earlier in this run, on every page, read or not. Use it for every total, count, average, highest or lowest you need and no tool gave you. It also compares two numbers a tool, a calculation or an earlier step already gave: the difference, a share, or the percent change, like this month against last. Never work a number out yourself. It calls nothing again. At most ${MATH_CAPS.perRun} calculations a run.`,
   input_schema: {
     type: "object",
     properties: {
-      step: { type: "integer", description: "The step number of the tool result with the rows." },
+      step: { type: "integer", description: "The step number of the tool result with the rows. Not needed for difference, share or percent_change." },
       list: { type: "string", description: "Which list in that result, by its name, like charges. Leave it out when there is only one." },
-      do: { type: "string", enum: [...MATH_OPS], description: "sum adds up a column; count counts the rows kept." },
+      do: { type: "string", enum: [...MATH_OPS, ...PAIR_OPS], description: "sum adds up a column; count counts the rows kept. difference is a minus b; share is a as a percent of b; percent_change is the change from b (before) to a (now)." },
+      a: { ...NUMBER_REF, description: "For difference, share and percent_change: the first number (the part, or now)." },
+      b: { ...NUMBER_REF, description: "The second number (the whole, or before)." },
       column: { type: "string", description: "The column to work on, named as in the rows; a nested one like total.amount. Not needed for count." },
       keep: {
         type: "array", maxItems: MATH_CAPS.keep, description: "Only rows that pass every test. Leave it out for all rows.",
@@ -415,6 +570,6 @@ export const MATH_TOOL = {
       group_by: { type: "string", description: "Also give one answer for each value of this column." },
       by: { type: "string", enum: [...PERIODS], description: "For a date in group_by: one answer for each day, week (from Monday) or month." },
     },
-    required: ["step", "do"],
+    required: ["do"],
   },
 } as const;

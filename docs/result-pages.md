@@ -61,4 +61,24 @@ turn on: it is in no tool list, step editor or Connections page.
 - The run feed shows one line per calculation, written by code: "Added up amount for 16 of 44 charges, Nov 1, 2026 to
   Nov 30, 2026: -$212.40".
 
+### Comparing two numbers (decided 2026-12-27)
+
+- `difference` (a minus b), `share` (a as a percent of b) and `percent_change` (from b, before, to a, now), like this month
+  against last. The answer can be cited and compared again like any other.
+- Each number is named by where it is, never typed: a step and key in this run, or a code (`e1`) for a number a step this one
+  waits on got in the same job run. Those come from what code saved (`givenFor` in `core/jobmaps.ts`): every number of every tool call
+  and calculation that step made (`run_steps`), with what was asked for, so this month and last month stay apart, plus a
+  calculation step's value and the owner's number. A Claude session's are its words, so they are left out. A
+  step that reads nothing still gets `do_math` when it has such numbers.
+- Refused: dividing by zero, a number this run doesn't have, two currencies, and a share or percent change between a negative
+  and a positive. Two negatives (money out) are compared by size, so spending twice as much is up 100%.
+- Code keeps each number's unit (a currency, a count, a percentage), whether it covers part of a list and whether its tool is
+  trusted beside it (`About`, inside the step's saved input). A number
+  known to be a count, rate or percentage is never compared with money, and a currency only one side names is never put on
+  the answer. Math on an untrusted tool's numbers stays untrusted.
+- A comparison with a partial number is partial, a tool's own number too when its read stopped before the end (`whole` on a
+  tool's result says its numbers cover everything although the list shown was cut).
+- A step is handed at most 40 numbers, spread over the steps it waits on, and is told when there were more. From a tool step that went on in
+  batches, only the last batch's numbers are handed on. A calculation step in the job editor works as before.
+
 Tested by `npm run check:step-math`.

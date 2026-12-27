@@ -66,6 +66,8 @@ export interface ToolResult {
   data: unknown;
   /** Numbers this tool computed in code. Later slices only let outputs and checks use numbers from here. */
   numbers?: Record<string, number>;
+  /** True when `numbers` cover everything even though a list in `data` was cut for length (`truncated`). */
+  whole?: boolean;
   /** Rows an action may name, by the pick code shown next to each row in `data`. */
   picks?: Record<string, Pick>;
 }
