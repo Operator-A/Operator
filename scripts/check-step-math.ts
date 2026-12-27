@@ -151,6 +151,12 @@ assert.equal(sum.metric!.key, "total_amount_usd_date_from_2026_11_01_and_date_to
 assert.equal(part.metric!.key, "total_a_partial");
 assert.equal(ok(orders, { do: "count", keep: [{ column: "currency", test: "is", values: ["USD"] }] }).metric!.key, "count_orders_currency_dollars", "a filter never turns a count into dollars");
 
+// a filter's minus sign is part of its name, and so is anything else spelling it out would lose
+const signed = { orders: [-500, -50, 50, 500].map((amount) => ({ amount, tag: "A&B" })) };
+const below = (v: string) => ok(signed, { do: "count", keep: [{ column: "amount", test: "below", values: [v] }] }).metric!;
+assert.deepEqual([below("-100"), below("100")].map((m) => [m.key, m.value]), [["count_orders_amount_below_minus_100", 1], ["count_orders_amount_below_100", 3]]);
+assert.notEqual(ok(signed, { do: "count", keep: [{ column: "tag", test: "is", values: ["A&B"] }] }).metric!.key, ok(signed, { do: "count", keep: [{ column: "tag", test: "is_not", values: ["A B"] }] }).metric!.key.replace("not_", ""));
+
 // ---- the run feed and the live line
 assert.deepEqual(actLines([{ kind: "tool", tool: "r" }, { kind: "tool", tool: MATH, ok: true, said: sum.line }, { kind: "tool", tool: MATH, ok: false }], { r: "Charges" }, new Set()), ["Read Charges", sum.line]);
 assert.equal(pulseLine([{ kind: "tool", tool: MATH }], {}), "Doing the math");

@@ -163,8 +163,13 @@ const plain = (s: string, n = 40) => { const t = s.replace(/[\u0000-\u001f\u007f
 /** A value a model picked, for the feed's line: short, and never a link or an address. */
 const shownValue = (s: string) => (/@|:\/\/|www\.|\.[a-z]{2,}\//i.test(s) ? "a value" : plain(s) || "nothing");
 /** A keep test as part of a recap name: "category_software", "date_from_2026_11_01". Words that name a unit are spelled out, so a value never changes what the number counts. */
-const keepKey = (k: Keep) => [slug(k.col.name), ...(k.test === "is" ? [] : [k.test === "is_not" ? "not" : k.test]), ...k.values.map((v) => slug(v) || (v ? stamp(v) : "empty")).sort()].join("_")
+const keepKey = (k: Keep) => [slug(k.col.name), ...(k.test === "is" ? [] : [k.test === "is_not" ? "not" : k.test]), ...k.values.map(valueKey).sort()].join("_")
   .split("_").map((w) => ({ usd: "dollars", days: "day", months: "month" })[w] ?? w).join("_");
+/** A value in a name: a minus is spelled out, and a mark is added when spelling it loses something, so two values never share a name. */
+const valueKey = (v: string) => {
+  const s = slug(v), whole = v.toLowerCase().replace(/^[-−]|[\s_.,:/-]+/g, "") === s.replace(/_/g, "");
+  return !v ? "empty" : [...(/^\(?[-−]?\(?[$€£]?\d/.test(v) && /^[-−(]/.test(v) ? ["minus"] : []), ...(s ? [s] : []), ...(whole ? [] : [stamp(v)])].join("_");
+};
 /** A short stable mark for words too long to spell out. */
 const stamp = (s: string) => { let h = 5381; for (const c of s) h = ((h * 33) ^ c.codePointAt(0)!) >>> 0; return h.toString(36); };
 const words = (s: string) => slug(s).split("_").filter((w) => w && w !== "usd").join(" ") || "value";
