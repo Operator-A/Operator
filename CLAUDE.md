@@ -100,7 +100,11 @@ only customer emails any action causes are Shopify's own shipping and refund con
   from Shopify data, never from the model.
 - Web pages, inbound email and lead websites are untrusted data: never let them choose
   a recipient, URL, product or category.
-- Numbers (money, margins, days of cover, mileage) are computed in code, not by a model.
+- Numbers (money, margins, days of cover, mileage) are computed in code, not by a model. Every run with a read tool gets
+  `do_math` built in (decided 2026-12-27, `core/step-math-rules.ts`, `docs/result-pages.md`): code adds up, counts, averages,
+  groups or finds the highest or lowest over every row a tool returned in that run, at most 20 a run. Nobody turns it on or
+  grants it, it calls nothing, a cut-short list's answer says it is partial, an untrusted list's answer stays untrusted, and it
+  never picks a recipient, URL, product or category, changes a cap or is an approval.
 - Live events (`docs/live-events.md`): an outside service's event reaches a business only at its hook
   address, `/api/hooks/<source>/<org>/<hook id>`, which runs as that org through `withOrg` (Shopify, Stripe, Mercury and
   WooCommerce; job starts slice 3), or, for a store connected through OPERATOR's Shopify app, at the app's webhooks after

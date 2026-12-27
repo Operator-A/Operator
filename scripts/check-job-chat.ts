@@ -87,7 +87,7 @@ assert.match(prompt, /- shopify_stock_levels: Stock levels/);
 assert.match(prompt, /- shopify_copy: Rewrite product copy/);
 assert.doesNotMatch(prompt, /klaviyo_campaign_draft/, "only the tools handed in");
 assert.match(prompt, /at most one question/);
-assert.match(prompt, /Never have a model work out a number/);
+assert.match(prompt, /Never have a model work out a number in its head\. A model step that reads with a tool can add up/);
 assert.match(prompt, /No links, email addresses or phone numbers/);
 assert.match(prompt, /Keep the key of every step you keep/);
 assert.match(chatPrompt({ turns: [], map: empty, tools: [], models: [SONNET] }), /\(none\)/);

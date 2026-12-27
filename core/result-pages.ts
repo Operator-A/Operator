@@ -8,6 +8,8 @@ export const RESULT_PAGES = { pageChars: 12_000, runChars: 60_000 } as const;
 
 /** The built-in tool every run with a read tool gets. */
 export const MORE_ROWS = "more_rows";
+/** The other one: math over the rows of any result (core/step-math-rules.ts). */
+export const MATH = "do_math";
 
 export type Paged = {
   /** The pages, each at most pageChars (but for a single row too big for any page, cut and marked). */

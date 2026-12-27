@@ -9,5 +9,5 @@ export const stripeBalance = async () => (await callMcpTool("stripe", "stripe_ba
 export const stripeMoneyIn = async (period: StripePeriod) => (await callMcpTool("stripe", "stripe_money_in", { period })) as MoneyIn;
 export const stripeSubscriptions = async (period: StripePeriod) => (await callMcpTool("stripe", "stripe_subscriptions", { period })) as Subscriptions;
 export const stripeOpenInvoices = async (limit: number) =>
-  (await callMcpTool("stripe", "stripe_open_invoices", { limit })) as { invoices: OpenInvoice[]; ids: string[]; open: number; overdue: number; overdue_amount: Record<string, number> };
+  (await callMcpTool("stripe", "stripe_open_invoices", { limit })) as { invoices: OpenInvoice[]; ids: string[]; open: number; overdue: number; overdue_amount: Record<string, number>; truncated: boolean };
 export const stripeCustomers = async (limit: number) => (await callMcpTool("stripe", "stripe_customers", { limit })) as { customers: { id: string; label: string; currency: string | null }[] };

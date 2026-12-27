@@ -26,3 +26,5 @@ export const META_PAUSES = ["META_PAUSES_CONNECTED"];
 export const GITHUB = ["GITHUB_CONNECTED"];
 export const usd = (n: number) => `${n < 0 ? "-" : ""}$${Math.abs(n).toFixed(2)}`;
 export const daysParam = (def: number, max: number, what: string): Param => ({ name: "days", type: "int", min: 1, max, default: def, description: what });
+/** Marks a list that holds the most its tool reads: there may be more, so a total over it is partial (docs/result-pages.md). */
+export const atCap = (rows: number, most: number): { truncated?: true } => (rows > 0 && rows >= most ? { truncated: true } : {});

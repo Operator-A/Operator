@@ -8,6 +8,6 @@ import type { Appointments, Location, OpenInvoice, Payments } from "@/core/squar
 export const squarePayments = async (days: number) => (await callMcpTool("square", "square_payments", { days })) as Payments;
 export const squareLocations = async () => (await callMcpTool("square", "square_locations", {})) as { locations: Location[] };
 export const squareOpenInvoices = async (limit: number) =>
-  (await callMcpTool("square", "square_open_invoices", { limit })) as { invoices: OpenInvoice[]; open: number; overdue: number; overdue_amount: Record<string, number>; locations_searched: number };
+  (await callMcpTool("square", "square_open_invoices", { limit })) as { invoices: OpenInvoice[]; open: number; overdue: number; overdue_amount: Record<string, number>; locations_searched: number; truncated: boolean };
 export const squareAppointments = async (days: number, when: "past" | "next") => (await callMcpTool("square", "square_appointments", { days, when })) as Appointments;
 export const squareCustomers = async (limit: number) => (await callMcpTool("square", "square_customers", { limit })) as { customers: { id: string; label: string }[] };
