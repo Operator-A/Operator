@@ -472,7 +472,15 @@ aren't brought over (the reply names them for the owner), and report tools stay 
 changes until Save changes, whose box (a bottom sheet on a phone) holds **Also archive <job>**, ticked: the save archives
 that job after saving (`archiveJob`, audited, never the job saved), stays in the chat, and its "You saved this job" note
 says "You archived <job>" with **Bring it back** (`restoreJob`, owner only, audited). The address keeps `&fold=` after the
-first message, so a reload still merges.
+first message, so a reload still merges. If that job has left the list by then, the chat says so and carries on without it.
+
+Slice 2 (decided 2026-12-27): a saved job's chat, with nothing being merged in, is also told of the owner's other saved jobs
+(`otherJobs`, at most `OTHER_JOBS.list`, one short line each: name, department, reads and step names, fenced as data under names
+like `j2`). A reply may name one in `merge`, when the owner asks or the two plainly do the same work; code turns that name back
+into the saved job (a name not on the list shows nothing) and builds the card from the job itself (`offerOf`: squares, name,
+department, steps, what it reads) with **Merge it in**. The offer is kept with the reply and is no change to the map by itself
+(`isChange`: nothing to undo or save). Only the owner's tap starts the merge, which is then the same as one from a report. A new
+job's chat, not saved yet, isn't shown the list.
 
 Picture references in the chat (picture references slice 1, decided 2026-12-15): the chat may write **You upload a file**
 steps (`ask: "file"`), and on a picture or video step it may change only what the step looks at: a picture step's `waitsOn`

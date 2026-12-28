@@ -24,7 +24,7 @@ import { ThinkingChip } from "@/dashboard/components/thinking";
 import type { ActionResult } from "@/dashboard/actions";
 import type { EditorMenu } from "@/dashboard/jobmaps";
 import type { JobMap } from "@/core/jobmap-rules";
-import { SAVED_LINE, readiness, stripOf, undoable, unsavedCount, type ChatTurn, type OpenChat } from "@/core/job-chat-rules";
+import { SAVED_LINE, readiness, stripOf, undoable, unsavedCount, type ChatTurn, type MergeOffer, type OpenChat } from "@/core/job-chat-rules";
 import type { Who } from "@/core/overview-rules";
 
 export interface Pick { id: string; title: string; blurb: string; department: string; squares: Who[] }
@@ -155,13 +155,15 @@ export function JobChat({ draft, seed, job, startLive, picks, total, chats = [],
     return () => { clearTimeout(h); setSlow(false); };
   }, [waiting]);
 
-  const send = async (text: string) => {
+  const send = async (text: string, into: FoldInfo | null = folding) => {
     const t = text.trim();
     if (waiting !== null || !t) return;
     setErr(null); setWords(""); setWaiting(t);
     const first = !talk?.id;
-    const r = await talkJob(talk?.id || null, t, live.current ?? undefined, first ? seed?.kind : undefined, first && seed?.kind === "job" ? job?.id : undefined, folding?.id).catch(failed);
+    const r = await talkJob(talk?.id || null, t, live.current ?? undefined, first ? seed?.kind : undefined, first && seed?.kind === "job" ? job?.id : undefined, into?.id).catch(failed);
     setWaiting(null);
+    // the job being merged in left the list: carry on without it, with the owner's words back in the box
+    if (r.gone) { setFolding(null); if (into === folding) setWords(t); }
     if (r.id && r.turns) {
       setTalk({ id: r.id, turns: r.turns, map: r.map ?? talk?.map ?? { title: "", why: "", budgetUsd: 1, steps: [] }, left: r.left ?? talk?.left ?? [] });
       // the address names the draft, so a reload or Back finds the talk; the page itself isn't drawn again
@@ -169,11 +171,21 @@ export function JobChat({ draft, seed, job, startLive, picks, total, chats = [],
     }
     if (r.ok) live.current = null; else setErr(r.text);
   };
+  // Merge it in (merge jobs slice 2, decided 2026-12-27): the owner's tap folds the job the card names into this one, the
+  // same as a report's merge; the address keeps it, so a reload still merges
+  const mergeIn = (o: MergeOffer) => {
+    if (!talk?.id || waiting !== null || folding) return;
+    const into = { id: o.id, title: o.title, squares: o.squares };
+    setFolding(into);
+    window.history.replaceState(null, "", `/jobs/new?draft=${talk.id}&fold=${o.id}`);
+    void send(`Merge ${o.title} into this job`, into);
+  };
   const retry = async () => {
     if (!talk || waiting !== null) return;
     setErr(null); setWaiting("");
     const r = await talkJob(talk.id, "", live.current ?? undefined, undefined, undefined, folding?.id).catch(failed);
     setWaiting(null);
+    if (r.gone) setFolding(null);
     if (r.ok && r.turns && r.map) { live.current = null; setTalk({ id: talk.id, turns: r.turns, map: r.map, left: r.left ?? [] }); } else setErr(r.text);
   };
   const openAt = (key: string | null) => { setMounted(true); setMapOn(true); setFocus(key ? { key, at: Date.now() } : null); };
@@ -270,6 +282,8 @@ export function JobChat({ draft, seed, job, startLive, picks, total, chats = [],
   const strip = map ? stripOf(map) : [];
   const title = map?.title || "New job";
   const canUndo = talk?.id ? undoable(turns)?.id ?? null : null;
+  // jobs this chat's saves archived and haven't been brought back: their cards no longer offer a merge
+  const gone = new Set(turns.flatMap((t) => (t.change?.archived && !t.change.archived.back ? [t.change.archived.id] : [])));
   const pills = map ? readiness(map) : [];
   const changed = Object.keys(fresh).length;
   const saveWord = job ? "Save changes" : "Save map";
@@ -323,10 +337,10 @@ export function JobChat({ draft, seed, job, startLive, picks, total, chats = [],
             {turns.map((t, ti) => {
               if (t.role === "owner") return <div key={t.id} className="jc-bub me jc-rise">{t.text}</div>;
               if (t.role === "note") {
-                const gone = t.change?.archived;
+                const was = t.change?.archived;
                 const note = <div key={t.id} className={`jc-note jc-rise${t.text.startsWith(SAVED_LINE) ? " saved" : ""}`}>{t.text}</div>;
-                if (!gone) return note;
-                return [note, <div key={`${t.id}-a`} className="jc-note jc-rise jc-arch">{gone.back ? `You brought back ${gone.title}` : <>You archived {gone.title}<button type="button" className="jb-btn" onClick={() => void restore(t.id)} disabled={waiting !== null}>Bring it back</button></>}</div>];
+                if (!was) return note;
+                return [note, <div key={`${t.id}-a`} className="jc-note jc-rise jc-arch">{was.back ? `You brought back ${was.title}` : <>You archived {was.title}<button type="button" className="jb-btn" onClick={() => void restore(t.id)} disabled={waiting !== null}>Bring it back</button></>}</div>];
               }
               const newest = t === last;
               return (
@@ -356,6 +370,14 @@ export function JobChat({ draft, seed, job, startLive, picks, total, chats = [],
                         </div>
                       ) : <span className="jb-sub">Taken off: {t.change.removed.join(", ")}</span>)}
                       {t.change.undone ? <span className="jb-sub">Undone</span> : t.id === canUndo && <div className="jc-undo"><button type="button" className="jb-btn" onClick={() => void undo(t.id)} disabled={waiting !== null}>Undo</button></div>}
+                    </div>
+                  )}
+                  {t.offer && job && (
+                    <div className="jc-offer jc-rise" style={newest ? delay(0, 0.25) : undefined}>
+                      <span className="jc-fold-sqs" role="img" aria-label={`${t.offer.squares.length} steps`}>{t.offer.squares.slice(0, 8).map((w, i) => <i key={i} className={`lb-sq w-${w}`} />)}</span>
+                      <span className="jc-fold-t"><b>{t.offer.title}</b><span>{t.offer.line}</span></span>
+                      {folding?.id === t.offer.id ? <span className="jc-offer-s">Merging in</span> : gone.has(t.offer.id) ? <span className="jc-offer-s">Archived</span>
+                        : !folding && <button type="button" className="jb-btn dark" onClick={() => mergeIn(t.offer!)} disabled={waiting !== null}>Merge it in</button>}
                     </div>
                   )}
                   {t.ask && <div className="jc-who jc-rise" style={newest ? delay(t.change?.items.length ?? 0, 0.5) : undefined}><span className="jc-av-gap" /><div className="jc-bub ask">{t.ask}</div></div>}

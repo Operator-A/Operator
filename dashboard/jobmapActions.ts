@@ -53,7 +53,7 @@ export async function saveJobMap(id: string | null, map: unknown): Promise<Resul
  * asks again after a reply didn't come back; `live` is the map as the owner left it in the editor, read as data. One model
  * call, at most $0.10. Grants nothing: only the owner's Save map does. Owner only.
  */
-type TalkResult = { ok: boolean; text: string; id?: string; turns?: ChatTurn[]; map?: JobMap; left?: string[] };
+type TalkResult = { ok: boolean; text: string; id?: string; turns?: ChatTurn[]; map?: JobMap; left?: string[]; gone?: true };
 export async function talkJob(draftId: string | null, text: string, live?: unknown, seed?: "library" | "blank" | "job", jobId?: string, foldId?: string): Promise<TalkResult> {
   const { me, no } = await asRole("owner"); if (no) return no;
   if (draftId !== null && !UUID.test(draftId)) return { ok: false, text: "That draft isn’t one OPERATOR knows." };

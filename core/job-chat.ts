@@ -18,10 +18,10 @@ import { capPick } from "@/core/thinking-rules";
 import { BY_HAND, JOBMAP_CAPS, readMap, type JobMap } from "@/core/jobmap-rules";
 import { cleanDraft, parseDraftText, type DraftTool } from "@/core/job-draft-rules";
 import type { Archived } from "@/core/job-chat-rules";
-import { BLANK_LINE, CHAT_TRIGGER, JOB_CHAT_CAPS, JOB_LINE, OPEN_CHATS, SAVED_LINE, chatPrompt, fromFold, stripOf, chatStepCap, chatWrites, diffMaps, handNotes, keepOwnKinds, putBack, libraryIntro, openChatOf, readMessage, readReply, undoable, type ChatTurn, type OpenChat, type StoredChange, type TurnRole } from "@/core/job-chat-rules";
+import { BLANK_LINE, CHAT_TRIGGER, JOB_CHAT_CAPS, JOB_LINE, OPEN_CHATS, OTHER_JOBS, SAVED_LINE, chatPrompt, fromFold, isChange, offerOf, stripOf, chatStepCap, chatWrites, diffMaps, handNotes, keepOwnKinds, putBack, libraryIntro, openChatOf, readMessage, readReply, undoable, type ChatTurn, type OpenChat, type StoredChange, type TurnRole } from "@/core/job-chat-rules";
 import { JOB_DRAFT_CAPS } from "@/core/job-draft-rules";
 import { keepWanted, drafter, loadDraft, missing } from "@/core/job-drafts";
-import { archiveJob, getJob, readyJob, restoreJob, saveJob, type JobRow } from "@/core/jobmaps";
+import { archiveJob, getJob, otherJobs, readyJob, restoreJob, saveJob, type JobRow } from "@/core/jobmaps";
 import type { Who } from "@/core/overview-rules";
 import { orgTz } from "@/core/tz";
 
@@ -30,14 +30,14 @@ const missingTurns = (m: string) => (/job_draft_turns|relation .* does not exist
 const EMPTY: JobMap = { title: "", why: "", department: "", budgetUsd: JOBMAP_CAPS.budgetUsd.start / 5, start: BY_HAND, steps: [] };
 
 export interface Talk { id: string; turns: ChatTurn[]; map: JobMap; left: string[]; jobId?: string | null }
-type Out = ({ ok: true } & Talk) | { ok: false; text: string; id?: string; turns?: ChatTurn[] };
+type Out = ({ ok: true } & Talk) | { ok: false; text: string; id?: string; turns?: ChatTurn[]; gone?: true };
 
 // a turn as the browser gets it: the map a change replaced stays on the server, for Undo
 const toTurn = (r: Record<string, unknown>): ChatTurn => {
   const c = (r.change as StoredChange | null) ?? null;
-  const change = c ? { head: c.head, items: c.items, removed: c.removed, ...(c.removedKeys ? { removedKeys: c.removedKeys } : {}), ...(c.back?.length ? { back: c.back } : {}), ...(c.undone ? { undone: true } : {}), ...(c.archived ? { archived: c.archived } : {}) } : null;
+  const change = isChange(c) ? { head: c.head, items: c.items, removed: c.removed, ...(c.removedKeys ? { removedKeys: c.removedKeys } : {}), ...(c.back?.length ? { back: c.back } : {}), ...(c.undone ? { undone: true } : {}), ...(c.archived ? { archived: c.archived } : {}) } : null;
   return { id: String(r.id), role: (["owner", "operator", "note"].includes(String(r.role)) ? r.role : "note") as TurnRole, text: String(r.text ?? ""),
-    ask: String(r.ask ?? ""), chips: Array.isArray(r.chips) ? (r.chips as unknown[]).map(String) : [], change, at: String(r.created_at) };
+    ask: String(r.ask ?? ""), chips: Array.isArray(r.chips) ? (r.chips as unknown[]).map(String) : [], change, at: String(r.created_at), ...(c?.offer ? { offer: c.offer } : {}) };
 };
 const COLS = "id, role, text, ask, chips, change, created_at";
 const labelsOf = (cat: Awaited<ReturnType<typeof jobCatalogNow>>) => Object.fromEntries(Object.entries(cat.tools).map(([k, v]) => [k, v.label]));
@@ -180,6 +180,9 @@ export async function talk(p: { draftId: string | null; text: unknown; live?: un
   const ready = await db().from("job_draft_turns").select("id", { head: true, count: "exact" }).limit(1);
   if (ready.error) return { ok: false, text: missingTurns(ready.error.message) };
   const cat = await jobCatalogNow();
+  // merge jobs (decided 2026-12-27): the job being folded in is read here from the business's saved jobs, never the request's words
+  const folding = p.foldId ? await foldJob(p.foldId) : null;
+  if (p.foldId && !folding) return { ok: false, gone: true, text: "The job you’re merging in isn’t on your list any more. Send your message again to carry on without it." };
 
   // the draft: a new one for a first message, else the owner's own one, while it is offered
   const labels = labelsOf(cat);
@@ -239,11 +242,12 @@ export async function talk(p: { draftId: string | null; text: unknown; live?: un
   // picture models (decided 2026-12-20): the chat writes picture steps on those with a key, and a picture step already on the
   // map keeps its model, so a rewrite never turns the owner's picture step into a tick box
   const pictures = [...new Set([...(p.pictures ?? []), ...base.steps.flatMap((s) => (s.kind === "picture" ? [s.model] : []))])];
-  // merge jobs (decided 2026-12-27): the job being folded in is read here from the business's saved jobs, never the request's
-  // words; only a saved job's chat folds one in, and never itself
+  // only a saved job's chat folds one in, and never itself; with none being folded in, it is told of the owner's other saved
+  // jobs, a line each, and may name one that overlaps (slice 2)
   const of = (await loadDraft(id))?.jobId ?? null;
-  const fold = p.foldId && of && p.foldId !== of ? (await foldJob(p.foldId))?.map ?? null : null;
-  const prompt = chatPrompt({ turns, map: base, tools: p.tools, models: p.models, maxSteps: chatStepCap(base), pictures, fold });
+  const fold = folding && of && folding.id !== of ? folding.map : null;
+  const others = of && !fold ? (await otherJobs(of, OTHER_JOBS.list)).map((j) => ({ id: j.id, map: mapOfJob(j) })) : [];
+  const prompt = chatPrompt({ turns, map: base, tools: p.tools, models: p.models, maxSteps: chatStepCap(base), pictures, fold, others, labels });
   const system = "You are OPERATOR, a small business's operations tool, mapping a job with its owner. Answer with only the JSON asked for.";
   const inTokens = tokensIn(system + prompt);
   // the thinking model (docs/thinking-model.md), or the cheapest of its maker that fits the reply's cap: a pick never raises it
@@ -284,7 +288,9 @@ export async function talk(p: { draftId: string | null; text: unknown; live?: un
     }),
   }, reply.map);
   const diff = fromFold(diffMaps(base, map, labels), base, fold);
-  const change: StoredChange | null = diff ? { ...diff, before: base } : null;
+  // the card for a job it named is built from that saved job; it is kept beside the change, and alone it changes nothing
+  const offer = offerOf(reply.merge, others, labels);
+  const change: StoredChange | null = diff || offer ? { ...(diff ? { ...diff, before: base } : { head: "", items: [], removed: [] }), ...(offer ? { offer } : {}) } : null;
   const saved = await db().from("job_drafts").update({ map, left_out: cleaned.left }).eq("id", id);
   if (saved.error) return { ok: false, id, turns, text: missing(saved.error.message) };
   // what it wanted that OPERATOR has no tool for, counted by the problems feed (docs/problems.md); never stops the reply
