@@ -3992,6 +3992,9 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
 .jc-fold { display: flex; align-items: center; gap: 10px; margin: 12px 14px 0; padding: 10px 14px; border-radius: 14px; background: var(--jc-fold); border: 1px solid var(--jc-fold-bd); color: var(--jc-fold-ink); flex: none; }
 .jc-fold svg { flex: none; }
 .jc-fold-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; } .jc-fold-t b { font-size: 13.5px; } .jc-fold-t span { font-size: 12.5px; color: var(--jc-fold-mut); }
+.jc-offer { display: flex; align-items: center; gap: 12px; margin-left: 38px; max-width: 540px; padding: 12px 14px; border-radius: 16px; background: var(--jc-fold); border: 1px solid var(--jc-fold-bd); color: var(--jc-fold-ink); }
+.jc-offer .jc-fold-t b { font-size: 14.5px; } .jc-offer .jb-btn { flex: none; height: 36px; min-height: 36px; padding: 0 14px; font-size: 14px; }
+.jc-offer-s { flex: none; font-size: 12.5px; font-weight: 600; color: var(--jc-fold-mut); }
 .jc-fold-sqs { display: flex; gap: 3px; flex: none; } .jc-fold-sqs .lb-sq { width: 12px; height: 12px; border-radius: 3px; }
 .jc-tags { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; }
 .jc-tag.from { background: var(--jc-fold); color: var(--jc-fold-ink); border: 1px solid var(--jc-fold-bd); max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -4111,6 +4114,7 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
   .jc-feed { padding: 12px; }
   .jc-bub { font-size: 15px; max-width: 86%; }
   .jc-card, .jc-left { margin-left: 0; }
+  .jc-offer { margin-left: 0; flex-wrap: wrap; } .jc-offer .jb-btn { width: 100%; height: 44px; }
   .jc-chips { padding-left: 0; }
   .jc-foot { padding: 8px 10px calc(10px + env(safe-area-inset-bottom, 0px)); }
   .jc-map { border-radius: 0; padding: 12px; animation-name: jc-slide-up; background: transparent; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }

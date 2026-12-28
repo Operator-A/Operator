@@ -425,6 +425,12 @@ export async function readyJob(id: string): Promise<JobRow | null> {
   return error || !data ? null : asJob(data as Record<string, unknown>);
 }
 
+/** The business's other saved jobs, newest saved first, for a chat that may name one to merge (merge jobs slice 2). Reads only. */
+export async function otherJobs(not: string, limit: number): Promise<JobRow[]> {
+  const { data, error } = await db().from("job_maps").select(J_COLS).eq("state", "ready").neq("id", not).order("updated_at", { ascending: false }).limit(limit);
+  return error ? [] : (data ?? []).map((r) => asJob(r as Record<string, unknown>));
+}
+
 /** Puts an archived job back on the list, as it was (merge jobs, decided 2026-12-27: Bring it back). Audited. */
 export async function restoreJob(id: string, me: { email: string }): Promise<{ ok: boolean; text: string }> {
   if (!isUuid(id)) return { ok: false, text: "That job isn't here." };
