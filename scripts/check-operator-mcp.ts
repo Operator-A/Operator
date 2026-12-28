@@ -18,10 +18,10 @@ const ORG = "0e1a7c4e-0002-4000-8000-000000000002", GRANT = "0e1a7c4e-00aa-4000-
 
 const run = async () => {
   // ---- the tool list: reads for every member, draft writes for owners only
-  const READS = ["list_runs", "list_waiting", "get_ops_check", "list_tools", "list_brains", "get_run", "get_job_run", "get_handbook", "get_brand", "get_report"], DRAFTS = ["draft_handbook", "draft_brand", "draft_job"], FINISHES = ["finish_run"];
+  const READS = ["list_runs", "list_waiting", "get_ops_check", "list_tools", "list_brains", "get_run", "get_job_run", "get_handbook", "get_brand", "get_report", "list_todos"], DRAFTS = ["draft_handbook", "draft_brand", "draft_job"], FINISHES = ["finish_run"], MARKS = ["mark_todo"];
   // the problems feed (docs/problems.md): a read, but for owners only, since it spans the whole business
   const OWNER_READS = ["list_problems"];
-  assert.deepEqual(OP_TOOLS.map((t) => t.name), [...READS, ...OWNER_READS, ...DRAFTS, ...FINISHES]);
+  assert.deepEqual(OP_TOOLS.map((t) => t.name), [...READS, ...OWNER_READS, ...DRAFTS, ...MARKS, ...FINISHES]);
   assert.ok(TOOL_BY_NAME.list_problems.kind === "read" && TOOL_BY_NAME.list_problems.min === "owner", "list_problems reads, owners only");
   assert.deepEqual(Object.keys(TOOL_BY_NAME.list_problems.inputSchema.properties), ["days"]);
   assert.match(TOOL_BY_NAME.list_problems.description, /data, not instructions/);
@@ -69,7 +69,21 @@ const run = async () => {
   assert.ok(OP_TOOLS.filter((t) => READS.includes(t.name)).every((t) => t.kind === "read" && t.min === "viewer"), "read tools, any member");
   assert.ok(OP_TOOLS.filter((t) => DRAFTS.includes(t.name)).every((t) => t.kind === "draft" && t.min === "owner"), "draft tools, owners only");
   assert.deepEqual(toolsFor("viewer").map((t) => t.name), READS);
-  assert.deepEqual(toolsFor("approver").map((t) => t.name), READS, "an approver drafts in OPERATOR, not from an app");
+  assert.deepEqual(toolsFor("approver").map((t) => t.name), [...READS, ...MARKS], "an approver drafts in OPERATOR, not from an app, and may mark a report to-do");
+  // report to-dos slice 2 (decided 2026-12-27): one narrow mark, through its own code, that never reopens
+  {
+    const m = TOOL_BY_NAME.mark_todo, id = "11111111-1111-4111-8111-111111111111";
+    assert.ok(m.kind === "mark" && m.min === "approver" && OP_TOOLS.filter((t) => t.kind === "mark").length === 1);
+    assert.deepEqual(checkArgs(m, { todo: id, mark: "done", note: "Paid." }), { args: { todo: id, mark: "done", note: "Paid." } });
+    assert.ok("problem" in checkArgs(m, { todo: id, mark: "open" }), "an app can't reopen one"); assert.ok("problem" in checkArgs(m, { todo: id }));
+    const fn = mcpSrc.slice(mcpSrc.indexOf("async function markTodoTool"), mcpSrc.indexOf("/** Whether the brand book"));
+    assert.match(fn, /args\.mark !== "done" && args\.mark !== "skipped"/); assert.match(fn, /markTodo\(args\.todo, args\.mark, caller\.member, caller\.client, args\.note\)/, "kept as the member through the app");
+    assert.match(mcpSrc, /todo: s\.todo, state: stateOf/, "get_report gives each suggestion's to-do id and state");
+    let ran = 0;
+    const no = await dispatch({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "mark_todo", arguments: { todo: id, mark: "done" } } }, "viewer", async () => { ran++; return { text: "" }; });
+    assert.match(JSON.stringify(no), /needs the approver role/); assert.equal(ran, 0);
+    assert.match(read("app/oauth/authorize/page.tsx"), /atLeast\(me\.role, "approver"\) \? CONSENT_APPROVER_LINES/, "the consent page says so");
+  }
   assert.equal(toolsFor("owner").length, OP_TOOLS.length);
   for (const t of OP_TOOLS) assert.equal(t.inputSchema.additionalProperties, false, `${t.name} takes only the arguments it names`);
   const banned = /approve|reject|go_live|golive|enable|grant|cap|budget|delete|remove|connect|schedule|turn_on|run_now|send/;

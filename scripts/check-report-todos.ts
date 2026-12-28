@@ -11,7 +11,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import {
-  OPERATOR_MARK, TODO_CAPS, countWords, markFields, markProblem, markedWords, overCap, planTodos, readMark, readNote, readTodoRow, sugJob, todoInsert, todoKey, todoMerge, todoPromptLines, todoView, type TodoRow,
+  OPERATOR_MARK, TODO_CAPS, countWords, markFields, markProblem, markedWords, overCap, planTodos, readMark, readNote, readTodoRow, sugJob, todoForApp, todoInsert, todoKey, todoMerge, todosForApp, todoPromptLines, todoView, type TodoRow,
 } from "../core/report-todo-rules";
 import { mergeHref, readStoredReport, reportPrompt, type ReportSug } from "../core/dept-report-rules";
 
@@ -93,6 +93,17 @@ const older = todoView(rows, { reportId: R1, ids: [B, C, "77777777-7777-4777-877
 assert.deepEqual(older.open.map((t) => t.id), [B], "an earlier report shows only its own");
 assert.equal(older.closed.length, 2, "an earlier report shows its own closed ones, however old");
 assert.equal(countWords(2, 1), "2 open · 1 done");
+
+// what a connected app reads (slice 2): open ones, closed ones only when asked and only lately closed
+{
+  const late = readTodoRow({ ...raw, id: B, state: "done", marked_by: "sam@x.com", marked_via: "Claude", marked_at: "2026-12-27T18:00:00Z", note: "Asked." })!;
+  const long2 = { ...late, id: C, at: "2026-10-01T00:00:00Z" };
+  assert.deepEqual(todosForApp([late, row, long2], false, NOW).map((t) => t.id), [A]);
+  assert.deepEqual(todosForApp([late, row, long2], true, NOW).map((t) => t.id), [A, B]);
+  const a = todoForApp(late, "me@x.com", TZ, "https://op.example.com");
+  assert.match(String(a.marked), /^Done · sam@x\.com via Claude · Dec 27/); assert.equal(a.note, "Asked."); assert.equal(a.open, null);
+  assert.equal(todoForApp({ ...row, kind: "change", href: "/jobs/new?job=x" }, "", TZ, "https://op.example.com").open, "https://op.example.com/jobs/new?job=x");
+}
 
 // a merge suggestion (merge jobs, decided 2026-12-27) stays a merge card as a to-do, both jobs named from the saved ones
 const from = { id: A, title: "Burn rate", squares: ["ai" as const] }, into = { id: JOB, title: "Runway", squares: ["ai" as const, "you" as const] };

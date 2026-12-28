@@ -117,11 +117,19 @@ carries `WWW-Authenticate` with the resource metadata address, so Claude can sig
 | `list_chains` (card 435) | Every saved chain: owner, start, on or off, each step in words and the link to the step before, the most its quick steps cost a run, next start, last run, and the chain as saved; optionally one department's or agent's | `/settings/schedule`, `/runs/<id>` |
 | `get_chain_run` (card 435) | One chain run as the run view: each step's name, where it ran, how it went, cost, what it said and passed on, the total and how it ended | `/runs/<id>` |
 | `get_report` (department reports slice 2) | One department's newest written report (by its label on jobs): Results, Job runs and Suggestions; with no department, where each department's newest report stands. A model's words, every number from code; read only (the old `period` is skipped) | `/reports/<department>`, `/jobs/<id>` |
+| `list_todos` (report to-dos slice 2, `docs/dept-reports.md`) | The to-dos the department reports suggested, open ones and, asked, those closed in the last 30 days with who marked each and how; one department's or all | `/reports/<department>` |
 | `get_handbook` (`get_brand` until handbook slice 1, docs/handbook.md; the old name answers until 2026-12-31) | The handbook: each section the owner kept (About us, Policies, Voice), in full, any waiting draft marked as not kept, and each section's fields for `draft_handbook`; one section or all | `/handbook` |
 | `list_skills`, `get_skill` (docs/skills.md, slice 2) | The skills library: each skill's title, when, version, who has it on and uses in 30 days, waiting suggestions; one skill's steps, versions and rated runs | `/skills` |
 
 Every answer goes through `scrubSecrets` plus a list of key shapes, is cut at 24,000 characters, and
 says that run summaries were written by agents.
+
+### Marking a to-do (report to-dos slice 2, decided 2026-12-27)
+
+`mark_todo` (kind `mark`, approvers and owners) is the one tool besides `finish_run` that changes something without a draft: it
+marks one department report to-do done or skipped (`markTodo` in `core/report-todos.ts`), kept as the member through the app's
+name with an optional note (280 characters, no link, email address or phone number), and audited with the app. It never
+reopens one, and no job, card, run, cap or level moves because of it. The consent page lists it for approvers and owners.
 
 ### Settings > Connected apps
 

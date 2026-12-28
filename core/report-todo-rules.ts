@@ -190,5 +190,19 @@ export function todoView(rows: readonly TodoRow[], o: { reportId: string; ids: r
   return { open, closed };
 }
 
+/** A to-do as a connected app reads it (report to-dos slice 2): its id, words, where it stands and link. */
+export function todoForApp(t: TodoRow, me: string, tz: string, origin: string): Record<string, unknown> {
+  return { id: t.id, department: t.dept, kind: t.kind, title: t.title, why: t.why || null, state: t.state,
+    ...(t.kind !== "you" && t.where ? { where: t.where } : {}), ...(t.created ? { suggested: dayIn(t.created, tz) } : {}),
+    ...(t.state !== "open" ? { marked: markedWords(t, me, tz), ...(t.note ? { note: t.note } : {}) } : {}),
+    open: t.kind === "you" ? null : `${origin}${t.href}` };
+}
+
+/** The to-dos an app is given: open ones, and with `closed` those done or skipped in the last TODO_CAPS.closedDays days. */
+export function todosForApp(rows: readonly TodoRow[], closed: boolean, now: number): TodoRow[] {
+  const since = now - TODO_CAPS.closedDays * 864e5;
+  return [...rows.filter((t) => t.state === "open"), ...(closed ? rows.filter((t) => t.state !== "open" && !!t.at && Date.parse(t.at) >= since) : [])];
+}
+
 /** The Suggestions line: "3 open · 2 done". */
 export const countWords = (open: number, closed: number) => `${open} open · ${closed} done`;
