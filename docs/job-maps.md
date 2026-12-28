@@ -462,6 +462,18 @@ on the chat's own job when it has one, else a new job; then the draft is linked 
 pictures): it stays as the map had it (`keepOwnKinds`). Migration `20270309090000_job_draft_links.sql` (additive: `job_drafts.job_id`,
 `saved_at`, `updated_at`); a chat that belongs to a saved job is kept past 14 days. Tested by `check:job-chat`.
 
+Merge jobs (decided 2026-12-27, the approved mockup "Merge jobs from job chat"). A saved job's chat may fold another saved job
+into it: `/jobs/new?job=<the job that stays>&fold=<the job folded in>`, from a department report's merge suggestion. The
+other job is read on the server (`foldJob` through `readyJob`: one of the business's jobs on the list, never the job itself,
+never the request's words) and handed to each reply as data (`foldLines`); a "Merging in" bar names it with its squares. The
+reply brings over the steps this job doesn't already do; a step brought over keeps the reads the owner already gave it on
+that job, and its change card says "From <job>" (`fromFold`, worked out in code). Video, code, compare and Claude task steps
+aren't brought over (the reply names them for the owner), and report tools stay the owner's pick (`keepReports`). Nothing
+changes until Save changes, whose box (a bottom sheet on a phone) holds **Also archive <job>**, ticked: the save archives
+that job after saving (`archiveJob`, audited, never the job saved), stays in the chat, and its "You saved this job" note
+says "You archived <job>" with **Bring it back** (`restoreJob`, owner only, audited). The address keeps `&fold=` after the
+first message, so a reload still merges.
+
 Picture references in the chat (picture references slice 1, decided 2026-12-15): the chat may write **You upload a file**
 steps (`ask: "file"`), and on a picture or video step it may change only what the step looks at: a picture step's `waitsOn`
 (earlier steps above it) and a video step's `from` (a step above it that hands on pictures), read from the reply's raw map;

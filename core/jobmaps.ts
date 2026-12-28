@@ -418,6 +418,23 @@ export async function archiveJob(id: string, me: { email: string }): Promise<{ o
   return { ok: true, text: "Archived." };
 }
 
+/** One of the business's saved jobs still on the list (merge jobs, decided 2026-12-27: the job a chat folds in), or null. */
+export async function readyJob(id: string): Promise<JobRow | null> {
+  if (!isUuid(id)) return null;
+  const { data, error } = await db().from("job_maps").select(J_COLS).eq("id", id).eq("state", "ready").maybeSingle();
+  return error || !data ? null : asJob(data as Record<string, unknown>);
+}
+
+/** Puts an archived job back on the list, as it was (merge jobs, decided 2026-12-27: Bring it back). Audited. */
+export async function restoreJob(id: string, me: { email: string }): Promise<{ ok: boolean; text: string }> {
+  if (!isUuid(id)) return { ok: false, text: "That job isn't here." };
+  const { data, error } = await db().from("job_maps").update({ state: "ready", updated_at: new Date().toISOString() }).eq("id", id).eq("state", "archived").select("id");
+  if (error) return { ok: false, text: missing(error.message) };
+  if (!data?.length) return { ok: false, text: "That job isn’t archived any more." };
+  await audit(me, "restore_job", id, {});
+  return { ok: true, text: "Brought back." };
+}
+
 // ---- Scheduled starts (slice 2, part 2)
 
 /**

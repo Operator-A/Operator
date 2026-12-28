@@ -24,6 +24,7 @@ import { readStoredSummary } from "@/core/run-summary-rules";
 import type { JobStep } from "@/core/jobmap-rules";
 import { deptTodos, saveTodos } from "@/core/report-todos";
 import { todoPromptLines, todoView, type TodoItem } from "@/core/report-todo-rules";
+import { whoOf } from "@/core/overview-rules";
 import { RANGES, RANGE_WORDS, REPORTER_NAME, REPORTER_PREFIX, REPORT_CAPS, REPORT_SYSTEM, REPORT_TRIGGER, jobRows, rangeStart, rangeWords, readDays, readDept, readRange, readReport, readSince, readStoredReport, reportNumbers, countSince, reportEnd, reportProblem, reportPrompt, reportRecord, resultNumbers, shownState, withArtifacts, type InJob, type InRun, type PageReport, type PastReport, type RangeChip, type ReportBody, type ReportState } from "@/core/dept-report-rules";
 
 const isUuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v);
@@ -94,7 +95,7 @@ const pageOf = (r: ShownReport, tz: string): PageReport => ({ id: r.id, state: r
 export async function reportView(dept: string, id: string | null, tz: string, me: string, now: number = Date.now()): Promise<{ report: PageReport | null; newest: boolean; past: PastReport[]; ranges: RangeChip[]; jobs: number; titles: string[]; goals: GoalView[]; numbers: GoalPick[]; waiting: number; todos: { open: TodoItem[]; closed: TodoItem[] } | null; missing?: string }> {
   const [r, j, g, w, t] = await Promise.all([
     db().from("dept_reports").select(COLS).eq("department", dept).order("created_at", { ascending: false }).limit(REPORT_CAPS.past + 4),
-    db().from("job_maps").select("id, title").eq("state", "ready").eq("department", dept).order("updated_at", { ascending: false }).limit(100),
+    db().from("job_maps").select("id, title, steps").eq("state", "ready").eq("department", dept).order("updated_at", { ascending: false }).limit(100),
     goalRows(dept),
     db().from("approvals").select("id", { count: "exact", head: true }).eq("status", "pending"),
     deptTodos(dept),
@@ -116,7 +117,9 @@ export async function reportView(dept: string, id: string | null, tz: string, me
   const newest = !report || report.id === list[0]?.id;
   // the to-dos it shows (report to-dos slice 1): a report written before them has none, and shows its suggestions as before
   const todoIds = (report?.body?.sugs ?? []).flatMap((s) => (s.todo ? [s.todo] : []));
-  const todos = t && report?.body && todoIds.length ? todoView(t, { reportId: report.id, ids: todoIds, newest, me, tz, now }) : null;
+  // the department's saved jobs, so a merge to-do names both jobs again, a carried-over one too
+  const ends = ((j.data ?? []) as { id: string; title: string | null; steps: JobStep[] | null }[]).map((x) => ({ id: x.id, title: x.title || "A job", squares: (Array.isArray(x.steps) ? x.steps : []).map((s) => whoOf(s)) }));
+  const todos = t && report?.body && todoIds.length ? todoView(t, { reportId: report.id, ids: todoIds, newest, me, tz, now, jobs: ends }) : null;
   return { report: report ? pageOf(report, tz) : null, newest, past, ranges, jobs: ids.length,
     titles: (j.data ?? []).slice(0, 4).map((x) => String(x.title ?? "")), goals, numbers, waiting: w.error ? 0 : w.count ?? 0, todos, ...(r.error ? { missing: MISSING } : {}) };
 }
@@ -178,9 +181,10 @@ async function reporter(model: string): Promise<string> {
 
 /** What the department's runs hold: its jobs, its real runs in the range (newest, at most REPORT_CAPS.runs) and their numbers. */
 async function reportInput(dept: string, since: number): Promise<{ jobs: InJob[]; runs: InRun[] } | { failed: string }> {
-  const j = await db().from("job_maps").select("id, title, why").eq("state", "ready").eq("department", dept).order("title").limit(100);
+  const j = await db().from("job_maps").select("id, title, why, steps").eq("state", "ready").eq("department", dept).order("title").limit(100);
   if (j.error) return { failed: j.error.message };
-  const jobs = ((j.data ?? []) as { id: string; title: string | null; why: string | null }[]).map((x) => ({ id: x.id, title: x.title || "A job", why: x.why ?? "" }));
+  // who does each step rides along for a merge card's squares (merge jobs, decided 2026-12-27); the prompt never holds them
+  const jobs = ((j.data ?? []) as { id: string; title: string | null; why: string | null; steps: JobStep[] | null }[]).map((x) => ({ id: x.id, title: x.title || "A job", why: x.why ?? "", squares: (Array.isArray(x.steps) ? x.steps : []).map((st) => whoOf(st)) }));
   if (!jobs.length) return { jobs, runs: [] };
   const r = await db().from("job_map_runs").select("id, job_id, state, steps, started_at, summary").in("job_id", jobs.map((x) => x.id)).eq("practice", false).neq("state", "running")
     .gte("started_at", new Date(since).toISOString()).order("started_at", { ascending: false }).limit(REPORT_CAPS.runs);

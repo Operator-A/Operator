@@ -16,7 +16,9 @@ job saved with that department label (`job_maps.department`) and is laid out in 
    after the model's reply is read (`withArtifacts`), from the same `agent_runs` read that brings the numbers; the model never
    sees them. On a phone, Open in Claude goes full width. `get_report` lists them as `made_in_claude`.
 3. **Suggestions**: For you (opens the Inbox), Change a job (opens that job's chat with the suggestion waiting in the box,
-   unsent: `/jobs/new?job=<id>&say=...`) and New job (opens New job's chat the same way). Nothing changes until the owner
+   unsent: `/jobs/new?job=<id>&say=...`; a change that folds one job into another, with `"into"`, is a **Merge two jobs** card
+   naming both jobs with their squares, its title and button built in code, opening the chat of the job that stays with
+   `&fold=<the other job>`, decided 2026-12-27, docs/job-maps.md) and New job (opens New job's chat the same way). Nothing changes until the owner
    sends the chat and saves the job. Each suggestion is also a to-do you can tick (see To-dos).
 
 ## Where you find it
@@ -125,6 +127,8 @@ at once (`useOptimistic`); the action revalidates the page.
 - **Carried over, never twice.** The writer reads the department's open to-dos and those done or skipped in the last 30 days,
   fenced as data, and is told not to suggest any of them again. Code also matches each new suggestion's words against the
   list (`planTodos`): an open match is that same to-do, a closed match is dropped, and only new ones are added.
+- **A merge** (Merge two jobs) stays that card as a to-do, a carried-over one too: `todoMerge` names both jobs again from the
+  saved jobs. Once either is archived it is a plain to-do.
 - **Caps in code** (`TODO_CAPS` in `core/report-todo-rules.ts`): 12 open per department (past that OPERATOR skips the oldest,
   shown as "Skipped · OPERATOR"), 200 marks a day per business, a note of 280 characters with no link, email address or
   phone number.

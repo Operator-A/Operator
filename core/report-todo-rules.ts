@@ -6,7 +6,7 @@
 // saves a job, starts a run or changes a cap, and never picks a recipient, URL, product or category. Pure, so
 // `npm run check:report-todos` reads it without a database.
 import { holdsContact } from "@/core/run-summary-rules";
-import type { ReportSug, SugKind } from "@/core/dept-report-rules";
+import type { MergeEnd, ReportSug, SugKind } from "@/core/dept-report-rules";
 
 /** Limits in code (decided 2026-12-27). */
 export const TODO_CAPS = {
@@ -21,6 +21,8 @@ export const TODO_CAPS = {
   /** closed to-dos the next report's writer is told about */
   promptClosed: 20,
   title: 120, why: 300, where: 120,
+  /** a button's address: a title written into it grows up to nine times when encoded */
+  href: 1500,
 } as const;
 
 export type TodoState = "open" | "done" | "skipped";
@@ -40,7 +42,7 @@ export const isUuid = (v: unknown): v is string => typeof v === "string" && /^[0
 const str = (v: unknown, n: number) => (typeof v === "string" ? v.slice(0, n) : "");
 const opt = (v: unknown, n: number) => (typeof v === "string" && v ? v.slice(0, n) : null);
 /** An address inside OPERATOR, else the reports' own Inbox address. */
-const local = (h: unknown) => (typeof h === "string" && h.startsWith("/") && !h.startsWith("//") ? h.slice(0, 400) : "/inbox");
+const local = (h: unknown) => (typeof h === "string" && h.startsWith("/") && !h.startsWith("//") ? h.slice(0, TODO_CAPS.href) : "/inbox");
 
 /** A saved row read back as data; anything out of shape is dropped (null). */
 export function readTodoRow(x: unknown): TodoRow | null {
@@ -120,6 +122,14 @@ export function sugJob(href: string): string | null {
   return m && isUuid(m[1]) ? m[1] : null;
 }
 
+/** The two jobs a merge to-do folds together (merge jobs, decided 2026-12-27), named again from the department's saved jobs by
+ * the ids in the address code built; null when it isn't a merge, or either job is no longer saved there. */
+export function todoMerge(href: string, jobs: readonly MergeEnd[]): { from: MergeEnd; into: MergeEnd } | null {
+  const id = href.match(/[?&]fold=([0-9a-f-]{36})/i)?.[1], to = sugJob(href);
+  const from = jobs.find((x) => x.id === id), into = jobs.find((x) => x.id === to);
+  return from && into && from.id !== into.id ? { from, into } : null;
+}
+
 /** Open to-dos past the department's cap, oldest first: OPERATOR skips these. */
 export function overCap(open: readonly Pick<TodoRow, "id" | "created">[], max: number = TODO_CAPS.openPerDept): string[] {
   if (open.length <= max) return [];
@@ -157,6 +167,8 @@ export interface TodoItem {
   marked: string;
   /** the app's note, labelled as its words; null when none or when a person marked it in OPERATOR */
   note: string | null; via: string | null;
+  /** both jobs, when it folds one into another */
+  merge: { from: MergeEnd; into: MergeEnd } | null;
 }
 
 /**
@@ -164,11 +176,11 @@ export interface TodoItem {
  * last), then up to TODO_CAPS.closedShown done or skipped in the last TODO_CAPS.closedDays days. An earlier report: only the
  * to-dos it suggested, open or closed. `ids` are the to-do ids the report's suggestions carry.
  */
-export function todoView(rows: readonly TodoRow[], o: { reportId: string; ids: readonly string[]; newest: boolean; me: string; tz: string; now: number }): { open: TodoItem[]; closed: TodoItem[] } {
+export function todoView(rows: readonly TodoRow[], o: { reportId: string; ids: readonly string[]; newest: boolean; me: string; tz: string; now: number; jobs?: readonly MergeEnd[] }): { open: TodoItem[]; closed: TodoItem[] } {
   const mine = new Set(o.ids);
   const item = (t: TodoRow): TodoItem => ({ id: t.id, kind: t.kind, where: t.where, title: t.title, why: t.why, href: t.href, state: t.state,
     from: t.reportId && t.reportId !== o.reportId && t.created ? `From ${dayIn(t.created, o.tz)} report` : null,
-    marked: markedWords(t, o.me, o.tz), note: t.via ? t.note : null, via: t.via });
+    marked: markedWords(t, o.me, o.tz), note: t.via ? t.note : null, via: t.via, merge: todoMerge(t.href, o.jobs ?? []) });
   const since = o.now - TODO_CAPS.closedDays * 864e5;
   const pool = o.newest ? rows : rows.filter((t) => mine.has(t.id));
   const open = pool.filter((t) => t.state === "open")

@@ -11,9 +11,9 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import {
-  OPERATOR_MARK, TODO_CAPS, countWords, markFields, markProblem, markedWords, overCap, planTodos, readMark, readNote, readTodoRow, sugJob, todoInsert, todoKey, todoPromptLines, todoView, type TodoRow,
+  OPERATOR_MARK, TODO_CAPS, countWords, markFields, markProblem, markedWords, overCap, planTodos, readMark, readNote, readTodoRow, sugJob, todoInsert, todoKey, todoMerge, todoPromptLines, todoView, type TodoRow,
 } from "../core/report-todo-rules";
-import { readStoredReport, reportPrompt, type ReportSug } from "../core/dept-report-rules";
+import { mergeHref, readStoredReport, reportPrompt, type ReportSug } from "../core/dept-report-rules";
 
 const read = (f: string) => readFileSync(f, "utf8");
 const A = "11111111-1111-4111-8111-111111111111", B = "22222222-2222-4222-8222-222222222222", C = "33333333-3333-4333-8333-333333333333";
@@ -94,6 +94,16 @@ assert.deepEqual(older.open.map((t) => t.id), [B], "an earlier report shows only
 assert.equal(older.closed.length, 2, "an earlier report shows its own closed ones, however old");
 assert.equal(countWords(2, 1), "2 open · 1 done");
 
+// a merge suggestion (merge jobs, decided 2026-12-27) stays a merge card as a to-do, both jobs named from the saved ones
+const from = { id: A, title: "Burn rate", squares: ["ai" as const] }, into = { id: JOB, title: "Runway", squares: ["ai" as const, "you" as const] };
+const mh = mergeHref(A, JOB, from.title);
+assert.equal(sugJob(mh), JOB, "the job that stays"); assert.deepEqual(todoMerge(mh, [from, into]), { from, into });
+assert.equal(todoMerge(mh, [into]), null, "a job gone from the list: a plain to-do"); assert.equal(todoMerge(`/jobs/new?job=${JOB}&say=x`, [from, into]), null);
+const longHref = mergeHref(A, JOB, "咖".repeat(120));
+assert.ok(longHref.length <= TODO_CAPS.href); assert.equal(readTodoRow({ ...raw, kind: "change", href: longHref })!.href, longHref, "a long title's address is never cut");
+const mt = todoView([readTodoRow({ ...raw, kind: "change", href: mh })!], { reportId: R2, ids: [], newest: true, me: "me@x.com", tz: TZ, now: NOW, jobs: [from, into] });
+assert.deepEqual(mt.open[0].merge, { from, into }, "a carried-over merge still names both jobs");
+
 // the report's suggestions carry their to-do id, read back as data; the prompt fences the list
 const back = readStoredReport({ headline: "h", tiles: [], means: [], runSum: "", jobs: [], idle: [], sugs: [{ kind: "you", where: "To-do", title: "t", why: "", href: "/inbox", todo: A }, { kind: "you", where: "To-do", title: "u", why: "", href: "/inbox", todo: "nope" }], from: "", to: "" })!;
 assert.equal(back.sugs[0].todo, A); assert.equal(back.sugs[1].todo, undefined, "a bad to-do id is dropped");
@@ -109,6 +119,7 @@ const mig = readdirSync("supabase/migrations").find((f) => f.endsWith("_report_t
 assert.ok(mig, "the migration exists");
 const sql = read(`supabase/migrations/${mig}`);
 assert.match(sql, /create table report_todos/); assert.match(sql, /org_id uuid not null references orgs\(id\)/);
+assert.match(sql, new RegExp(`char_length\\(href\\) <= ${TODO_CAPS.href}`), "the table holds what code keeps");
 assert.match(sql, /enable row level security/); assert.match(sql, /create policy org_rows on report_todos/);
 assert.doesNotMatch(sql, /\b(drop|alter table (?!report_todos))/i, "additive only");
 assert.match(read("core/tenancy.ts"), /"report_todos"/, "in TENANT_TABLES");

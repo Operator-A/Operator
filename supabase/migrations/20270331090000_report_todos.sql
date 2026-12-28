@@ -14,7 +14,7 @@ create table report_todos (
   title text not null check (char_length(title) between 1 and 120),
   why text not null default '' check (char_length(why) <= 300),
   -- the suggestion's button, built in code from the department's own job ids (an address inside OPERATOR)
-  href text not null check (char_length(href) <= 400 and href like '/%'),
+  href text not null check (char_length(href) <= 1500 and href like '/%'),
   job_id uuid,
   -- the report that first suggested it
   report_id uuid not null,

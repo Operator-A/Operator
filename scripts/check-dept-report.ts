@@ -393,4 +393,26 @@ assert.match(read("app/(room)/layout.tsx"), /label: "Connections", count: connec
   assert.match(read("core/operator-mcp.ts"), /made_in_claude: j\.arts\.map/, "get_report lists them too");
 }
 
+// merge jobs (decided 2026-12-27): a change with "into" names both jobs; code builds the title, squares and button
+{
+  const sq: InJob[] = jobs.map((j, i) => ({ ...j, squares: i === 0 ? ["ai", "ai", "you"] : ["ai", "you"] }));
+  const r = readReport(JSON.stringify({ headline: "Cash held at $9.39.", suggestions: [
+    { kind: "change", job: "j1", into: "j2", title: "fold it in", why: "Both read cash." },
+    { kind: "change", job: "j1", into: "j1", title: "Same job twice", why: "" },
+    { kind: "change", job: "j1", into: "j99", title: "Unknown into", why: "" },
+  ] }), { ...ctx, jobs: sq })!;
+  const [m, same, unknown] = r.sugs;
+  assert.deepEqual(m.merge, { from: { id: jobs[0].id, title: jobs[0].title, squares: ["ai", "ai", "you"] }, into: { id: jobs[1].id, title: jobs[1].title, squares: ["ai", "you"] } });
+  assert.equal(m.title, `Fold ${jobs[0].title} into ${jobs[1].title}`, "the title names both jobs, in code's words");
+  assert.equal(m.act, "Merge in job chat");
+  assert.equal(m.href, `/jobs/new?job=${jobs[1].id}&fold=${jobs[0].id}&say=${encodeURIComponent(`Fold ${jobs[0].title} into this job`)}`, "opens the job that stays, folding the other in");
+  assert.equal(same.merge, undefined, "a job never folds into itself: a plain change");
+  assert.equal(unknown.merge, undefined, "an unknown job to fold into: a plain change");
+  assert.ok(!reportPrompt({ dept: "Finance", days: 30, jobs: sq, rows, idle, nums, record: "" }).includes("\"ai\""), "squares never reach the prompt");
+  // read back: the button is built again from the two jobs, never the row's href
+  const back = readStoredReport({ headline: "x", sugs: [{ ...m, href: "/evil" }, { ...m, merge: { from: m.merge!.from, into: { ...m.merge!.into, id: "nope" } } }] })!;
+  assert.equal(back.sugs[0].href, m.href); assert.deepEqual(back.sugs[0].merge, m.merge);
+  assert.equal(back.sugs[1].merge, undefined, "a merge with a bad job id is read as a plain change");
+}
+
 console.log("check:dept-report ok");

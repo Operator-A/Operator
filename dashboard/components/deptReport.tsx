@@ -13,7 +13,7 @@ import { Select } from "@/dashboard/components/select";
 import { GOAL_CAPS, type GoalPick, type GoalView } from "@/core/dept-goal-rules";
 import { ARTIFACT_CAPS, artifactLink } from "@/core/claude-artifact-rules";
 import { setPhoneTitle } from "@/dashboard/phone-title-store";
-import { REPORT_CAPS, changeWay, feedCardState, newRunsWords, reportLead, tileLabel, youAct, rangeWords, reportAt, reportHref, stageWords, type PageReport, type PastReport, type RangeChip, type ReportBody, type ReportRange, type ReportState, type FeedCardReport } from "@/core/dept-report-rules";
+import { MERGE_ACT, REPORT_CAPS, changeWay, feedCardState, newRunsWords, reportLead, tileLabel, youAct, rangeWords, reportAt, reportHref, stageWords, type PageReport, type PastReport, type RangeChip, type ReportBody, type ReportRange, type ReportState, type FeedCardReport, type MergeEnd } from "@/core/dept-report-rules";
 
 const POLL_MS = 2500;
 const START_EVENT = "dr:start";
@@ -281,13 +281,14 @@ function Todos({ todos, owner, canMark, inbox }: { todos: NonNullable<ReportView
             <article key={t.id} className="dr-sug dr-todo">
               {canMark && <button type="button" className="dr-ck" aria-label={`Mark done: ${t.title}`} disabled={busy} onClick={() => go(t.id, "done")}><span /></button>}
               <div className="dr-tbody">
-                <div className="dr-stop"><span className={`dr-kind ${t.kind}`}>{KIND_WORDS[t.kind]}</span><span className="dr-small dr-where">{t.kind === "you" ? "To-do" : t.where}</span>{t.from && <span className="dr-from">{t.from}</span>}</div>
+                <div className="dr-stop"><span className={`dr-kind ${t.kind}`}>{t.merge ? "Merge two jobs" : KIND_WORDS[t.kind]}</span><span className="dr-small dr-where">{t.kind === "you" ? "To-do" : t.where}</span>{t.from && <span className="dr-from">{t.from}</span>}</div>
                 <b>{t.title}</b>
                 {t.why && <span className="dr-note">{t.why}</span>}
+                {t.merge && <MergeEnds merge={t.merge} />}
                 <div className="dr-tacts">
                   {t.kind === "you"
                     ? inbox ? <Link href={inbox.href} className="dr-pill dark dr-act">{inbox.label}</Link> : null
-                    : owner ? <Link href={t.href} className="dr-pill dark dr-act">{KIND_ACT[t.kind]}</Link> : <span className="dr-small">An owner can make this change.</span>}
+                    : owner ? <Link href={t.href} className="dr-pill dark dr-act">{t.merge ? MERGE_ACT : KIND_ACT[t.kind]}</Link> : <span className="dr-small">An owner can make this change.</span>}
                   {canMark && <button type="button" className="dr-tlink" disabled={busy} onClick={() => go(t.id, "skipped")}>Skip</button>}
                 </div>
               </div>
@@ -400,9 +401,11 @@ export function Report({ body, meta, owner, goals, past, waiting = 0, todos = nu
           <div className="dr-sgrid">
             {body.sugs.map((s) => (
               <article key={s.title} className="dr-sug">
-                <div className="dr-stop"><span className={`dr-kind ${s.kind}`}>{KIND_WORDS[s.kind]}</span><span className="dr-small dr-where">{s.kind === "you" ? "To-do" : s.where}</span></div>
+                <div className="dr-stop"><span className={`dr-kind ${s.kind}`}>{s.merge ? "Merge two jobs" : KIND_WORDS[s.kind]}</span><span className="dr-small dr-where">{s.kind === "you" ? "To-do" : s.where}</span></div>
                 <b>{s.title}</b>
                 {s.why && <span className="dr-note">{s.why}</span>}
+                {/* merge jobs (decided 2026-12-27): the job folded in, then the one that stays, each with its steps' squares */}
+                {s.merge && <MergeEnds merge={s.merge} />}
                 {s.kind === "you"
                   ? inbox ? <Link href={inbox.href} className="dr-pill dark dr-act">{inbox.label}</Link> : null
                   : owner ? <Link href={s.href} className="dr-pill dark dr-act">{s.act}</Link> : <span className="dr-small">An owner can make this change.</span>}
@@ -412,6 +415,26 @@ export function Report({ body, meta, owner, goals, past, waiting = 0, todos = nu
         </section>
       )}
     </div>
+  );
+}
+
+function MergeEnds({ merge: { from, into } }: { merge: { from: MergeEnd; into: MergeEnd } }) {
+  const steps = (n: number) => `${n} ${n === 1 ? "step" : "steps"}`;
+  return (
+    <div className="dr-merge">
+      <MergeRow end={from} sub={`${steps(from.squares.length)} · its useful steps move over, then it can be archived`} />
+      <span className="dr-small dr-into" aria-hidden="true">↓ into</span>
+      <MergeRow end={into} sub={`${steps(into.squares.length)} · the job that stays`} />
+    </div>
+  );
+}
+
+function MergeRow({ end, sub }: { end: MergeEnd; sub: string }) {
+  return (
+    <Link href={`/jobs/${end.id}`} className="dr-mrow">
+      <span className="dr-msqs" role="img" aria-label={`${end.squares.length} steps`}>{end.squares.map((w, i) => <i key={i} className={`lb-sq w-${w}`} />)}</span>
+      <span className="dr-mt"><b>{end.title}</b><span>{sub}</span></span>
+    </Link>
   );
 }
 
