@@ -6,13 +6,14 @@
 // stop it. The writing screen and the pill ask /live/reports every few seconds while one writes; only they redraw.
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition, type CSSProperties, type ReactNode } from "react";
-import { dropDeptGoal, setDeptGoal, writeReport } from "@/dashboard/reportActions";
+import { useEffect, useMemo, useOptimistic, useRef, useState, useSyncExternalStore, useTransition, type CSSProperties, type ReactNode } from "react";
+import { dropDeptGoal, markReportTodo, setDeptGoal, writeReport } from "@/dashboard/reportActions";
+import { countWords, type TodoItem, type TodoState } from "@/core/report-todo-rules";
 import { Select } from "@/dashboard/components/select";
 import { GOAL_CAPS, type GoalPick, type GoalView } from "@/core/dept-goal-rules";
 import { ARTIFACT_CAPS, artifactLink } from "@/core/claude-artifact-rules";
 import { setPhoneTitle } from "@/dashboard/phone-title-store";
-import { REPORT_CAPS, changeWay, feedCardState, newRunsWords, reportLead, tileLabel, youAct, rangeWords, reportAt, reportHref, stageWords, type PageReport, type PastReport, type RangeChip, type ReportBody, type ReportRange, type ReportState, type FeedCardReport, type MergeEnd } from "@/core/dept-report-rules";
+import { MERGE_ACT, REPORT_CAPS, changeWay, feedCardState, newRunsWords, reportLead, tileLabel, youAct, rangeWords, reportAt, reportHref, stageWords, type PageReport, type PastReport, type RangeChip, type ReportBody, type ReportRange, type ReportState, type FeedCardReport, type MergeEnd } from "@/core/dept-report-rules";
 
 const POLL_MS = 2500;
 const START_EVENT = "dr:start";
@@ -88,7 +89,7 @@ function useLive(on: boolean, round = 0): LiveReport[] | null {
 }
 
 /** What a report page shows (core/dept-reports.ts reportView). */
-export interface ReportViewData { report: PageReport | null; newest: boolean; past: readonly PastReport[]; ranges: readonly RangeChip[]; jobs: number; titles: readonly string[]; goals: readonly GoalView[]; numbers: readonly GoalPick[]; waiting: number; missing?: string }
+export interface ReportViewData { report: PageReport | null; newest: boolean; past: readonly PastReport[]; ranges: readonly RangeChip[]; jobs: number; titles: readonly string[]; goals: readonly GoalView[]; numbers: readonly GoalPick[]; waiting: number; todos: { open: readonly TodoItem[]; closed: readonly TodoItem[] } | null; missing?: string }
 
 /**
  * The report on its own page: what it would read and Write a report, the writing screen, the report, or why it stopped. Jobs'
@@ -126,7 +127,7 @@ export function ReportPage({ dept, view, canWrite, owner }: { dept: string; view
       {view.missing && <p className="jb-note">{view.missing}</p>}
       {!view.newest && <p className="dr-older">An earlier report. <Link href={to} scroll={false}>See the newest</Link></p>}
       {writing ? <><Writing dept={dept} report={report} titles={view.titles} />{past}</>
-        : ready ? <Report body={ready} meta={`${report?.model} · ${report?.cents} · every number counted in code`} owner={owner} waiting={view.waiting} past={past}
+        : ready ? <Report body={ready} meta={`${report?.model} · ${report?.cents} · every number counted in code`} owner={owner} waiting={view.waiting} past={past} todos={view.todos} canMark={canWrite}
             goals={view.newest ? <Goals dept={dept} goals={view.goals} numbers={view.numbers} owner={owner} /> : null} />
         : <><Start dept={dept} jobs={view.jobs} runs={chip?.runs ?? 0} canWrite={canWrite} stopped={report?.state === "failed" ? report.error : null}
             bar={<WriteBar dept={dept} ranges={view.ranges} range={range} pick={setRange} to={to} label={report?.state === "failed" ? "Try again" : "Write a report"} />} />{past}</>}
@@ -248,6 +249,75 @@ function Goals({ dept, goals, numbers, owner }: { dept: string; goals: readonly 
 }
 const KIND_WORDS: Readonly<Record<string, string>> = { you: "For you", change: "Change a job", new: "New job" };
 
+const CHECK = <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7" /></svg>;
+const MARK_WORDS: Readonly<Record<Exclude<TodoState, "open">, string>> = { done: "Done", skipped: "Skipped" };
+
+/**
+ * Suggestions as to-dos (report to-dos slice 1, the approved mockup, decided 2026-12-27): each open one has a round check
+ * (done) and Skip; done and skipped ones fold below with who marked them and when, and Reopen. Only approvers and owners
+ * mark; everyone else sees where each stands. A tap shows at once (useOptimistic); the server action revalidates the page.
+ */
+function Todos({ todos, owner, canMark, inbox }: { todos: NonNullable<ReportViewData["todos"]>; owner: boolean; canMark: boolean; inbox: { label: string; href: string } | null }) {
+  const [busy, start] = useTransition();
+  const [err, setErr] = useState<string | null>(null);
+  const [marks, mark] = useOptimistic<Readonly<Record<string, TodoState>>, [string, TodoState]>({}, (m, [id, to]) => ({ ...m, [id]: to }));
+  const go = (id: string, to: TodoState) => start(async () => {
+    mark([id, to]);
+    setErr(null);
+    const r = await markReportTodo(id, to).catch(() => ({ ok: false, text: "Something went wrong." }));
+    if (!r.ok) setErr(r.text);
+  });
+  const all = [...todos.open, ...todos.closed].map((t) => {
+    const to = marks[t.id];
+    return to && to !== t.state ? { ...t, state: to, marked: to === "open" ? "" : `${MARK_WORDS[to]} · You · just now`, note: null, via: null } : t;
+  });
+  const open = all.filter((t) => t.state === "open"), closed = all.filter((t) => t.state !== "open");
+  return (
+    <section className="dr-sec dr-sugs" aria-label="Suggestions">
+      <div className="dr-shead"><h3 className="dr-st sug">Suggestions</h3><span className="dr-small">{countWords(open.length, closed.length)}{canMark ? " · tick one when it’s done" : ""}</span></div>
+      {open.length > 0 && (
+        <div className="dr-sgrid">
+          {open.map((t) => (
+            <article key={t.id} className="dr-sug dr-todo">
+              {canMark && <button type="button" className="dr-ck" aria-label={`Mark done: ${t.title}`} disabled={busy} onClick={() => go(t.id, "done")}><span /></button>}
+              <div className="dr-tbody">
+                <div className="dr-stop"><span className={`dr-kind ${t.kind}`}>{t.merge ? "Merge two jobs" : KIND_WORDS[t.kind]}</span><span className="dr-small dr-where">{t.kind === "you" ? "To-do" : t.where}</span>{t.from && <span className="dr-from">{t.from}</span>}</div>
+                <b>{t.title}</b>
+                {t.why && <span className="dr-note">{t.why}</span>}
+                {t.merge && <MergeEnds merge={t.merge} />}
+                <div className="dr-tacts">
+                  {t.kind === "you"
+                    ? inbox ? <Link href={inbox.href} className="dr-pill dark dr-act">{inbox.label}</Link> : null
+                    : owner ? <Link href={t.href} className="dr-pill dark dr-act">{t.merge ? MERGE_ACT : KIND_ACT[t.kind]}</Link> : <span className="dr-small">An owner can make this change.</span>}
+                  {canMark && <button type="button" className="dr-tlink" disabled={busy} onClick={() => go(t.id, "skipped")}>Skip</button>}
+                </div>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+      {closed.length > 0 && (
+        <div className="dr-tdone">
+          <span className="dr-tdh">Done and skipped</span>
+          {closed.map((t) => (
+            <div key={t.id} className="dr-trow">
+              <span className={`dr-ck static${t.state === "done" ? " on" : ""}`} aria-hidden="true"><span>{t.state === "done" ? CHECK : null}</span></span>
+              <div className="dr-tbody">
+                <span className="dr-ttitle">{t.title}</span>
+                <span className={`dr-tby${t.state === "done" ? " done" : ""}`}>{t.marked}</span>
+                {t.note && t.via && <span className="dr-tnote"><b>{t.via}’s note</b> · {t.note}</span>}
+              </div>
+              {canMark && <button type="button" className="dr-tlink" disabled={busy} aria-label={`Reopen: ${t.title}`} onClick={() => go(t.id, "open")}>Reopen</button>}
+            </div>
+          ))}
+        </div>
+      )}
+      {err && <span className="dr-err" role="alert">{err}</span>}
+    </section>
+  );
+}
+const KIND_ACT: Readonly<Record<string, string>> = { change: "Open in job chat", new: "Start in job chat" };
+
 const WAY_ICON: Readonly<Record<"up" | "down" | "flat", string>> = { up: "M12 19V5M6 11l6-6 6 6", down: "M12 5v14M6 13l6 6 6-6", flat: "M5 12h14M13 6l6 6-6 6" };
 
 /**
@@ -255,7 +325,7 @@ const WAY_ICON: Readonly<Record<"up" | "down" | "flat", string>> = { up: "M12 19
  * 2026-12-23) Results spans the column, What it means and Job runs sit left of Your goals and Earlier reports, and
  * Suggestions close it, two by two; narrower, the same cards stack in that order (`.dr-cols` and its two `.dr-col`s fold away).
  */
-export function Report({ body, meta, owner, goals, past, waiting = 0 }: { body: ReportBody; meta: string; owner: boolean; goals?: ReactNode; past?: ReactNode; waiting?: number }) {
+export function Report({ body, meta, owner, goals, past, waiting = 0, todos = null, canMark = false }: { body: ReportBody; meta: string; owner: boolean; goals?: ReactNode; past?: ReactNode; waiting?: number; todos?: ReportViewData["todos"]; canMark?: boolean }) {
   const inbox = youAct(waiting);
   const h = reportLead(body.headline);
   return (
@@ -324,7 +394,8 @@ export function Report({ body, meta, owner, goals, past, waiting = 0 }: { body: 
           {past}
         </div>
       </div>
-      {body.sugs.length > 0 && (
+      {todos && (todos.open.length > 0 || todos.closed.length > 0) ? <Todos todos={todos} owner={owner} canMark={canMark} inbox={inbox} />
+        : body.sugs.length > 0 && (
         <section className="dr-sec dr-sugs" aria-label="Suggestions">
           <div className="dr-shead"><h3 className="dr-st sug">Suggestions</h3><span className="dr-small">Nothing changes until you save</span></div>
           <div className="dr-sgrid">
@@ -334,13 +405,7 @@ export function Report({ body, meta, owner, goals, past, waiting = 0 }: { body: 
                 <b>{s.title}</b>
                 {s.why && <span className="dr-note">{s.why}</span>}
                 {/* merge jobs (decided 2026-12-27): the job folded in, then the one that stays, each with its steps' squares */}
-                {s.merge && (
-                  <div className="dr-merge">
-                    <MergeRow end={s.merge.from} sub={`${s.merge.from.squares.length} ${s.merge.from.squares.length === 1 ? "step" : "steps"} · its useful steps move over, then it can be archived`} />
-                    <span className="dr-small dr-into" aria-hidden="true">↓ into</span>
-                    <MergeRow end={s.merge.into} sub={`${s.merge.into.squares.length} ${s.merge.into.squares.length === 1 ? "step" : "steps"} · the job that stays`} />
-                  </div>
-                )}
+                {s.merge && <MergeEnds merge={s.merge} />}
                 {s.kind === "you"
                   ? inbox ? <Link href={inbox.href} className="dr-pill dark dr-act">{inbox.label}</Link> : null
                   : owner ? <Link href={s.href} className="dr-pill dark dr-act">{s.act}</Link> : <span className="dr-small">An owner can make this change.</span>}
@@ -349,6 +414,17 @@ export function Report({ body, meta, owner, goals, past, waiting = 0 }: { body: 
           </div>
         </section>
       )}
+    </div>
+  );
+}
+
+function MergeEnds({ merge: { from, into } }: { merge: { from: MergeEnd; into: MergeEnd } }) {
+  const steps = (n: number) => `${n} ${n === 1 ? "step" : "steps"}`;
+  return (
+    <div className="dr-merge">
+      <MergeRow end={from} sub={`${steps(from.squares.length)} · its useful steps move over, then it can be archived`} />
+      <span className="dr-small dr-into" aria-hidden="true">↓ into</span>
+      <MergeRow end={into} sub={`${steps(into.squares.length)} · the job that stays`} />
     </div>
   );
 }

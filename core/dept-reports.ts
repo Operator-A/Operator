@@ -22,6 +22,8 @@ import { goalRows, goalViews } from "@/core/dept-goals";
 import { goalView, type GoalPick, type GoalView } from "@/core/dept-goal-rules";
 import { readStoredSummary } from "@/core/run-summary-rules";
 import type { JobStep } from "@/core/jobmap-rules";
+import { deptTodos, saveTodos } from "@/core/report-todos";
+import { todoPromptLines, todoView, type TodoItem } from "@/core/report-todo-rules";
 import { whoOf } from "@/core/overview-rules";
 import { RANGES, RANGE_WORDS, REPORTER_NAME, REPORTER_PREFIX, REPORT_CAPS, REPORT_SYSTEM, REPORT_TRIGGER, jobRows, rangeStart, rangeWords, readDays, readDept, readRange, readReport, readSince, readStoredReport, reportNumbers, countSince, reportEnd, reportProblem, reportPrompt, reportRecord, resultNumbers, shownState, withArtifacts, type InJob, type InRun, type PageReport, type PastReport, type RangeChip, type ReportBody, type ReportState } from "@/core/dept-report-rules";
 
@@ -90,12 +92,13 @@ const pageOf = (r: ShownReport, tz: string): PageReport => ({ id: r.id, state: r
  * earlier one `id` names; up to REPORT_CAPS.past earlier finished ones; and each range chip with the runs it would read. One
  * read round: the department's reports beside its jobs, then its real runs of the last 30 days (counted per chip in code).
  */
-export async function reportView(dept: string, id: string | null, tz: string, now: number = Date.now()): Promise<{ report: PageReport | null; newest: boolean; past: PastReport[]; ranges: RangeChip[]; jobs: number; titles: string[]; goals: GoalView[]; numbers: GoalPick[]; waiting: number; missing?: string }> {
-  const [r, j, g, w] = await Promise.all([
+export async function reportView(dept: string, id: string | null, tz: string, me: string, now: number = Date.now()): Promise<{ report: PageReport | null; newest: boolean; past: PastReport[]; ranges: RangeChip[]; jobs: number; titles: string[]; goals: GoalView[]; numbers: GoalPick[]; waiting: number; todos: { open: TodoItem[]; closed: TodoItem[] } | null; missing?: string }> {
+  const [r, j, g, w, t] = await Promise.all([
     db().from("dept_reports").select(COLS).eq("department", dept).order("created_at", { ascending: false }).limit(REPORT_CAPS.past + 4),
-    db().from("job_maps").select("id, title").eq("state", "ready").eq("department", dept).order("updated_at", { ascending: false }).limit(100),
+    db().from("job_maps").select("id, title, steps").eq("state", "ready").eq("department", dept).order("updated_at", { ascending: false }).limit(100),
     goalRows(dept),
     db().from("approvals").select("id", { count: "exact", head: true }).eq("status", "pending"),
+    deptTodos(dept),
   ]);
   const ids = (j.data ?? []).map((x) => x.id as string);
   const c = ids.length ? await db().from("job_map_runs").select("started_at").in("job_id", ids).eq("practice", false).neq("state", "running").gte("started_at", new Date(now - 30 * 864e5).toISOString()).limit(1000) : { data: [] };
@@ -111,8 +114,14 @@ export async function reportView(dept: string, id: string | null, tz: string, no
   const ranges = RANGES.map((range) => { const s = rangeStart(range, lastTo, now); return { range, label: RANGE_WORDS[range], runs: Math.min(starts.filter((t) => t >= s.since).length, REPORT_CAPS.runs) }; });
   const past = list.filter((x) => x.state === "ready" && x.body && x.id !== report?.id).slice(0, REPORT_CAPS.past)
     .map((x) => ({ id: x.id, written: timeIn(x.endedAt ?? x.at, tz), range: rangeWords(x.body!.from, x.body!.to), headline: x.body!.headline }));
-  return { report: report ? pageOf(report, tz) : null, newest: !report || report.id === list[0]?.id, past, ranges, jobs: ids.length,
-    titles: (j.data ?? []).slice(0, 4).map((x) => String(x.title ?? "")), goals, numbers, waiting: w.error ? 0 : w.count ?? 0, ...(r.error ? { missing: MISSING } : {}) };
+  const newest = !report || report.id === list[0]?.id;
+  // the to-dos it shows (report to-dos slice 1): a report written before them has none, and shows its suggestions as before
+  const todoIds = (report?.body?.sugs ?? []).flatMap((s) => (s.todo ? [s.todo] : []));
+  // the department's saved jobs, so a merge to-do names both jobs again, a carried-over one too
+  const ends = ((j.data ?? []) as { id: string; title: string | null; steps: JobStep[] | null }[]).map((x) => ({ id: x.id, title: x.title || "A job", squares: (Array.isArray(x.steps) ? x.steps : []).map((s) => whoOf(s)) }));
+  const todos = t && report?.body && todoIds.length ? todoView(t, { reportId: report.id, ids: todoIds, newest, me, tz, now, jobs: ends }) : null;
+  return { report: report ? pageOf(report, tz) : null, newest, past, ranges, jobs: ids.length,
+    titles: (j.data ?? []).slice(0, 4).map((x) => String(x.title ?? "")), goals, numbers, waiting: w.error ? 0 : w.count ?? 0, todos, ...(r.error ? { missing: MISSING } : {}) };
 }
 async function one(id: string, dept: string, now: number): Promise<ShownReport | null> {
   const { data, error } = await db().from("dept_reports").select(COLS).eq("id", id).eq("department", dept).maybeSingle();
@@ -229,9 +238,10 @@ export async function runReportJob(p: { reportId: string; since?: string | null 
   const { rows, idle } = jobRows(input.jobs, input.runs);
   const record = reportRecord(input.jobs, input.runs);
   // the owner's goals, measured in code against these runs' numbers (slice 3)
-  const goals = await goalViews(dept, nums.map((n) => ({ key: n.key, jobId: n.jobId, job: n.job, label: n.label, unit: n.unit, now: n.now, first: n.first })), now);
+  // and the department's to-do list from earlier reports, so the writer doesn't suggest one again (report to-dos slice 1)
+  const [goals, todos] = await Promise.all([goalViews(dept, nums.map((n) => ({ key: n.key, jobId: n.jobId, job: n.job, label: n.label, unit: n.unit, now: n.now, first: n.first })), now), deptTodos(dept)]);
   await stage(2);
-  const prompt = reportPrompt({ dept, days, when, jobs: input.jobs, rows, idle, nums, record, goals });
+  const prompt = reportPrompt({ dept, days, when, jobs: input.jobs, rows, idle, nums, record, goals, todos: todos ? todoPromptLines(todos, now) : [] });
   const ok = reportNumbers({ days, jobs: input.jobs, runs: input.runs, nums, rows, record, goals });
 
   // the thinking model when it fits the 10¢ cap, else the cheapest of its maker that does (docs/thinking-model.md)
@@ -259,6 +269,8 @@ export async function runReportJob(p: { reportId: string; since?: string | null 
   if (!body) return fail("The report didn't pass code's checks (a number the runs don't hold, or a link), so it wasn't kept.", res.runId);
   // code adds each job's Claude artifacts after the model wrote it; the model never saw them (decided 2026-12-25)
   body.jobs = withArtifacts(body.jobs, input.runs);
+  // each suggestion kept as a to-do: one already on the list is that to-do, or dropped when it was done or skipped
+  body.sugs = await saveTodos(dept, p.reportId, body.sugs, todos);
   const { error } = await db().from("dept_reports").update({ state: "ready", stage: 4, body, model, cost_usd: Math.round(usd * 10000) / 10000, run_id: res.runId, ended_at: new Date().toISOString() })
     .eq("id", p.reportId).eq("state", "writing");
   if (error) return { failed: true, outcome: error.message, runId: res.runId };

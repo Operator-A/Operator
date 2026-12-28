@@ -207,7 +207,7 @@ assert.doesNotMatch(jobsPage, /ReportPage|reportView/, "Jobs reads no report");
 assert.doesNotMatch(client, /where === "panel"|dr-panel|dr-toast/, "the report has one place: its page");
 assert.match(client, /role="radiogroup" aria-label="Report on"/, "the range chips");
 assert.match(client, /Earlier reports/, "earlier reports under a report");
-assert.match(read("app/(room)/reports/[dept]/page.tsx"), /reportView\(dept, typeof id === "string" \? id : null, tz\)/, "the page opens an earlier report by ?id=");
+assert.match(read("app/(room)/reports/[dept]/page.tsx"), /reportView\(dept, typeof id === "string" \? id : null, tz, m\.email\)/, "the page opens an earlier report by ?id=");
 const css = read("app/globals.css");
 assert.match(css, /\.ov-rep \{/); assert.doesNotMatch(css, /\.dr-side|\.dr-panel|\.dr-toast|\.ov-rep\.wide/);
 

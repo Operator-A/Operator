@@ -17,6 +17,7 @@
     "check:step-math": "npx --yes tsx --conditions=react-server scripts/check-step-math.ts",
     "check:org": "npx --yes tsx scripts/check-org.ts",
     "check:dept-report": "npx --yes tsx scripts/check-dept-report.ts",
+    "check:report-todos": "npx --yes tsx scripts/check-report-todos.ts",
     "check:new-business": "npx --yes tsx scripts/check-new-business.ts",
     "check:header": "npx --yes tsx scripts/check-header.ts",
     "check:roster": "npx --yes tsx scripts/check-roster.ts",

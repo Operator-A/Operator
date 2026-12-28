@@ -19,7 +19,8 @@ export default async function DeptReport({ params, searchParams }: { params: Pro
   const [{ dept: raw }, { id }] = await Promise.all([params, searchParams]);
   const dept = readDept(decodeURIComponent(raw));
   if (!dept) notFound();
-  const [me, got] = await Promise.all([requireSession(), orgTz().then((tz) => reportView(dept, typeof id === "string" ? id : null, tz))]);
+  // the session is already read by the layout (cached), so the view waits on it and the time zone together
+  const [me, got] = await Promise.all([requireSession(), orgTz()]).then(async ([m, tz]) => [m, await reportView(dept, typeof id === "string" ? id : null, tz, m.email)] as const);
   if (!got.jobs && !got.report) notFound();
   return <ReportPage dept={dept} view={got} canWrite={atLeast(me.role, "approver")} owner={atLeast(me.role, "owner")} />;
 }

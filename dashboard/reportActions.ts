@@ -8,6 +8,7 @@ import { asRole } from "./data";
 import { selfOrigin } from "./aiConnect";
 import { startReport } from "@/core/dept-reports";
 import { addGoal, dropGoal } from "@/core/dept-goals";
+import { markTodo } from "@/core/report-todos";
 import { reportHref } from "@/core/dept-report-rules";
 
 export async function writeReport(dept: string, range?: string): Promise<{ ok: boolean; text: string; id?: string; href?: string }> {
@@ -37,5 +38,17 @@ export async function dropDeptGoal(dept: string, id: string): Promise<{ ok: bool
     const res = await dropGoal(dept, id, me);
     if (res.ok) { revalidatePath(reportHref(dept)); }
     return res;
+  } catch (e) { return { ok: false, text: e instanceof Error ? e.message.slice(0, 300) : String(e) }; }
+}
+
+// Report to-dos (report to-dos slice 1, decided 2026-12-27): an approver ticks a report's to-do done, skips it, or opens it
+// again. It is a mark on the department's list, kept with who made it and when; it changes no job, card, cap or level. Logged on
+// Audit. The page shows the mark at once (useOptimistic) and revalidatePath redraws it.
+export async function markReportTodo(id: string, to: "done" | "skipped" | "open"): Promise<{ ok: boolean; text: string }> {
+  const { me, no } = await asRole("approver"); if (no) return no;
+  try {
+    const res = await markTodo(id, to, me, null);
+    if (res.dept) revalidatePath(reportHref(res.dept));
+    return { ok: res.ok, text: res.text };
   } catch (e) { return { ok: false, text: e instanceof Error ? e.message.slice(0, 300) : String(e) }; }
 }
