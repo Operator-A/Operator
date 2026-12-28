@@ -274,7 +274,7 @@ function Todos({ todos, owner, canMark, inbox }: { todos: NonNullable<ReportView
   const open = all.filter((t) => t.state === "open"), closed = all.filter((t) => t.state !== "open");
   return (
     <section className="dr-sec dr-sugs" aria-label="Suggestions">
-      <div className="dr-shead"><h3 className="dr-st sug">Suggestions</h3><span className="dr-small">{countWords(open.length, closed.length)}{canMark ? " · tick one when it’s done" : ""}</span></div>
+      <div className="dr-shead"><h3 className="dr-st sug">Suggestions</h3><span className="dr-small">{countWords(open.length, closed.length)}{canMark ? " · tick one when it’s done, here or from your AI" : ""}</span></div>
       {open.length > 0 && (
         <div className="dr-sgrid">
           {open.map((t) => (

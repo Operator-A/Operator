@@ -6,7 +6,7 @@ import "server-only";
 import { db } from "@/core/db";
 import { audit } from "@/core/audit";
 import type { ReportSug } from "@/core/dept-report-rules";
-import { OPERATOR_MARK, TODO_CAPS, isUuid, markFields, markProblem, overCap, planTodos, readMark, readNote, readTodoRow, sugJob, todoInsert, type TodoRow } from "@/core/report-todo-rules";
+import { OPERATOR_MARK, TODO_CAPS, isUuid, markFields, markProblem, overCap, planTodos, readMark, readNote, readTodoRow, sugJob, todoInsert, todosForApp, type TodoRow } from "@/core/report-todo-rules";
 
 const COLS = "id, department, kind, where_label, title, why, href, job_id, report_id, state, marked_by, marked_via, marked_at, note, created_at";
 export const TODOS_MISSING = "To-dos need the migration 20270331090000_report_todos.sql applied first.";
@@ -16,6 +16,18 @@ export async function deptTodos(dept: string): Promise<TodoRow[] | null> {
   const { data, error } = await db().from("report_todos").select(COLS).eq("department", dept).order("created_at", { ascending: false }).limit(80);
   if (error) return null;
   return ((data ?? []) as unknown[]).flatMap((x) => { const t = readTodoRow(x); return t ? [t] : []; });
+}
+
+/** The to-dos an app may list (report to-dos slice 2): one department's (case aside) or every department's; null before the migration. */
+export async function appTodos(dept: string | null, closed: boolean, now: number = Date.now()): Promise<TodoRow[] | null> {
+  const from = new Date(now - TODO_CAPS.closedDays * 864e5).toISOString();
+  const [open, shut] = await Promise.all([
+    db().from("report_todos").select(COLS).eq("state", "open").order("created_at", { ascending: false }).limit(200),
+    closed ? db().from("report_todos").select(COLS).neq("state", "open").gte("marked_at", from).order("marked_at", { ascending: false }).limit(200) : null,
+  ]);
+  if (open.error || shut?.error) return null;
+  const rows = ([...(open.data ?? []), ...(shut?.data ?? [])] as unknown[]).flatMap((x) => { const t = readTodoRow(x); return t ? [t] : []; });
+  return todosForApp(dept ? rows.filter((t) => t.dept.toLowerCase() === dept.toLowerCase()) : rows, closed, now);
 }
 
 /**

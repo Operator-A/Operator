@@ -118,7 +118,7 @@ Run: `npm run check:dept-report`.
 Report to-dos slice 1 (decided 2026-12-27, the approved mockup). Every suggestion a report writes (For you, Change a job, New
 job) is kept as a to-do in `report_todos`, so it lasts past that one report. On the report page each open to-do has a round
 check (done) and Skip; done and skipped ones fold into **Done and skipped** below, each with who marked it and when ("Done ·
-You · Dec 27, 1:42 PM"; from slice 2 also "via <app>" with the app's note, labelled as its words), and Reopen. Only approvers
+You · Dec 27, 1:42 PM"; marked from a connected app also "via <app>" with the app's note, labelled as its words), and Reopen. Only approvers
 and owners mark (`markReportTodo`, `asRole("approver")`, logged on Audit); everyone else sees where each stands. A tap shows
 at once (`useOptimistic`); the action revalidates the page.
 
@@ -132,6 +132,9 @@ at once (`useOptimistic`); the action revalidates the page.
 - **Caps in code** (`TODO_CAPS` in `core/report-todo-rules.ts`): 12 open per department (past that OPERATOR skips the oldest,
   shown as "Skipped · OPERATOR"), 200 marks a day per business, a note of 280 characters with no link, email address or
   phone number.
+- **From your AI** (slice 2, decided 2026-12-27, docs/operator-mcp.md): `list_todos` gives a member's connected app the open
+  to-dos (and, asked, the lately closed), `get_report` gives each suggestion's to-do id and state, and `mark_todo` marks one
+  done or skipped, for approvers and owners, kept as "<member> via <app>" with the app's note. An app never reopens one.
 - A to-do is data. Marking one never approves a card, saves a job, starts a run or changes a cap or level, and never picks a
   recipient, URL, product or category; its button is the address code built for the suggestion. The gateway and
   integrations never read to-dos (lint).
