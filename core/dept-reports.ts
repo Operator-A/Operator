@@ -22,6 +22,7 @@ import { goalRows, goalViews } from "@/core/dept-goals";
 import { goalView, type GoalPick, type GoalView } from "@/core/dept-goal-rules";
 import { readStoredSummary } from "@/core/run-summary-rules";
 import type { JobStep } from "@/core/jobmap-rules";
+import { whoOf } from "@/core/overview-rules";
 import { RANGES, RANGE_WORDS, REPORTER_NAME, REPORTER_PREFIX, REPORT_CAPS, REPORT_SYSTEM, REPORT_TRIGGER, jobRows, rangeStart, rangeWords, readDays, readDept, readRange, readReport, readSince, readStoredReport, reportNumbers, countSince, reportEnd, reportProblem, reportPrompt, reportRecord, resultNumbers, shownState, withArtifacts, type InJob, type InRun, type PageReport, type PastReport, type RangeChip, type ReportBody, type ReportState } from "@/core/dept-report-rules";
 
 const isUuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v);
@@ -171,9 +172,10 @@ async function reporter(model: string): Promise<string> {
 
 /** What the department's runs hold: its jobs, its real runs in the range (newest, at most REPORT_CAPS.runs) and their numbers. */
 async function reportInput(dept: string, since: number): Promise<{ jobs: InJob[]; runs: InRun[] } | { failed: string }> {
-  const j = await db().from("job_maps").select("id, title, why").eq("state", "ready").eq("department", dept).order("title").limit(100);
+  const j = await db().from("job_maps").select("id, title, why, steps").eq("state", "ready").eq("department", dept).order("title").limit(100);
   if (j.error) return { failed: j.error.message };
-  const jobs = ((j.data ?? []) as { id: string; title: string | null; why: string | null }[]).map((x) => ({ id: x.id, title: x.title || "A job", why: x.why ?? "" }));
+  // who does each step rides along for a merge card's squares (merge jobs, decided 2026-12-27); the prompt never holds them
+  const jobs = ((j.data ?? []) as { id: string; title: string | null; why: string | null; steps: JobStep[] | null }[]).map((x) => ({ id: x.id, title: x.title || "A job", why: x.why ?? "", squares: (Array.isArray(x.steps) ? x.steps : []).map((st) => whoOf(st)) }));
   if (!jobs.length) return { jobs, runs: [] };
   const r = await db().from("job_map_runs").select("id, job_id, state, steps, started_at, summary").in("job_id", jobs.map((x) => x.id)).eq("practice", false).neq("state", "running")
     .gte("started_at", new Date(since).toISOString()).order("started_at", { ascending: false }).limit(REPORT_CAPS.runs);

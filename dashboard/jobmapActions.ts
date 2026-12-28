@@ -18,7 +18,7 @@ import { SAMPLE_BODY, readRequest } from "@/core/start-link-rules";
 import { readStart } from "@/core/jobmap-rules";
 import { readWhenBusy } from "@/core/job-start-rules";
 import { keepRequest } from "@/core/events";
-import { noteEdits, putBackStep, saveFromTalk, talk, undoChange } from "@/core/job-chat";
+import { bringBack, noteEdits, putBackStep, saveFromTalk, talk, undoChange } from "@/core/job-chat";
 import type { ChatTurn } from "@/core/job-chat-rules";
 import type { JobMap } from "@/core/jobmap-rules";
 import { draftInputs } from "./jobmaps";
@@ -54,12 +54,14 @@ export async function saveJobMap(id: string | null, map: unknown): Promise<Resul
  * call, at most $0.10. Grants nothing: only the owner's Save map does. Owner only.
  */
 type TalkResult = { ok: boolean; text: string; id?: string; turns?: ChatTurn[]; map?: JobMap; left?: string[] };
-export async function talkJob(draftId: string | null, text: string, live?: unknown, seed?: "library" | "blank" | "job", jobId?: string): Promise<TalkResult> {
+export async function talkJob(draftId: string | null, text: string, live?: unknown, seed?: "library" | "blank" | "job", jobId?: string, foldId?: string): Promise<TalkResult> {
   const { me, no } = await asRole("owner"); if (no) return no;
   if (draftId !== null && !UUID.test(draftId)) return { ok: false, text: "That draft isn’t one OPERATOR knows." };
   if (seed === "job" && !(typeof jobId === "string" && UUID.test(jobId))) return { ok: false, text: "That job isn’t one OPERATOR knows." };
   try {
-    const res = await talk({ draftId, text, live, seed: seed === "library" || seed === "blank" || seed === "job" ? seed : undefined, jobId: seed === "job" ? jobId : undefined, ...(await draftInputs()), by: me.email });
+    // merge jobs (decided 2026-12-27): the job to fold in names one of the business's saved jobs, read again on the server
+    const fold = typeof foldId === "string" && UUID.test(foldId) ? foldId : undefined;
+    const res = await talk({ draftId, text, live, seed: seed === "library" || seed === "blank" || seed === "job" ? seed : undefined, jobId: seed === "job" ? jobId : undefined, foldId: fold, ...(await draftInputs()), by: me.email });
     return res.ok ? { ...res, text: "Replied." } : res;
   } catch (e) { return fail(e); }
 }
@@ -68,15 +70,24 @@ export async function talkJob(draftId: string | null, text: string, live?: unkno
  * Save map / Save changes from a chat (decided 2026-12-14): the same save as the editor (the save is the grant); a chat
  * about a saved job saves a new version of it, else a new job, and the chat is marked saved. Owner only.
  */
-export async function saveTalkJob(draftId: string, map: unknown): Promise<Result> {
+export async function saveTalkJob(draftId: string, map: unknown, archive?: string): Promise<Result & { archived?: string; turns?: ChatTurn[] }> {
   const { me, no } = await asRole("owner"); if (no) return no;
   if (!UUID.test(draftId)) return { ok: false, text: "That draft isn’t one OPERATOR knows." };
   try {
-    const res = await saveFromTalk(draftId, map, me);
+    // merge jobs (decided 2026-12-27): the owner's Also archive tick names the job folded in; the save archives it after saving
+    const res = await saveFromTalk(draftId, map, me, typeof archive === "string" && UUID.test(archive) ? archive : null);
     if (!res.ok) return res;
     redraw(res.id);
-    return { ok: true, text: "Saved.", href: `/jobs/${res.id}` };
+    if (res.archived) redraw(res.archived.id);
+    return { ok: true, text: res.archived ? `Saved, and archived ${res.archived.title}.` : "Saved.", href: `/jobs/${res.id}`, ...(res.archived ? { archived: res.archived.id, turns: res.turns ?? [] } : {}) };
   } catch (e) { return fail(e); }
+}
+
+/** Bring it back (merge jobs, decided 2026-12-27): the job a chat's save archived goes back on the list. No model call. Owner only. */
+export async function bringBackJob(draftId: string, turnId: string): Promise<TalkResult> {
+  const { me, no } = await asRole("owner"); if (no) return no;
+  if (!UUID.test(draftId) || !UUID.test(turnId)) return { ok: false, text: "That job isn’t one OPERATOR knows." };
+  try { const res = await bringBack(draftId, turnId, me); if (res.ok) redraw(); return res.ok ? { ...res, text: "Brought back." } : res; } catch (e) { return fail(e); }
 }
 
 /** New job's chat, slice 2: the owner closed the map, and what they changed by hand goes into the talk as notes. No model call. Owner only. */

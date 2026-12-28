@@ -17,10 +17,12 @@ import { MODEL_LIST, modelDef } from "@/integrations/models";
 import { capPick } from "@/core/thinking-rules";
 import { BY_HAND, JOBMAP_CAPS, readMap, type JobMap } from "@/core/jobmap-rules";
 import { cleanDraft, parseDraftText, type DraftTool } from "@/core/job-draft-rules";
-import { BLANK_LINE, CHAT_TRIGGER, JOB_CHAT_CAPS, JOB_LINE, OPEN_CHATS, SAVED_LINE, chatPrompt, chatStepCap, chatWrites, diffMaps, handNotes, keepOwnKinds, putBack, libraryIntro, openChatOf, readMessage, readReply, undoable, type ChatTurn, type OpenChat, type StoredChange, type TurnRole } from "@/core/job-chat-rules";
+import type { Archived } from "@/core/job-chat-rules";
+import { BLANK_LINE, CHAT_TRIGGER, JOB_CHAT_CAPS, JOB_LINE, OPEN_CHATS, SAVED_LINE, chatPrompt, fromFold, stripOf, chatStepCap, chatWrites, diffMaps, handNotes, keepOwnKinds, putBack, libraryIntro, openChatOf, readMessage, readReply, undoable, type ChatTurn, type OpenChat, type StoredChange, type TurnRole } from "@/core/job-chat-rules";
 import { JOB_DRAFT_CAPS } from "@/core/job-draft-rules";
 import { keepWanted, drafter, loadDraft, missing } from "@/core/job-drafts";
-import { getJob, saveJob, type JobRow } from "@/core/jobmaps";
+import { archiveJob, getJob, readyJob, restoreJob, saveJob, type JobRow } from "@/core/jobmaps";
+import type { Who } from "@/core/overview-rules";
 import { orgTz } from "@/core/tz";
 
 const NO_TURNS = "Talking a job through needs the migration 20270308090000_job_draft_turns.sql applied first.";
@@ -33,7 +35,7 @@ type Out = ({ ok: true } & Talk) | { ok: false; text: string; id?: string; turns
 // a turn as the browser gets it: the map a change replaced stays on the server, for Undo
 const toTurn = (r: Record<string, unknown>): ChatTurn => {
   const c = (r.change as StoredChange | null) ?? null;
-  const change = c ? { head: c.head, items: c.items, removed: c.removed, ...(c.removedKeys ? { removedKeys: c.removedKeys } : {}), ...(c.back?.length ? { back: c.back } : {}), ...(c.undone ? { undone: true } : {}) } : null;
+  const change = c ? { head: c.head, items: c.items, removed: c.removed, ...(c.removedKeys ? { removedKeys: c.removedKeys } : {}), ...(c.back?.length ? { back: c.back } : {}), ...(c.undone ? { undone: true } : {}), ...(c.archived ? { archived: c.archived } : {}) } : null;
   return { id: String(r.id), role: (["owner", "operator", "note"].includes(String(r.role)) ? r.role : "note") as TurnRole, text: String(r.text ?? ""),
     ask: String(r.ask ?? ""), chips: Array.isArray(r.chips) ? (r.chips as unknown[]).map(String) : [], change, at: String(r.created_at) };
 };
@@ -109,11 +111,15 @@ export async function jobTalk(jobId: string): Promise<(Talk & { source: string; 
  * save as the editor (saveJob, which is the grant): a chat about a saved job saves a new version of that job, any other
  * makes a new job. Then the draft is marked saved and linked to the job, and code writes "You saved this job" into the talk.
  */
-export async function saveFromTalk(draftId: string, raw: unknown, me: { email: string }): Promise<{ ok: true; id: string } | { ok: false; text: string }> {
+export async function saveFromTalk(draftId: string, raw: unknown, me: { email: string }, archive?: string | null): Promise<{ ok: true; id: string; archived?: Archived | null; turns?: ChatTurn[] } | { ok: false; text: string }> {
   const d = await loadDraft(draftId);
   if (!d) return { ok: false, text: "This chat is gone or more than two weeks old. Save the map from the editor instead." };
   const res = await saveJob(d.jobId ?? null, raw, me);
   if (!res.ok) return res;
+  // merge jobs (decided 2026-12-27): the owner's tick archives the job folded in, read again here; never the job just saved
+  const other = archive && archive !== res.id ? await foldJob(archive) : null;
+  const gone = other ? await archiveJob(other.id, me) : null;
+  const archived: Archived | null = other && gone?.ok ? { id: other.id, title: other.title.slice(0, 80) } : null;
   const now = new Date();
   const saved = await getJob(res.id);
   const map = saved && !("missing" in saved) ? mapOfJob(saved.job) : null;
@@ -121,9 +127,37 @@ export async function saveFromTalk(draftId: string, raw: unknown, me: { email: s
   if (!link.error) {
     const tz = await orgTz();
     const at = new Intl.DateTimeFormat("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(now).replace(" at ", ", ");
-    await db().from("job_draft_turns").insert({ draft_id: draftId, role: "note", text: `${SAVED_LINE} · ${at}` });
+    await db().from("job_draft_turns").insert({ draft_id: draftId, role: "note", text: `${SAVED_LINE} · ${at}`, ...(archived ? { change: { head: "", items: [], removed: [], archived } } : {}) });
   }
-  return res;
+  // a merge's save stays in the chat: the talk comes back with the save's note, which offers Bring it back
+  return { ...res, archived, ...(archived ? { turns: (await loadTalk(draftId))?.turns ?? [] } : {}) };
+}
+
+/** A job the owner may fold into another (merge jobs, decided 2026-12-27): one of the business's saved jobs, read again here. */
+export interface Fold { id: string; title: string; map: JobMap; squares: Who[] }
+export async function foldJob(id: string): Promise<Fold | null> {
+  const j = await readyJob(id);
+  if (!j) return null;
+  const map = readMap(mapOfJob(j), await jobCatalogNow()).map;
+  return { id: j.id, title: j.title || "A job", map, squares: stripOf(map) };
+}
+
+/**
+ * Bring it back (merge jobs, decided 2026-12-27): the job a save from this chat archived goes back on the list, as it was;
+ * the note is marked back. The caller checks the owner first.
+ */
+export async function bringBack(draftId: string, turnId: string, me: { email: string }): Promise<Out> {
+  const had = await loadTalk(draftId);
+  if (!had) return { ok: false, text: "This chat is gone or more than two weeks old." };
+  const row = await db().from("job_draft_turns").select("change").eq("id", turnId).eq("draft_id", draftId).eq("role", "note").single();
+  const c = (row.data?.change as StoredChange | null) ?? null;
+  if (row.error || !c?.archived || c.archived.back) return { ok: false, id: draftId, turns: had.turns, text: "That job can’t be brought back from here." };
+  const up = await restoreJob(c.archived.id, me);
+  if (!up.ok) return { ok: false, id: draftId, turns: had.turns, text: up.text };
+  const archived = { ...c.archived, back: true };
+  await db().from("job_draft_turns").update({ change: { ...c, archived } }).eq("id", turnId);
+  const turns = had.turns.map((t) => (t.id === turnId && t.change ? { ...t, change: { ...t.change, archived } } : t));
+  return { ok: true, id: draftId, turns, map: readMap(had.map, await jobCatalogNow()).map, left: had.left };
 }
 
 async function repliesToday(agentId: string): Promise<number> {
@@ -139,7 +173,7 @@ async function repliesToday(agentId: string): Promise<number> {
  * changed by hand goes into the talk as notes written in code. A first message from a library job or a blank map (`seed`)
  * starts the draft from that map, with OPERATOR's code-written opening first. The caller checks the owner first.
  */
-export async function talk(p: { draftId: string | null; text: unknown; live?: unknown; seed?: "library" | "blank" | "job"; jobId?: string; tools: readonly DraftTool[]; models: readonly string[]; avail: ReadonlySet<string>; pictures?: readonly string[]; effort?: "low" | "medium" | "high"; by: string }): Promise<Out> {
+export async function talk(p: { draftId: string | null; text: unknown; live?: unknown; seed?: "library" | "blank" | "job"; jobId?: string; foldId?: string; tools: readonly DraftTool[]; models: readonly string[]; avail: ReadonlySet<string>; pictures?: readonly string[]; effort?: "low" | "medium" | "high"; by: string }): Promise<Out> {
   const text = readMessage(p.text);
   const pick = p.models[0];
   if (!pick || !modelDef(pick)) return { ok: false, text: "No model is ready. Add a model key on Connections first." };
@@ -205,7 +239,11 @@ export async function talk(p: { draftId: string | null; text: unknown; live?: un
   // picture models (decided 2026-12-20): the chat writes picture steps on those with a key, and a picture step already on the
   // map keeps its model, so a rewrite never turns the owner's picture step into a tick box
   const pictures = [...new Set([...(p.pictures ?? []), ...base.steps.flatMap((s) => (s.kind === "picture" ? [s.model] : []))])];
-  const prompt = chatPrompt({ turns, map: base, tools: p.tools, models: p.models, maxSteps: chatStepCap(base), pictures });
+  // merge jobs (decided 2026-12-27): the job being folded in is read here from the business's saved jobs, never the request's
+  // words; only a saved job's chat folds one in, and never itself
+  const of = (await loadDraft(id))?.jobId ?? null;
+  const fold = p.foldId && of && p.foldId !== of ? (await foldJob(p.foldId))?.map ?? null : null;
+  const prompt = chatPrompt({ turns, map: base, tools: p.tools, models: p.models, maxSteps: chatStepCap(base), pictures, fold });
   const system = "You are OPERATOR, a small business's operations tool, mapping a job with its owner. Answer with only the JSON asked for.";
   const inTokens = tokensIn(system + prompt);
   // the thinking model (docs/thinking-model.md), or the cheapest of its maker that fits the reply's cap: a pick never raises it
@@ -228,7 +266,8 @@ export async function talk(p: { draftId: string | null; text: unknown; live?: un
   if (!reply) return { ok: false, id, turns, text: run.status === "ok" ? "The reply came back in a shape OPERATOR can’t read. Try again." : `The reply didn’t come back: ${run.summary.slice(0, 200)}` };
 
   // the map it handed back, cleaned in code; the tools already on the map (the owner may have picked one by hand) stay allowed
-  const allowed = new Set([...p.avail, ...base.steps.flatMap((s) => ("tools" in s ? s.tools : []))]);
+  // a step brought over from the job being folded in keeps the reads the owner already gave it there
+  const allowed = new Set([...p.avail, ...[...base.steps, ...(fold?.steps ?? [])].flatMap((s) => ("tools" in s ? s.tools : []))]);
   const own = new Set(base.steps.filter((s) => !chatWrites(s)).map((s) => s.key));
   const cleaned = reply.map ? cleanDraft(reply.map, cat, allowed, pick, { maxSteps: chatStepCap(base), own, pictures }) : { map: base, left: [] as string[], wanted: [] };
   // what the owner set by hand rides along: when it starts, the budget, and Check it first and a teammate on a step they kept
@@ -244,7 +283,7 @@ export async function talk(p: { draftId: string | null; text: unknown; live?: un
       return { ...s, ...(s.kind === "model" && hand.kind === "model" && hand.check ? { check: true } : {}), ...(hand.teammate ? { teammate: hand.teammate } : {}) };
     }),
   }, reply.map);
-  const diff = diffMaps(base, map, labels);
+  const diff = fromFold(diffMaps(base, map, labels), base, fold);
   const change: StoredChange | null = diff ? { ...diff, before: base } : null;
   const saved = await db().from("job_drafts").update({ map, left_out: cleaned.left }).eq("id", id);
   if (saved.error) return { ok: false, id, turns, text: missing(saved.error.message) };
