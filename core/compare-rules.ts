@@ -5,7 +5,7 @@
 //
 // Both drafts are a model's words and data: a pick is never an approval and never picks a recipient, URL, product or
 // category; the gateway and integrations never read them (lint).
-import { JOBMAP_CAPS, CHECK_NOTE, type JobMap } from "@/core/jobmap-rules";
+import { JOBMAP_CAPS, CHECK_NOTE, handOn, type JobMap } from "@/core/jobmap-rules";
 export { COMPARE_DONE } from "@/core/jobmap-rules";
 
 export const COMPARE_CAPS = {
@@ -60,7 +60,7 @@ export function shortName(label: string): string {
 
 /** The draft's prompt: the step's words plus what earlier steps handed on, marked as data. Code writes it. */
 export function comparePrompt(p: { job: string; title: string; instructions: string; n: number; of: number; today: string; inputs: readonly { title: string; output: string }[]; again?: string | null; rules?: string | null }): string {
-  const inputs = p.inputs.slice(0, 12).map((x) => ({ step: x.title, output: x.output.slice(0, JOBMAP_CAPS.inputChars) }));
+  const inputs = p.inputs.slice(0, 12).map((x) => ({ step: x.title, output: handOn(x.output, "", JOBMAP_CAPS.inputChars) }));
   const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   return [
     `Today is ${p.today}. You write one step of the job “${p.job}”: step ${p.n} of ${p.of}, “${p.title}”. Another model writes the same step and a person picks the better one.`,

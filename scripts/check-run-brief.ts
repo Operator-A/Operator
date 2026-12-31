@@ -144,7 +144,10 @@ assert.ok(!rep.includes("http"), "no chips or links added by code");
 const parts = reportParts(rep);
 assert.deepEqual(parts.slice(0, 4), [{ kind: "text", text: "Drafted the reorder plan" }, { kind: "head", text: "Found" }, { kind: "item", text: "Tins run out Dec 15" }, { kind: "item", text: "Supplier ships Tuesdays" }]);
 assert.deepEqual(reportParts("One paragraph.\n\nAnother one."), [{ kind: "text", text: "One paragraph." }, { kind: "text", text: "Another one." }], "an old result stays paragraphs");
-assert.equal(reportParts("a\n\n".repeat(60)).length, 40);
+assert.equal(reportParts("a\n\n".repeat(60)).length, 60, "60 lines all reach the page");
+const many = reportParts("a\n\n".repeat(120));
+assert.equal(many.length, 85); assert.match(many[84].text, /^36 more lines didn't fit/, "lines past the page's room are counted");
+assert.equal(reportParts("x".repeat(5000)).map((x) => x.text).join("").length, 5000, "a long paragraph is split, not cut at Notion's 2,000");
 // ---- slice 2: MCP
 const m = briefForMcp(b2, briefText(b2))!;
 assert.equal(m.line, "Drafted the reorder plan");

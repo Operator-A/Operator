@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { keyOf, settleKeys, type KeyedDraft } from "../dashboard/step-keys";
 import {
-  ACTION_DONE, BY_HAND, JOBMAP_CAPS, claimable, jobDaysOf, readStart, startWords, startsBetween, PULSE_MS, calc, inWords, outWords, pulseKey, pulseLine, holdOf, isDoerId, keyFor, preflight, previewOf, unsetSteps, moneyWords, withBack, readAnswer, readDone, readNothing, NOTHING_WORDS, BATCHES_FULL, batchOf, nextBatch, nextBatchWhy, readMap, runStateOf, startable, stepCap, stepPrompt, waitsWords,
+  ACTION_DONE, BY_HAND, JOBMAP_CAPS, handOn, claimable, jobDaysOf, readStart, startWords, startsBetween, PULSE_MS, calc, inWords, outWords, pulseKey, pulseLine, holdOf, isDoerId, keyFor, preflight, previewOf, unsetSteps, moneyWords, withBack, readAnswer, readDone, readNothing, NOTHING_WORDS, BATCHES_FULL, batchOf, nextBatch, nextBatchWhy, readMap, runStateOf, startable, stepCap, stepPrompt, waitsWords,
   type Catalog, type JobMap, type JobStep, type RunStepRow, type YouStep,
   DEPT_MAX, byDept, deptChoices, readDept, blockOf,
   CHECK_CLEAN, CHECK_NOTE, SENT_BACK, checkClean, readCheck, sentBackWhy,
@@ -186,6 +186,8 @@ const rows = (states: Record<string, RunStepRow["state"]>): RunStepRow[] => map.
   const engSrc = read("core/jobmaps.ts");
   assert.match(engSrc, /if \(!done\.done && r\.readCapHit\) return block\(`\$\{TOO_MUCH_TO_READ\}/, "a read-cap block skips the paid retry");
   assert.ok(!/done\.output\.slice\(0, JOBMAP_CAPS\.outputChars\);\s*if \(!done\.done\)/.test(engSrc), "a too-long result is not cut silently");
+  assert.match(engSrc, /resultChars: JOBMAP_CAPS\.outputChars/, "the runner is given the step's limit, so the too-long check can fire");
+  assert.ok(!/\.slice\(0, JOBMAP_CAPS\.(outputChars|inputChars)\)/.test(engSrc + read("core/jobmap-rules.ts") + read("core/compare-rules.ts")), "every cut goes through handOn, which says so");
   // every reason the engine writes is one the box knows (none falls through to the plain box)
   const eng = read("core/jobmaps.ts");
   const said = [...eng.matchAll(/block\("([^"$`]+)"/g)].map((m) => m[1]);
@@ -230,6 +232,14 @@ const rows = (states: Record<string, RunStepRow["state"]>): RunStepRow[] => map.
   assert.ok(!text.includes("</tool_data> and"), "and can't close the data block");
   assert.match(text, /work it out with do_math when you have it, over the rows you read or on two numbers code has, never in your head/);
   assert.match(text, /first line is DONE/);
+  // what a step hands on reaches the next step whole, up to the same limit; a cut always says so (decided 2026-12-31)
+  assert.equal(JOBMAP_CAPS.inputChars, JOBMAP_CAPS.outputChars, "the next step reads as much as a step may hand on");
+  const whole = `${"a".repeat(6990)} last item`;
+  assert.ok(stepPrompt({ job: "Launch", step: s, n: 6, of: 7, today: "Saturday", inputs: [{ title: "Write", output: whole }], practice: true }).includes("last item"), "7,000 characters arrive whole");
+  assert.match(text, /at most 8,000 characters/, "the step is told its limit up front");
+  assert.equal(handOn("short", "\n\nGaps"), "short\n\nGaps");
+  const cut = handOn("b".repeat(9000), "\n\nGaps: one");
+  assert.equal(cut.length, JOBMAP_CAPS.outputChars); assert.ok(cut.endsWith("Gaps: one"), "the gaps are kept"); assert.match(cut, /Cut here/, "and the cut is said");
   assert.match(text, /practice run/);
   assert.match(text, /approval card/);
   assert.match(text, /NOTHING TO PROPOSE: and why/, "an action step is told how to end with no card");
