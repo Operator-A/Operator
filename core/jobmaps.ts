@@ -57,7 +57,7 @@ import { acceptOffer, declineOffer, listTrust, setLevel, standingsOf } from "@/c
 import { LEVEL_WORDS, TRUST, effectiveLevel, levelFor, type Level } from "@/core/trust-rules";
 import type { ToolName } from "@/core/gateway/policy";
 import { givesNumber,
-  BY_HAND, DOER_DAILY_USD, DOER_PREFIX, readCheck, sentBackWhy, TOO_MUCH_TO_READ, TOO_LONG_TO_HAND_ON, checkClean, SENT_BACK, JOBMAP_CAPS, JOBMAP_TRIGGER, PRACTICE_TRIGGER, calc, holdOf, operandValue, preflight, previewOf, readAnswer, readDone, readNothing, NOTHING_WORDS, BATCHES_FULL, batchOf, nextBatch, nextBatchWhy,
+  BY_HAND, DOER_DAILY_USD, DOER_PREFIX, readCheck, sentBackWhy, TOO_MUCH_TO_READ, TOO_LONG_TO_HAND_ON, checkClean, SENT_BACK, JOBMAP_CAPS, handOn, JOBMAP_TRIGGER, PRACTICE_TRIGGER, calc, holdOf, operandValue, preflight, previewOf, readAnswer, readDone, readNothing, NOTHING_WORDS, BATCHES_FULL, batchOf, nextBatch, nextBatchWhy,
   claimable, deptChoices, pulseKey, readDept, pulseLine, readMap, readStart, startsBetween, runStateOf, startable, stepCap, stepPrompt, pickChoices, PICK_NONE, type ActionStep, type Catalog, type JobMap, type JobStep, type ModelStep, type YouStep, type PreflightFacts,
   CLAUDE_BLOCK, claudeStepOutcome, type ClaudeStep, givesPictures, type PictureStep, type CompareStep, type VideoStep, type JobStart, type Preview, type Problem, type PulseStep, type RunState, type RunStepRow, type StepState,
 } from "@/core/jobmap-rules";
@@ -713,7 +713,7 @@ export async function runJobStep(stepId: string, origin: string): Promise<{ fail
       await db().from("job_map_steps").update({ agent_run_id: runId }).eq("id", stepId);
       // a practice run delivers nothing (its actions stay staged, shown as previews); a real one proposes at the gateway
       const extra = [...(canAsk ? [ASK_YOU] : []), ...(canSuggest ? [SUGGEST_RULE] : [])];
-      const r = await runExplore(extra.length ? { ...spec, tools: [...new Set([...spec.tools, ...extra])] } : spec, { agentId: s.doer!, runId, prompt, deliver: !run.practice, trying: run.practice, chat: true, brief: false, ...(extra.length ? { tools: { ...TOOLS, ...(canAsk ? { [ASK_YOU]: askTool } : {}), ...(canSuggest ? { [SUGGEST_RULE]: suggestTool } : {}) } } : {}), ...(already.size ? { already } : {}), ...(given.length ? { given } : {}), ...(reading?.attach.length ? { attach: reading.attach } : {}) });
+      const r = await runExplore(extra.length ? { ...spec, tools: [...new Set([...spec.tools, ...extra])] } : spec, { agentId: s.doer!, runId, prompt, deliver: !run.practice, trying: run.practice, chat: true, brief: false, resultChars: JOBMAP_CAPS.outputChars, ...(extra.length ? { tools: { ...TOOLS, ...(canAsk ? { [ASK_YOU]: askTool } : {}), ...(canSuggest ? { [SUGGEST_RULE]: suggestTool } : {}) } } : {}), ...(already.size ? { already } : {}), ...(given.length ? { given } : {}), ...(reading?.attach.length ? { attach: reading.attach } : {}) });
       // no brief here: a brief rewrites finish's result into one summary line, so the DONE line and the list the next
       // step needs would be lost (found in the first real practice run, 2026-12-13)
       out = r;
@@ -766,12 +766,13 @@ ${r?.result ?? ""}`, { canAsk: false, canGaps: false }) : null;
       return { outcome: NOTHING_WORDS(none.why), runId: res.runId };
     }
     let done = readDone(r.result);
-    // a result longer than a step may hand on isn't cut silently before the next step: one more try asks for it shorter
-    const tooLong = done.done && done.output.length > JOBMAP_CAPS.outputChars;
+    // a result longer than a step may hand on isn't cut silently before the next step: the run was asked for a shorter one
+    // (runner.ts resultChars), and one more try asks again. A tool step's cards are its work, so its words are only cut, marked
+    const tooLong = s.kind === "model" && done.done && done.output.length > JOBMAP_CAPS.outputChars;
     if (tooLong) done = { done: false, why: `your result was ${done.output.length.toLocaleString("en-US")} characters, and the most a step may hand on is ${JOBMAP_CAPS.outputChars.toLocaleString("en-US")}. Keep every item, in shorter lines.`, output: done.output };
     const earlierWords = earlier.length ? `\n\nEarlier batches of this step staged ${earlier.length} ${earlier.length === 1 ? "card" : "cards"}:\n${earlier.map((p) => `- ${p.title}`).join("\n")}` : "";
     const gaps = done.done ? done.gaps ?? [] : [];
-    const output = (done.output + gapsWords(gaps) + earlierWords).slice(0, JOBMAP_CAPS.outputChars);
+    const output = handOn(done.output, gapsWords(gaps) + earlierWords);
     // the step waits on the owner's answer (jobs unblock slice 2): saved with its state in one write, so before the
     // migration the write fails and the step goes on as before
     const hold = async (q: { question: string; options: string[]; why: string | null }, from: StepAsk["from"]) => {
@@ -821,7 +822,7 @@ ${r?.result ?? ""}`, { canAsk: false, canGaps: false }) : null;
       if (m?.move === "gaps") {
         if (missingOf(s) === "ask") { const held = await hold(gapAsk(m.gaps), "gap"); if (held) return held; }
         else {
-          const withGaps = (output + gapsWords(m.gaps)).slice(0, JOBMAP_CAPS.outputChars);
+          const withGaps = handOn(output, gapsWords(m.gaps));
           await db().from("job_map_steps").update({ state: s.kind === "model" && s.check ? "yours" : "done", output: withGaps, attempts, why: null, cost_usd: row.cost_usd + cost, ...(s.kind === "model" && s.check ? {} : { ended_at: now() }) }).eq("id", stepId).eq("state", "doing");
           await db().from("job_map_steps").update({ gaps: m.gaps }).eq("id", stepId).then(() => null, () => null);
           await advance(run.id, origin);

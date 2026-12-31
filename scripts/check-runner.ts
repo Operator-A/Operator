@@ -230,6 +230,38 @@ async function main() {
   assert.equal(r1.summary, "All fine.");
   assert.equal(r1.steps.find((s) => s.kind === "tool")?.ok, false);
 
+  // a job step's result reaches the limit its caller sets (docs/result-pages.md, decided 2026-12-31); every other run keeps 3,000
+  const finishWith = (len: number) => reply([{ type: "tool_use", id: `f${n}`, name: "finish", input: { result: `DONE\n${"x".repeat(len - 5)}` } }]);
+  const stepRun = (lens: number[], more: Partial<Parameters<typeof runExplore>[1]> = {}, sp = bareSpec) => {
+    const seen: { messages: unknown[]; tools: unknown[] }[] = [];
+    return runExplore(sp, { agentId: "scratch", chat: true, brief: false, resultChars: 8000, client: fake((t, body) => { seen.push(JSON.parse(JSON.stringify(body))); return finishWith(lens[Math.min(t, lens.length - 1)]); }), ...more }).then((r) => ({ r, seen }));
+  };
+  const bareSpec = readSpec({ name: "w", directive: "Write.", model: "claude-haiku-5-5", effort: "low", tools: [], limits: { maxSteps: 3, maxCostUsd: 0.5 } }).spec;
+  const long7 = await stepRun([7000]);
+  assert.equal(long7.r.result?.length, 7000, "a 7,000 character result isn't cut to 3,000");
+  assert.equal(long7.seen.length, 1);
+  assert.ok(long7.r.summary.length <= 3000, "the run log keeps its own, shorter copy");
+  assert.match(JSON.stringify(long7.seen[0].tools), /at most 8,000 characters/, "finish says the step's limit");
+  const kept3 = await stepRun([7000], { resultChars: undefined });
+  assert.equal(kept3.r.result?.length, 3000, "any other run keeps 3,000");
+  // over the limit: asked once, in the same run, to shorten it before anything is delivered
+  const mailed: string[] = [];
+  const reporter = { ...bareSpec, tools: ["report_email_owner"] };
+  const report = async (t: string) => { mailed.push(t); return "emailed"; };
+  const shorter = await stepRun([9000, 5000], { deliver: true, report }, reporter);
+  assert.equal(shorter.seen.length, 2);
+  assert.match(JSON.stringify(shorter.seen[1].messages), /9,000 characters.*8,000/);
+  assert.equal(shorter.r.result?.length, 5000); assert.deepEqual(mailed, ["report_email_owner"], "delivered once, the shorter one");
+  mailed.length = 0;
+  const still = await stepRun([9000, 9000], { deliver: true, report }, reporter);
+  assert.equal(still.seen.length, 2, "asked once, never in a loop");
+  assert.equal(still.r.result?.length, 9000, "still too long: handed back whole, so the caller can say how long");
+  assert.deepEqual(mailed, [], "and not reported, since the step tries again"); assert.equal(still.r.reports[0].ok, false);
+  // no budget left to ask again: the long result is kept, never lost
+  let askedAgain = 0;
+  const poor = await runExplore({ ...bareSpec, limits: { maxSteps: 3, maxCostUsd: costUsd("claude-haiku-5-5", 6000, 8000) } }, { agentId: "scratch", chat: true, brief: false, resultChars: 8000, client: fake(() => { askedAgain++; return { ...finishWith(9000), usage: { input_tokens: 5000, output_tokens: 4000 } }; }) });
+  assert.equal(askedAgain, 1, "no room for another turn"); assert.equal(poor.finished, true); assert.equal(poor.result?.length, 9000);
+
   // Look at web pages (docs/browser.md): the toolset is offered on Claude, each member call is answered by the
   // Browser server with the toolset's name echoed, a refused member fails the rest of its turn, the browser closes
   const looker = readSpec({ name: "b", directive: "Look at a page.", model: "claude-haiku-5-5", effort: "low", tools: ["browser_look"], limits: { maxSteps: 2, maxCostUsd: 0.5 } }).spec;

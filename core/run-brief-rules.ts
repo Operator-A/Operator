@@ -106,16 +106,20 @@ export function briefReport(b: Brief): string {
  * is its heading (briefReport's Found, Missing, Next steps); anything else stays a paragraph. Any text works.
  */
 export type ReportPart = { kind: "head" | "item" | "text"; text: string };
-export function reportParts(text: string, max = 40): ReportPart[] {
+/** A page takes 100 blocks (numbers use up to 12) and 2,000 characters in each. A job step's result may be 8,000 characters
+ *  (decided 2026-12-31), so a long paragraph is split, and lines past the last block are counted, never dropped silently. */
+const PAGE_PARTS = 85, PART_CHARS = 1900;
+export function reportParts(text: string, max = PAGE_PARTS): ReportPart[] {
   const out: ReportPart[] = [];
   for (const para of text.split(/\n{2,}/).map((x) => x.trim()).filter(Boolean)) {
     const ls = para.split("\n").map((l) => l.trim()).filter(Boolean);
     const items = (xs: string[]) => xs.every((l) => /^[-•*]\s+/.test(l));
     if (items(ls)) out.push(...ls.map((l) => ({ kind: "item" as const, text: l.replace(/^[-•*]\s+/, "") })));
     else if (ls.length > 1 && ls[0].length <= 40 && items(ls.slice(1))) out.push({ kind: "head", text: ls[0] }, ...ls.slice(1).map((l) => ({ kind: "item" as const, text: l.replace(/^[-•*]\s+/, "") })));
-    else out.push({ kind: "text", text: para });
+    else for (let i = 0; i < para.length; i += PART_CHARS) out.push({ kind: "text", text: para.slice(i, i + PART_CHARS) });
   }
-  return out.slice(0, max);
+  if (out.length <= max) return out;
+  return [...out.slice(0, max - 1), { kind: "text", text: `${out.length - max + 1} more lines didn't fit on this page. The whole result is on the job run in OPERATOR.` }];
 }
 
 /**

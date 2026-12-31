@@ -34,6 +34,12 @@ Tested by `npm run check:pages`.
   the map or split it; Run again isn't offered, since it would read the same.
 - A step's result longer than a step may hand on (`JOBMAP_CAPS.outputChars`, 8,000 characters) is no longer cut
   silently before the next step: one more try asks for shorter lines, then it blocks as "Too long to hand on".
+- Until 2026-12-31 that check could never fire: the runner cut every result to 3,000 characters first, and the next step
+  read only 3,000 of what it was handed. Now a job step's result keeps the full limit (`resultChars` in `core/runner.ts`),
+  the step is told the limit up front, and the next step reads all of it (`inputChars` = `outputChars`).
+- Over the limit, the same run is asked once for a shorter result, before any report is sent. Only if it is still too long
+  does the step use its one more try. Any cut left (a tool step's words, a Claude task's result) goes through `handOn`,
+  which writes "Cut here" where it cut and keeps the gaps. The run log and every other kind of run keep 3,000.
 - Discount codes reads live codes only (active and scheduled) unless the step asks for all.
 
 ## Math on a list (decided 2026-12-27)

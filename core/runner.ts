@@ -95,6 +95,15 @@ const FINISH = {
   },
 };
 
+/** What any run's result keeps, and the run log's copy of a longer one (a job step's, `resultChars`). */
+const RESULT_CHARS = 3000;
+
+/** finish for a run whose caller set its own limit (`resultChars`, a job step): says that limit instead of 1,500. */
+const finishUpTo = <T extends typeof FINISH>(f: T, chars: number): T => ({
+  ...f,
+  input_schema: { ...f.input_schema, properties: { ...f.input_schema.properties, result: { type: "string", description: `Your result in plain words, at most ${chars.toLocaleString("en-US")} characters in all. Numbers only as tools gave them.` } } },
+});
+
 /** finish with the desk's fields (docs/desk.md): where it left off and its whole notebook. Built agents only. */
 const FINISH_DESK = {
   ...FINISH,
@@ -247,6 +256,12 @@ export interface ExploreOpts {
   handoff?: { from: string; summary: string; metrics: Record<string, number>; kind?: "event" | "answer" } | null;
   /** The most one model turn may write, in tokens (card 200); at most MAX_OUT. Setup uses SETUP_MAX_OUT. */
   maxOut?: number;
+  /**
+   * The most characters the result may be, when the caller hands it on whole (a job step, docs/result-pages.md); every other
+   * run keeps RESULT_CHARS. Over it, the run is asked once to shorten it before anything is delivered; if it is still over,
+   * it comes back whole (up to twice this) with no report sent, so the caller can say how long it was.
+   */
+  resultChars?: number;
   /** Tests only: stand-ins for the gateway and for report delivery. */
   propose?: (p: Proposal) => Promise<{ status: "queued" | "scheduled" | "refused" | "duplicate"; reason?: string; actionId?: string }>;
   report?: (tool: string) => Promise<string>;
@@ -333,7 +348,10 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
   let callable: ToolDef[] = offered;
   // a chat reply keeps the one result; every other run, and a project task, hands back a brief (docs/run-briefs.md)
   const briefOn = opts.brief ?? !opts.chat;
-  const finishTool = briefOn ? (opts.desk ? FINISH_DESK_BRIEF : FINISH_BRIEF) : (opts.desk ? FINISH_DESK : FINISH);
+  const plainFinish = briefOn ? (opts.desk ? FINISH_DESK_BRIEF : FINISH_BRIEF) : (opts.desk ? FINISH_DESK : FINISH);
+  const most = opts.resultChars ?? 0;
+  const finishTool = most ? finishUpTo(plainFinish, most) : plainFinish;
+  const resultMax = most ? most * 2 : RESULT_CHARS;
   // a long tool result comes in pages of whole rows (docs/result-pages.md): any run that reads can turn the page
   const pagesOn = offered.some((t) => (t.kind === "read" || t.kind === "calculate") && !onClaudeSide(t));
   // math over any list this run read (core/step-math-rules.ts): built in like more_rows, nothing to turn on. A long run saved
@@ -392,6 +410,8 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
   // an answer counts as outside too: the question and options it carries may have come from a run that read outside text
   let leftOff: string | undefined, deskNotes: string[] | undefined, deskLesson: unknown, outside = !!opts.handoff;
   let result: string | null = null, stopped: string | null = null, wrapUp = false, nudged = false, readNudged = false;
+  // a result over the caller's limit, kept while the run is asked for a shorter one: used if none comes
+  let overlong: { result: string; cited: unknown } | null = null;
   // every logged run saves its steps as they happen, in order, so a try and a department's chat can show
   // them live (docs/department-pages.md, slice 3); whatever is left is saved at the end
   let saved = 0, saving: Promise<unknown> = Promise.resolve();
@@ -684,6 +704,7 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
       // only what was added since (its reply and tool results, counted at the cache-write rate) is new
       const added = lastOut + lastAdded + 1000;
       const worst = lastCached ? costUsd(spec.model, lastIn + added, maxOut, 0, { read: lastIn, write: added }) : costUsd(spec.model, lastIn + 3000, maxOut);
+      if (overlong && spent + worst > lim.maxCostUsd) break;
       if (spent + worst > lim.maxCostUsd) { stopped = `the $${lim.maxCostUsd.toFixed(2)} cost limit`; break; }
       const t0 = Date.now();
       const { res, tin, tout, c } = await span("model_call", { "operator.agent": opts.agentId, "operator.run": opts.runId, "operator.model": spec.model }, async (set) => {
@@ -731,9 +752,15 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
       }
       if (fin) {
         const fi = fin.input as { result?: unknown; numbers?: unknown; left_off?: unknown; notes?: unknown; lesson?: unknown };
-        result = String(fi.result ?? "").slice(0, 3000); cited = fi.numbers ?? null;
+        result = String(fi.result ?? "").slice(0, resultMax); cited = fi.numbers ?? null;
+        if (most && result.length > most && !overlong && !wrapUp) {
+          overlong = { result, cited };
+          messages.push({ role: "user", content: calls.map((c) => ({ type: "tool_result" as const, tool_use_id: c.id, ...(browser && isBrowserCall(c as { toolset_name?: unknown }) ? { toolset_name: TOOLSET_NAME } : {}), is_error: true, content: c === fin ? `Not finished: your result is ${String(fi.result).length.toLocaleString("en-US")} characters, and at most ${most.toLocaleString("en-US")} are handed on. Call finish again with a shorter one: keep every item, in shorter lines. If some still don't fit, leave them out whole and say which.` : "Not run: call finish." })) });
+          result = null; cited = null;
+          continue;
+        }
         // the brief (docs/run-briefs.md): its plain text, written by code, is the result reports and the summary keep
-        if (briefOn) { briefRaw = fi; const b = cleanBrief(fi); if (b) result = briefText(b).slice(0, 3000); }
+        if (briefOn) { briefRaw = fi; const b = cleanBrief(fi); if (b) result = briefText(b).slice(0, resultMax); }
         if (opts.desk) {
           if (typeof fi.left_off === "string") leftOff = fi.left_off;
           if (Array.isArray(fi.notes)) deskNotes = fi.notes.filter((n): n is string => typeof n === "string");
@@ -745,7 +772,7 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
       if (overCap) { wrapUp = true; capStop = true; }
       if (!calls.length) {
         if (res.stopReason === "pause_turn") continue;
-        if (text && nudged) { result = text.slice(0, 3000); break; }
+        if (text && nudged) { result = text.slice(0, resultMax); break; }
         nudged = true;
         capped.forEach((id) => capNoted.add(id));
         messages.push({ role: "user", content: [...capNotes, "Call finish now with your result."].join("\n") });
@@ -784,6 +811,7 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
     // a long run that saved its place: nothing is delivered or summed up until its last hop
     if (hopped && browser) spent += await browser.close().catch(() => 0);
     if (hopped) return { status: "ok", summary: "Still working: it picks up in its next hop.", tokensIn, tokensOut, costUsd: Number(spent.toFixed(4)), steps, finished: false, result: null, output: [], mode, fellBack, actions: [], reports: [], outside, hopped: true };
+    if (result == null && !stopped && overlong) ({ result, cited } = overlong);
     if (result == null && !stopped) stopped = "the turn limit";
 
     // deliver: only after a run that finished, only from its result and traced numbers
@@ -798,7 +826,11 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
       ctx.outside = outside;
       // a report gets the brief laid out by code (docs/run-briefs.md, slice 2); a run with no brief, its result
       const laid = briefOn ? cleanBrief(briefRaw) : null;
-      for (const t of reportTools) await deliverReport(t, laid ? briefReport(laid) : result);
+      const tooLong = most > 0 && result.length > most;
+      for (const t of reportTools) {
+        if (tooLong && !t.collect) reports.push({ tool: t.id, ok: false, note: "the result was too long to hand on" });
+        else await deliverReport(t, laid ? briefReport(laid) : result);
+      }
     } else for (const a of actions) a.status = "dropped";
   } finally {
     // the browser ends with the run (or its hop); its time is billed in code
@@ -813,7 +845,7 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
   const finished = result != null && !stopped;
   const used = steps.filter((s) => s.kind === "tool").length;
   const traced = traceNumbers(cited, steps);
-  let summary = finished ? result! : `Stopped at ${stopped} after ${used} tool calls, before finishing.${result ? ` ${result}` : ""}`;
+  let summary = finished ? result!.slice(0, RESULT_CHARS) : `Stopped at ${stopped} after ${used} tool calls, before finishing.${result ? ` ${result}` : ""}`;
   if (mode === "fallback") summary = `Playbook v${opts.playbook?.version} stopped (${(fellBack ?? "").slice(0, 160)}), so it explored instead. ${summary}`;
   if (custom.notes.length) summary += ` (not offered this run: ${custom.notes.join("; ")})`;
   if (traced.refused) summary += ` (${traced.refused} number${traced.refused === 1 ? "" : "s"} left out of the output: not from a tool result in this run)`;
