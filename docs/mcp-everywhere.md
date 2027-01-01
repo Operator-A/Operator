@@ -75,6 +75,15 @@ inputs written in code, so a change that only adds optional inputs or changes wo
 logged as `tools_accepted` (`stillFits`). A tool that's gone, an input removed or retyped, or one that became required
 still pauses. A row saved before then holds only the fingerprint, so its first change still pauses.
 
+Since 2027-01-01 (decided that day) the check judges only the inputs code sends. `SENT_INPUTS` in `core/mcp-rules.ts` lists
+them for every tool on a server we don't run, and `callRemote` refuses to send any other, so the list can't fall behind the
+code. A change to an input OPERATOR never sends is accepted and logged. A read tool that no longer fits is **off on its own**
+(`misfit`, `offTools`): its `tools_seen` entry keeps the inputs last accepted plus why it is off (`x`), calls to it are
+refused before a request, and the server's other tools keep working. It stays off at every check until the owner signs in
+again, or comes back by itself if the server puts the inputs back. The sign-in's row, Ops check (`tool_off:<server>`), the
+red dot and a stopped job step all name the tool and the input. A write sign-in holds one tool, so it still pauses whole.
+The gateway's Mercury re-checks count Mercury as not ready while any of its tools is off.
+
 Migration: `supabase/migrations/20261127090000_mcp_tool_check.sql` (`tools_seen`,
 `tools_checked_at`, two new log events). The code reads the new columns, so apply it before merging.
 

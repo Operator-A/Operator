@@ -15,7 +15,7 @@ import { lookup } from "node:dns/promises";
 import { db } from "@/core/db";
 import { env } from "@/core/env";
 import {
-  GOOGLE_AUTH, META_AUTH, INTUIT_AUTH, isMeta, isAppSignIn, isGitHubApp, MCP_IDS, MCP_PROTOCOL, MCP_SERVERS, TOOL_CHECK_HOURS, isMcpId, authorizeUrl, grantedScopes, scopeProblem, usesConnect, checkTools, checkedTools, isHosted, mayWrite, listedTools, toolCheckNote, discoveryUrls, mayCall, mayReport, needsRefresh, leaseHeld, renewFailure, RENEW_LEASE_MS, RENEW_WAIT_MS, toolUpdateNote, parseRpc, pickScopes, readAuthServer, readTokens, resourceOf, scrubSecrets, toolPayload,
+  offTools, offWords, sentInputs, GOOGLE_AUTH, META_AUTH, INTUIT_AUTH, isMeta, isAppSignIn, isGitHubApp, MCP_IDS, MCP_PROTOCOL, MCP_SERVERS, TOOL_CHECK_HOURS, isMcpId, authorizeUrl, grantedScopes, scopeProblem, usesConnect, checkTools, checkedTools, isHosted, mayWrite, listedTools, toolCheckNote, discoveryUrls, mayCall, mayReport, needsRefresh, leaseHeld, renewFailure, RENEW_LEASE_MS, RENEW_WAIT_MS, toolUpdateNote, parseRpc, pickScopes, readAuthServer, readTokens, resourceOf, scrubSecrets, toolPayload,
   type AuthServer, type McpEvent, type McpId, type Tokens, statusMap, type StatusRow,
 } from "@/core/mcp-rules";
 import { MIN_SECRET_CHARS, envWrapper, isBound, keyIdOf, kmsWrapper, newDataKey, open as openWith, seal as sealWith, vaultKey, type KeyWrapper, type VaultKey } from "@/core/vault";
@@ -270,7 +270,7 @@ interface KeySecret { key: string }
 interface ShopifyAppSecret { app: { shop: string; tokens: AppTokens } }
 /** GitHub: only the App's installs the person who signed in could reach (id, account). No token: each call mints one. */
 interface GitHubSecret { installations: Installation[] }
-export interface McpStatus { connected: boolean; paused: boolean; connectedAt: string | null; lastError: string | null; settings: Record<string, string>; toolsCheckedAt: string | null; toolsSeen: string[] }
+export interface McpStatus { connected: boolean; paused: boolean; connectedAt: string | null; lastError: string | null; settings: Record<string, string>; toolsCheckedAt: string | null; toolsSeen: string[]; toolsOff: Record<string, string> }
 export interface McpLogRow { event: McpEvent; detail: string | null; at: string }
 export const MCP_MISSING = "The MCP tables aren't set up yet: apply the mcp_connections, mcp_vault and mcp_tool_check migrations in supabase/migrations.";
 const missing = (m: string) => /relation .* does not exist|schema cache|column .* does not exist/i.test(m);
@@ -298,7 +298,7 @@ export async function mcpLog(id: string, limit = 6): Promise<McpLogRow[]> {
 export async function mcpStatus(id: string): Promise<McpStatus | null> {
   try {
     const r = await row(id);
-    return { connected: !!r?.secret, paused: !!r?.paused_at, connectedAt: r?.connected_at ?? null, lastError: r?.last_error ?? null, settings: r?.settings ?? {}, toolsCheckedAt: r?.tools_checked_at ?? null, toolsSeen: Object.keys(r?.tools_seen ?? {}) };
+    return { connected: !!r?.secret, paused: !!r?.paused_at, connectedAt: r?.connected_at ?? null, lastError: r?.last_error ?? null, settings: r?.settings ?? {}, toolsCheckedAt: r?.tools_checked_at ?? null, toolsSeen: Object.keys(r?.tools_seen ?? {}), toolsOff: offTools(r?.tools_seen) };
   } catch { return null; }
 }
 
@@ -880,7 +880,7 @@ export async function finishConnect(id: string, sealedPending: string | undefine
   await logEvent(id, "connected", undefined, [tokens.accessToken, tokens.refreshToken]);
   // a custom server: read its tools (all off). Tools already on are checked, never accepted by signing in.
   if (prof.kind === "custom") { try { await checkCustomServer(id); } catch { /* shown on its page */ } return; }
-  // signing in accepts the server's tools as they are now; a tool the profile needs that's gone still pauses it
+  // signing in accepts the server's tools as they are now; a tool the profile needs that's gone is off
   try { await toolCheck(id as McpId, true); } catch { /* unreachable now: the first call checks */ }
 }
 
@@ -1036,26 +1036,31 @@ async function listRaw(call: Call): Promise<unknown[]> {
 }
 
 /**
- * The tool check (slice 3): the profile's read tools must still be on the server, with the inputs
- * accepted last time. `accept` (signing in) takes the inputs as they are now. A failed check pauses
- * the server with what changed, until the owner signs in again.
+ * The tool check (slice 3): the profile's tools must still be on the server, taking the inputs code sends them.
+ * `accept` (signing in) takes the tools as they are now. A read tool that no longer fits is off on its own and the rest
+ * keep working (decided 2027-01-01); a write sign-in, which holds one tool, pauses whole. Returns the tools as saved.
  */
-async function toolCheck(id: McpId, accept: boolean): Promise<void> {
-  await withSession(builtIn(id), async (call, r) => {
+async function toolCheck(id: McpId, accept: boolean): Promise<Record<string, string>> {
+  return withSession(builtIn(id), async (call, r) => {
     const raw = await listRaw(call);
-    const c = checkTools(checkedTools(id), listedTools({ tools: raw }).tools, accept ? null : r.tools_seen);
+    const c = checkTools(checkedTools(id), listedTools({ tools: raw }).tools, accept ? null : r.tools_seen, (t) => sentInputs(id, t));
     const note = toolCheckNote(c);
     const now = new Date().toISOString();
-    if (note) {
+    if (note && MCP_SERVERS[id].writeTools.length) {
       await db().from("mcp_connections").update({ paused_at: now, last_error: `${note}. Sign in again once you've checked it`, updated_at: now }).eq("id", id);
       await logEvent(id, "tools_changed", note);
       throw new Error(`${MCP_SERVERS[id].name} is paused: ${note}. Sign in again on Connections once you've checked it.`);
     }
     const { error } = await db().from("mcp_connections").update({ tools_seen: c.seen, tools_checked_at: now, updated_at: now }).eq("id", id);
     if (error) throw new Error(missing(error.message) ? MCP_MISSING : error.message);
-    if (accept || !r.tools_checked_at) await logEvent(id, "tools_checked", `${Object.keys(c.seen).length} tools as expected`);
+    // logged once, when a tool goes off or comes back, not at every check
+    const before = accept ? {} : offTools(r.tools_seen);
+    for (const [t, why] of Object.entries(c.off)) if (before[t] !== why) await logEvent(id, "tool_off", offWords(t, why));
+    for (const t of Object.keys(before)) if (!c.off[t]) await logEvent(id, "tool_on", `${t}: the server takes what OPERATOR sends again`);
+    if (accept || !r.tools_checked_at) await logEvent(id, "tools_checked", note || `${Object.keys(c.seen).length} tools as expected`);
     else if (toolUpdateNote(c)) await logEvent(id, "tools_accepted", toolUpdateNote(c));
     if (isExtraServer(id)) await keepServerList(id, keepListed(raw));
+    return c.seen;
   });
 }
 
@@ -1241,7 +1246,11 @@ async function callOwnSignInTool(id: McpId, tool: string, args: Record<string, u
 async function callRemote(id: McpId, tool: string, args: Record<string, unknown>): Promise<unknown> {
   const name = MCP_SERVERS[id].name;
   const r = await row(id);
-  if (r?.secret && !r.paused_at && stale(r.tools_checked_at)) await toolCheck(id, false);
+  const sent = sentInputs(id, tool), extra = sent ? Object.keys(args).filter((k) => !sent.includes(k)) : [];
+  if (extra.length) throw new Error(`${name} ${tool}: ${extra.join(", ")} isn't on the list of inputs code sends (SENT_INPUTS in core/mcp-rules.ts).`);
+  const seen = r?.secret && !r.paused_at && stale(r.tools_checked_at) ? await toolCheck(id, false) : r?.tools_seen;
+  const off = offTools(seen)[tool];
+  if (off && !r?.paused_at) throw new Error(`${name}'s ${offWords(tool, off)}. Sign in again on Connections once you've checked it.`);
   return withSession(builtIn(id), async (call) => {
     const out = toolPayload(await call("tools/call", { name: tool, arguments: args }));
     if ("error" in out) throw new Error(`${name} ${tool}: ${out.error}`);

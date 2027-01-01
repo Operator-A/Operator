@@ -14,7 +14,7 @@ import { ShopifyConnectForm } from "@/dashboard/components/ShopifyConnect";
 import { setupShopifyConnect } from "@/dashboard/setupActions";
 import type { ShopifyFormView } from "@/dashboard/toolsStep";
 import { env } from "@/core/env";
-import { MCP_SERVERS, type McpId } from "@/core/mcp-rules";
+import { MCP_SERVERS, offWhy, type McpId } from "@/core/mcp-rules";
 import { MCP_MISSING, VAULT_MISSING, githubView, mcpLog, metaAccountChoices, mcpStatus, vaultState, type GitHubView, type McpLogRow, type McpStatus, type VaultState } from "@/integrations/mcp";
 import { installUrl, slugOk } from "@/core/github-rules";
 import { EVENT_LABEL } from "@/dashboard/components/CustomServers";
@@ -31,7 +31,7 @@ import { setupCheck, type SetupCheck } from "@/core/setup-check";
 import { CHECKS, CHECK_OF_MCP, type CheckTile } from "@/core/setup-check-rules";
 import { SetupCheckCard } from "@/dashboard/components/setupCheck";
 import { atLeast, type Role } from "@/core/roles";
-import { SIGN_IN_WORD, limitLines, mergedLog, scopeChips, signInKind, signInState } from "@/core/connection-tools-rules";
+import { SERVER_TOOL_TEXT, SIGN_IN_WORD, limitLines, mergedLog, scopeChips, signInKind, signInState } from "@/core/connection-tools-rules";
 import type { CrewFloor } from "@/dashboard/data";
 import type { Connection } from "@/dashboard/connections";
 import { keyUseToday, type KeyUse } from "@/core/vault-uses";
@@ -118,6 +118,9 @@ function SignInRow({ id, v, tz, first, used }: { id: McpId; v: McpView; tz: stri
           <span className="si-sub">{sub}</span>
         </div>
       )}
+      {st === "on" && Object.entries(s!.toolsOff).map(([t, why]) => (
+        <div key={t} className="si-below"><span className="si-warn"><b>{SERVER_TOOL_TEXT[id][t]?.label ?? t}</b> is off: {offWhy(why)}. Everything else works. Sign in again to turn it back on.</span></div>
+      ))}
       {used && st === "on" && <div className="si-below"><span className="si-sub">{used}</span></div>}
       {account && <div className="si-below"><span className="si-sub">Reaches <b>{account}</b>. Wrong one? Disconnect under ···, then connect the right account.</span></div>}
       {st === "on" && id === "mercury" && !v.org && v.orgProblem && <div className="si-below"><span className="si-sub">Couldn’t read which organization this is: {v.orgProblem}</span></div>}

@@ -153,5 +153,5 @@ export async function connPage(c: Connection, floor: Promise<CrewFloor>): Promis
     const x = extras.get(id);
     return { name: MCP_SERVERS[id].name, named: MCP_SERVERS[id].readTools.length + MCP_SERVERS[id].writeTools.length + (x ? Object.keys(x.on).length : 0), listed: x?.listed.length ?? 0, checkedAt: status.get(id)?.toolsCheckedAt ?? null };
   });
-  return { c, setUp, pill, attention: paused || (setUp && sts.some((s) => s && !s.connected)), glance, groups, hosted, off };
+  return { c, setUp, pill, attention: paused || sts.some((s) => !!s && Object.keys(s.toolsOff).length > 0) || (setUp && sts.some((s) => s && !s.connected)), glance, groups, hosted, off };
 }

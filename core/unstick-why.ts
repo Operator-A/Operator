@@ -24,7 +24,7 @@ const quote = (words: string) => (words.trim() ? ` In its words: ${words.trim()}
 /** The block reason for a cause (busy is a wait, not a block, until its waits run out). */
 export function fixWhy(c: Cause, words: string): string {
   switch (c.kind) {
-    case "reconnect": return `${FIX} reconnect ${c.id}. ${c.name} is paused, so the step couldn't read it.${quote(words)}`;
+    case "reconnect": return `${FIX} reconnect ${c.id}. ${c.name} is paused or one of its tools is off, so the step couldn't read it.${quote(words)}`;
     case "signin": return `${FIX} signin ${c.host}. The site asked for a password, and there's no working saved sign-in for it.${quote(words)}`;
     case "busy": return `${FIX} busy. The browser was still busy after ${UNSTICK_CAPS.busyWaits} waits.${quote(words)}`;
     case "nostart": return `${FIX} nostart. The browser couldn't start.${quote(words)}`;

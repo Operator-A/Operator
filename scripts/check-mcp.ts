@@ -26,7 +26,7 @@ import { kmsContext, kmsDownText, kmsKeyTag, readKmsSetup, vaultWords, wrappedBy
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import * as C from "../core/custom-mcp-rules";
 import {
-  type McpServer, GOOGLE_AUTH, META_AUTH, isMeta, MCP_EVENTS, MCP_SERVERS, grantedScopes, isGoogle, scopeProblem, usesConnect, checkTools, listedTools, toolCheckNote, toolFingerprint, toolShape, readSeen, stillFits, toolUpdateNote, leaseHeld, renewFailure, RENEW_LEASE_MS, RENEW_WAIT_MS, pickScopes, mayReport, isHosted, mayWrite, checkedTools, scrubSecrets, authorizeUrl, discoveryUrls, listSize, mayCall, namedRows, needsRefresh, nextCursor, parseRpc, readAuthServer, readTokens, reportRows, reportTotals, resourceOf, toolPayload,
+  type McpServer, GOOGLE_AUTH, META_AUTH, isMeta, MCP_EVENTS, MCP_SERVERS, grantedScopes, isGoogle, scopeProblem, usesConnect, checkTools, listedTools, toolCheckNote, toolFingerprint, toolShape, readSeen, stillFits, misfit, offTools, offWords, sentInputs, SENT_INPUTS, toolUpdateNote, leaseHeld, renewFailure, RENEW_LEASE_MS, RENEW_WAIT_MS, pickScopes, mayReport, isHosted, mayWrite, checkedTools, scrubSecrets, authorizeUrl, discoveryUrls, listSize, mayCall, namedRows, needsRefresh, nextCursor, parseRpc, readAuthServer, readTokens, reportRows, reportTotals, resourceOf, toolPayload,
 } from "../core/mcp-rules";
 
 // only named read tools, never a write; the server's own read-only switch is on
@@ -271,7 +271,7 @@ assert.deepEqual([first.missing, first.changed, Object.keys(first.seen)], [[], [
 assert.equal(toolCheckNote(first), "");
 const later = checkTools(["get_list", "get_lists", "get_metrics"], [{ name: "get_list", inputSchema: { ...schema, required: ["id"] } }, { name: "get_lists", inputSchema: {} }], first.seen);
 assert.deepEqual([later.missing, later.changed], [["get_metrics"], ["get_list"]]);
-assert.equal(toolCheckNote(later), "the server no longer offers get_metrics and changed the inputs of get_list");
+assert.equal(toolCheckNote(later), "the server no longer offers get_metrics and changed the inputs of get_list (now requires id)");
 
 // ---- Tool changes that don't touch what code sends are accepted on their own (decided 2026-12-18)
 const base = { type: "object", properties: { id: { type: "string", description: "The list" }, fields: { type: "array", items: { type: "string" } } }, required: ["id"] };
@@ -281,7 +281,7 @@ const step = (schema: unknown) => checkTools(["get_list"], [{ name: "get_list", 
 const optional = step({ ...base, properties: { ...base.properties, page_size: { type: "integer" } } });
 assert.deepEqual([optional.changed, optional.updated], [[], ["get_list"]], "a new optional input is accepted on its own");
 assert.equal(toolCheckNote(optional), "", "and pauses nothing");
-assert.match(toolUpdateNote(optional), /^accepted on its own: get_list only added optional inputs/);
+assert.match(toolUpdateNote(optional), /^accepted on its own: get_list changed nothing OPERATOR sends/);
 const words = step({ ...base, properties: { ...base.properties, id: { type: "string", description: "The list's id" } } });
 assert.deepEqual([words.changed, words.updated], [[], ["get_list"]], "new wording is accepted on its own");
 assert.deepEqual(step({ ...base, properties: { ...base.properties, page_size: { type: "integer" } }, required: ["id", "page_size"] }).changed, ["get_list"], "a newly required input pauses");
@@ -296,6 +296,42 @@ const legacy = { get_list: toolFingerprint({ name: "get_list", inputSchema: base
 assert.deepEqual(checkTools(["get_list"], [{ name: "get_list", inputSchema: base }], legacy).changed, [], "an old row still matches");
 assert.deepEqual(checkTools(["get_list"], [{ name: "get_list", inputSchema: { ...base, properties: { ...base.properties, x: { type: "string" } } } }], legacy).changed, ["get_list"], "an old row with no shape pauses on any change");
 assert.equal(readSeen("not json {").f, "not json {");
+
+// ---- Only the inputs code sends count, and only the changed tool goes off (decided 2027-01-01)
+const flows = (p: Record<string, unknown>, required: string[] = []) => ({ name: "get_flows", inputSchema: { type: "object", properties: p, required } });
+const arrOf = (...e: string[]) => ({ type: "array", items: { enum: e } });
+const flowProps = { fields_flow: arrOf("name", "status"), fields_flow_action: arrOf("id"), page_size: { type: "integer" }, page_cursor: { type: "string" } };
+const listsTool = { name: "get_lists", inputSchema: { type: "object", properties: { fields_list: arrOf("name") } } };
+const sentK = (t: string) => sentInputs("klaviyo", t);
+const okd = checkTools(["get_lists", "get_flows"], [listsTool, flows(flowProps)], null, sentK);
+const again = (tools: Parameters<typeof checkTools>[1], from = okd.seen) => checkTools(["get_lists", "get_flows"], tools, from, sentK);
+// what really happened: one input OPERATOR never sends changed, and the whole connection paused
+const unsent = again([listsTool, flows({ ...flowProps, fields_flow_action: arrOf("id", "status") })]);
+assert.deepEqual([unsent.changed, unsent.updated, unsent.off], [[], ["get_flows"], {}], "a changed input code never sends is accepted");
+assert.deepEqual(again([listsTool, flows({ fields_flow: flowProps.fields_flow, page_size: flowProps.page_size, page_cursor: flowProps.page_cursor })]).off, {}, "so is a removed one");
+const sentChange = again([listsTool, flows({ ...flowProps, page_size: { type: "string" } })]);
+assert.deepEqual(sentChange.off, { get_flows: "changed page_size" }, "a changed input code sends turns off that tool, by name");
+assert.deepEqual(offTools(sentChange.seen), { get_flows: "changed page_size" }, "and only that tool");
+assert.deepEqual(again([listsTool, flows({ ...flowProps, store: { type: "string" } }, ["store"])]).off, { get_flows: "now requires store" });
+assert.equal(offWords("get_flows", "changed page_size"), "get_flows is off: the server changed page_size");
+assert.deepEqual(offTools(again([listsTool, flows({ ...flowProps, page_size: { type: "string" } })], sentChange.seen).seen), { get_flows: "changed page_size" }, "it stays off at the next check, never accepted by waiting");
+assert.deepEqual(again([listsTool, flows(flowProps)], sentChange.seen).off, {}, "it comes back if the server puts the input back");
+assert.deepEqual(checkTools(["get_lists", "get_flows"], [listsTool, flows({ ...flowProps, page_size: { type: "string" } })], null, sentK).off, {}, "signing in takes it as it is now");
+const goneTool = again([listsTool]);
+assert.deepEqual([goneTool.missing, offTools(goneTool.seen)], [["get_flows"], { get_flows: "no longer offered" }]);
+assert.deepEqual(again([listsTool, flows({ ...flowProps, page_size: { type: "string" } })], goneTool.seen).off, { get_flows: "changed page_size" }, "a tool that went away comes back judged on what was last accepted");
+assert.equal(misfit({ r: [], p: { "a b<x>": "1" } }, { r: [], p: {} }, null), "took away abx", "a server's own input names are cleaned before they are shown");
+// every tool on a server we don't run has its inputs listed, and the one place that calls them refuses any other
+for (const [sid, srv] of Object.entries(MCP_SERVERS)) {
+  if (!isHosted(sid as keyof typeof MCP_SERVERS)) { assert.ok(!(sid in SENT_INPUTS), `${sid} is ours: no list needed`); continue; }
+  assert.deepEqual(Object.keys(SENT_INPUTS[sid as keyof typeof MCP_SERVERS] ?? {}).sort(), checkedTools(sid as keyof typeof MCP_SERVERS).slice().sort(), `${srv.name}: SENT_INPUTS names every tool code calls`);
+}
+{
+  const src = readFileSync("integrations/mcp.ts", "utf8"), body = src.slice(src.indexOf("async function callRemote("), src.indexOf("async function callRemote(") + 1400);
+  const at = (x: string) => { const i = body.indexOf(x); assert.ok(i > 0, `callRemote: ${x}`); return i; };
+  assert.ok(at("SENT_INPUTS") < at('call("tools/call"') && at("if (off") < at('call("tools/call"'), "an unlisted input or an off tool is refused before the call");
+  assert.match(src, /note && MCP_SERVERS\[id\]\.writeTools\.length/, "a write sign-in still pauses whole");
+}
 assert.ok(stillFits(toolShape({ name: "a", inputSchema: {} }), toolShape({ name: "a", inputSchema: { properties: { q: { type: "string" } } } })));
 
 // ---- One renewal at a time (decided 2026-12-18): a lease, and only a refused sign-in pauses

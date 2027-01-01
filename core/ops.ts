@@ -4,7 +4,8 @@ import "server-only";
 // integrations/email.ts, to the org's own owner email (Settings); an org without one sees its findings on Activity only.
 import { DOER_PREFIX, isDoerId } from "@/core/jobmap-rules";
 import { db } from "@/core/db";
-import { MCP_SERVERS, isMcpId, type McpId } from "@/core/mcp-rules";
+import { SERVER_TOOL_TEXT } from "@/core/connection-tools-rules";
+import { MCP_SERVERS, SENT_INPUTS, isMcpId, offTools, offWhy, type McpId } from "@/core/mcp-rules";
 import { TOOLS } from "@/core/tools/catalog";
 import { serverOfTool } from "@/core/tool-server-rules";
 import { serverOfAction } from "@/core/connection-marks";
@@ -79,7 +80,7 @@ export async function readOpsFacts(now = Date.now(), opts: { light?: boolean } =
       (d) => (d as { kind: string; outcome: string | null; failed_at: string }[]).map((j) => ({ kind: j.kind, outcome: j.outcome, failedAt: j.failed_at })), []),
     read<OpsFacts["overdueJobs"]>("jobs", db().from("jobs").select("run_after", { count: "exact" }).is("claimed_at", null).is("done_at", null).is("failed_at", null).lt("run_after", iso(now - OPS_RULES.OVERDUE_MIN * 6e4)).order("run_after").limit(1),
       (d, n) => ({ count: n, oldestDue: (d as { run_after: string }[])[0]?.run_after ?? null }), { count: 0, oldestDue: null }),
-    read<{ id: string; last_error: string | null; paused_at: string | null; connected_at: string | null }[]>("connections", db().from("mcp_connections").select("id, last_error, paused_at, connected_at"), (d) => d as { id: string; last_error: string | null; paused_at: string | null; connected_at: string | null }[], []),
+    read<{ id: string; last_error: string | null; paused_at: string | null; connected_at: string | null; tools_seen?: Record<string, string> | null }[]>("connections", db().from("mcp_connections").select("id, last_error, paused_at, connected_at, tools_seen"), (d) => d as { id: string; last_error: string | null; paused_at: string | null; connected_at: string | null; tools_seen?: Record<string, string> | null }[], []),
     // refused in the last day: when proposed (created_at) or when an approved change was applied (executed_at, often days after created_at)
     read<OpsFacts["refused"]>("approvals", db().from("agent_actions").select("reason, decided_at", { count: "exact" }).eq("status", "refused").or(`created_at.gte.${iso(now - DAY)},executed_at.gte.${iso(now - DAY)}`).order("created_at", { ascending: false }).limit(300),
       (d, n) => refusedOf(d as { reason: string | null; decided_at: string | null }[], n), { count: 0, latest: null }),
@@ -133,6 +134,10 @@ export async function readOpsFacts(now = Date.now(), opts: { light?: boolean } =
   return {
     now, tz, agents, runs, failedJobs, overdueJobs, refused,
     paused: pausedRows.map((r) => ({ id: r.id, why: r.last_error, custom: isCustomId(r.id), name: names[r.id] ?? (MCP_SERVERS as Record<string, { name: string }>)[r.id]?.name ?? r.id })),
+    toolsOff: conns.filter((c) => !c.paused_at && isMcpId(c.id)).flatMap((c) => {
+      const off = Object.entries(offTools(c.tools_seen));
+      return off.length ? [{ id: c.id, name: MCP_SERVERS[c.id as McpId].name, tools: off.map(([t, why]) => ({ label: SERVER_TOOL_TEXT[c.id as McpId][t]?.label ?? t, why: offWhy(why) })) }] : [];
+    }),
     connections: conns.length,
     orgOn: sw.failed ? null : sw.on, orgSince: sw.at, scheduledJobs,
     hidden, unread: [...new Set(unread)], runsFrom,
@@ -158,17 +163,20 @@ export const readOpsLight = cache(() => readOps(Date.now(), { light: true }));
 
 /**
  * How many things are broken right now (failed jobs, late jobs, paused connections), for the red dot on Activity in the
- * menu. Three counts, no rows, so every page's frame stays fast; a table it can't read counts 0.
+ * menu. Counts, and at most three small rows for tools that are off, so every page's frame stays fast; a table it can't read counts 0.
  */
 export async function alertCount(now = Date.now()): Promise<number> {
   const since = new Date(now - DAY).toISOString(), overdue = new Date(now - OPS_RULES.OVERDUE_MIN * 6e4).toISOString();
   const n = (r: { count: number | null; error: unknown }) => (r.error ? 0 : r.count ?? 0);
-  const [dead, late, paused] = await Promise.all([
+  const [dead, late, paused, off] = await Promise.all([
     db().from("jobs").select("id", { count: "exact", head: true }).gte("failed_at", since),
     db().from("jobs").select("id", { count: "exact", head: true }).is("claimed_at", null).is("done_at", null).is("failed_at", null).lt("run_after", overdue),
     db().from("mcp_connections").select("id", { count: "exact", head: true }).not("paused_at", "is", null),
+    // the few servers we don't run, whose tools can go off on their own
+    db().from("mcp_connections").select("tools_seen").is("paused_at", null).in("id", Object.keys(SENT_INPUTS)),
   ]);
-  return (n(dead) ? 1 : 0) + (n(late) ? 1 : 0) + n(paused);
+  return (n(dead) ? 1 : 0) + (n(late) ? 1 : 0) + n(paused)
+    + ((off.data ?? []) as { tools_seen: Record<string, string> | null }[]).filter((r) => Object.keys(offTools(r.tools_seen)).length).length;
 }
 
 /**
