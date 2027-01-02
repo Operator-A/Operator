@@ -114,6 +114,12 @@ const recon = fixWhy({ kind: "reconnect", id: "mercury", name: "Mercury" }, "");
 assert.equal(resumable(recon, { conns, sites: [], doer: DOER }), false);
 assert.equal(resumable(recon, { conns: [{ id: "mercury", name: "Mercury", paused: false }], sites: [], doer: DOER }), true);
 assert.equal(resumable(recon, { conns: [], sites: [], doer: DOER }), false);
+// one tool off on its own (decided 2027-01-01): same fix, and the step waits until the tool is back
+const offConn: ConnFact[] = [{ id: "mercury", name: "Mercury", paused: false, off: ["listTransactions"] }];
+const offCall = (t: string): RunCall => ({ kind: "tool", tool: "x", input: {}, ok: false, output: `Mercury's ${t} is off: the server changed limit. Sign in again on Connections once you've checked it.` });
+assert.deepEqual(stuckOf({ calls: [offCall("listTransactions")], conns: offConn, sites: [] }), { kind: "reconnect", id: "mercury", name: "Mercury" });
+assert.equal(stuckOf({ calls: [offCall("getAccounts")], conns: offConn, sites: [] }), null, "a tool that is back no longer stops it");
+assert.equal(resumable(recon, { conns: offConn, sites: [], doer: DOER }), false);
 assert.equal(resumable(fixWhy({ kind: "nostart" }, ""), { conns, sites: [], doer: DOER }), false);
 assert.equal(resumable(fixWhy({ kind: "busy" }, ""), { conns, sites: [], doer: DOER }), false);
 assert.equal(resumable("Not done: x", { conns, sites: [], doer: DOER }), false);

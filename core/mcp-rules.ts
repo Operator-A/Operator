@@ -811,7 +811,7 @@ export function listedTools(result: unknown): { tools: ListedTool[]; next: strin
   return { tools, next: typeof r.nextCursor === "string" && r.nextCursor ? r.nextCursor : null };
 }
 
-export interface ToolCheck { missing: string[]; changed: string[]; updated: string[]; seen: Record<string, string> }
+export interface ToolCheck { missing: string[]; changed: string[]; updated: string[]; seen: Record<string, string>; off: Record<string, string> }
 
 /**
  * What a tool's inputs promise the code that calls it (decided 2026-12-18): each input's name with a short hash of its
@@ -830,58 +830,122 @@ export function toolShape(t: ListedTool): ToolShape {
   return { r: arr(s.required).filter((x): x is string => typeof x === "string").sort(), p };
 }
 
-/** A seen tool as stored: its fingerprint and shape (older rows hold the fingerprint alone, so their shape is unknown). */
-export function readSeen(v: string | undefined): { f: string; shape: ToolShape | null } {
-  if (!v) return { f: "", shape: null };
-  if (!v.startsWith("{")) return { f: v, shape: null };
+/**
+ * A seen tool as stored: its fingerprint and shape as last accepted (older rows hold the fingerprint alone, so their
+ * shape is unknown), and why it is off when the server has since changed it (`x`, decided 2027-01-01).
+ */
+export function readSeen(v: string | undefined): { f: string; shape: ToolShape | null; off: string | null } {
+  if (!v) return { f: "", shape: null, off: null };
+  if (!v.startsWith("{")) return { f: v, shape: null, off: null };
   try {
     const j = obj(JSON.parse(v));
     const p = obj(j.p);
-    return { f: String(j.f ?? ""), shape: { r: arr(j.r).filter((x): x is string => typeof x === "string"), p: Object.fromEntries(Object.entries(p).filter(([, h]) => typeof h === "string")) as Record<string, string> } };
-  } catch { return { f: v, shape: null }; }
+    return {
+      f: String(j.f ?? ""),
+      shape: j.p === undefined ? null : { r: arr(j.r).filter((x): x is string => typeof x === "string"), p: Object.fromEntries(Object.entries(p).filter(([, h]) => typeof h === "string")) as Record<string, string> },
+      off: typeof j.x === "string" && j.x ? j.x.slice(0, 200) : null,
+    };
+  } catch { return { f: v, shape: null, off: null }; }
 }
 
 /**
- * Whether a tool's new inputs still take what code sends (decided 2026-12-18): every input it had is still there, of
- * the same kind, and nothing became required. Added optional inputs and changed wording are fine; anything else isn't.
+ * The inputs code sends to each tool on a server we don't run (decided 2027-01-01). The tool check judges only these, and
+ * `integrations/mcp.ts` refuses to send any other, so the list can't fall behind the code. A tool with no row here is
+ * judged on every input it had.
  */
-export function stillFits(before: ToolShape, now: ToolShape): boolean {
-  return Object.entries(before.p).every(([k, h]) => now.p[k] === h) && now.r.every((k) => before.r.includes(k));
-}
+export const SENT_INPUTS: Partial<Record<McpId, Readonly<Record<string, readonly string[]>>>> = {
+  klaviyo: {
+    get_lists: ["fields_list", "page_cursor"],
+    get_list: ["id", "additional_fields_list"],
+    get_metrics: ["fields_metric", "page_cursor"],
+    get_campaign_report: ["statistics", "value_statistics", "conversion_metric_id", "timeframe"],
+    get_flow_report: ["statistics", "value_statistics", "conversion_metric_id", "timeframe"],
+    get_flows: ["fields_flow", "page_size", "page_cursor"],
+  },
+  mercury: {
+    getAccounts: ["limit"],
+    listTransactions: ["postedStart", "postedEnd", "limit", "order", "status", "start_after"],
+    listCategories: ["limit", "start_after"],
+    getTransactionById: ["transactionId"],
+    getOrganization: [],
+  },
+  mercury_write: { updateTransaction: ["transactionId", "note", "categoryId"] },
+};
+export const sentInputs = (id: McpId, tool: string): readonly string[] | null => SENT_INPUTS[id]?.[tool] ?? null;
+
+/** An input's name as a server wrote it, safe to show: a server's words are data. */
+const inputName = (k: string) => k.replace(/[^\w.-]/g, "").slice(0, 40) || "an input";
 
 /**
- * The tool check: each tool code calls must still be on the server, taking the inputs accepted last time. A change that
- * only adds optional inputs or changes words is accepted on its own (`updated`); a missing tool, a removed or retyped
- * input, a newly required one, or a change to a tool whose shape was never kept (`changed`) pauses the server.
+ * Why a tool's new inputs no longer take what code sends, or null when they still do: an input code sends was removed or
+ * is another kind now, or one became required. New optional inputs, new wording, and any change to an input code never
+ * sends are fine (decided 2026-12-18 and 2027-01-01).
  */
-export function checkTools(readTools: readonly string[], listed: readonly ListedTool[], accepted: Record<string, string> | null): ToolCheck {
+export function misfit(before: ToolShape, now: ToolShape, sent: readonly string[] | null): string | null {
+  const own = (o: Record<string, string>, k: string) => (Object.hasOwn(o, k) ? o[k] : null);
+  const judged = Object.keys(before.p).filter((k) => !sent || sent.includes(k));
+  const gone = judged.filter((k) => own(now.p, k) === null);
+  const kind = judged.filter((k) => own(now.p, k) !== null && own(now.p, k) !== before.p[k]);
+  const need = now.r.filter((k) => !before.r.includes(k));
+  const parts = [
+    gone.length ? `took away ${gone.map(inputName).join(", ")}` : "",
+    kind.length ? `changed ${kind.map(inputName).join(", ")}` : "",
+    need.length ? `now requires ${need.map(inputName).join(", ")}` : "",
+  ].filter(Boolean);
+  return parts.length ? parts.join(" and ").slice(0, 160) : null;
+}
+export const stillFits = (before: ToolShape, now: ToolShape, sent: readonly string[] | null = null): boolean => misfit(before, now, sent) === null;
+
+/**
+ * The tool check: each tool code calls must still be on the server, taking the inputs code sends it. A change that
+ * doesn't touch those is accepted on its own (`updated`). A missing tool, or one that no longer fits, is off on its own
+ * (`off`, by tool, in words): its saved row keeps the inputs last accepted, so it comes back by itself if the server
+ * puts them back, or when the owner signs in again. `accepted` null (signing in) takes the tools as they are now.
+ */
+export function checkTools(tools: readonly string[], listed: readonly ListedTool[], accepted: Record<string, string> | null, sentOf: (tool: string) => readonly string[] | null = () => null): ToolCheck {
   const by = new Map(listed.map((t) => [t.name, t]));
-  const seen: Record<string, string> = {};
+  const seen: Record<string, string> = {}, off: Record<string, string> = {};
   const missing: string[] = [], changed: string[] = [], updated: string[] = [];
-  for (const name of readTools) {
+  for (const name of tools) {
     const t = by.get(name);
-    if (!t) { missing.push(name); continue; }
-    const f = toolFingerprint(t), shape = toolShape(t);
-    seen[name] = JSON.stringify({ f, r: shape.r, p: shape.p });
     const was = accepted?.[name] ? readSeen(accepted[name]) : null;
-    if (!was || was.f === f) continue;
-    if (was.shape && stillFits(was.shape, shape)) updated.push(name);
-    else changed.push(name);
+    const turnOff = (why: string) => {
+      off[name] = why;
+      seen[name] = JSON.stringify({ f: was?.f ?? "", ...(was?.shape ?? {}), x: why });
+    };
+    if (!t) { missing.push(name); turnOff("no longer offered"); continue; }
+    const f = toolFingerprint(t), shape = toolShape(t);
+    // never accepted, or only ever seen missing: taken as it is now, as at sign-in
+    if (was && was.f && was.f !== f) {
+      const why = was.shape ? misfit(was.shape, shape, sentOf(name)) : "changed its inputs";
+      if (why) { changed.push(name); turnOff(why); continue; }
+      updated.push(name);
+    }
+    seen[name] = JSON.stringify({ f, r: shape.r, p: shape.p });
   }
-  return { missing, changed, updated, seen };
+  return { missing, changed, updated, seen, off };
 }
+
+/** The tools the last check turned off on a server, by name, with why. */
+export function offTools(seen: Record<string, string> | null | undefined): Record<string, string> {
+  return Object.fromEntries(Object.entries(seen ?? {}).flatMap(([name, v]) => { const why = readSeen(v).off; return why ? [[name, why]] : []; }));
+}
+/** Why a tool is off, in words: "the server changed page_size". */
+export const offWhy = (why: string) => (why === "no longer offered" ? "the server no longer offers it" : `the server ${why}`);
+/** One off tool in words: "get_flows is off: the server changed page_size". */
+export const offWords = (tool: string, why: string) => `${tool} is off: ${offWhy(why)}`;
 
 /** In words, for the paused note and the log. Empty when the check passed. */
 export function toolCheckNote(c: ToolCheck): string {
   const parts: string[] = [];
   if (c.missing.length) parts.push(`no longer offers ${c.missing.join(", ")}`);
-  if (c.changed.length) parts.push(`changed the inputs of ${c.changed.join(", ")}`);
+  if (c.changed.length) parts.push(`changed the inputs of ${c.changed.map((t) => `${t} (${c.off[t]})`).join(", ")}`);
   return parts.length ? `the server ${parts.join(" and ")}` : "";
 }
 
 /** For the log when a change was accepted on its own. Empty when there was none. */
 export const toolUpdateNote = (c: ToolCheck): string =>
-  c.updated.length ? `accepted on its own: ${c.updated.join(", ")} only added optional inputs or changed wording` : "";
+  c.updated.length ? `accepted on its own: ${c.updated.join(", ")} changed nothing OPERATOR sends` : "";
 
 // ---- Renewing a sign-in (decided 2026-12-18). A hosted server's sign-in server may hand out a new refresh token on
 // every renewal and keep only the newest one good, so two renewals at once can leave us holding a dead one. One worker
@@ -947,6 +1011,6 @@ export type McpEvent = (typeof MCP_EVENTS)[number];
 export interface StatusRow { id: string; settings: Record<string, string> | null; connected_at: string | null; last_error: string | null; paused_at: string | null; tools_seen: Record<string, string> | null; tools_checked_at: string | null }
 
 /** Every signed-in connection's status by id, from one query's rows (only rows with a saved sign-in are read). */
-export function statusMap(rows: readonly StatusRow[]): Record<string, { connected: boolean; paused: boolean; connectedAt: string | null; lastError: string | null; settings: Record<string, string>; toolsCheckedAt: string | null; toolsSeen: string[] }> {
-  return Object.fromEntries(rows.map((r) => [r.id, { connected: true, paused: !!r.paused_at, connectedAt: r.connected_at ?? null, lastError: r.last_error ?? null, settings: r.settings ?? {}, toolsCheckedAt: r.tools_checked_at ?? null, toolsSeen: Object.keys(r.tools_seen ?? {}) }]));
+export function statusMap(rows: readonly StatusRow[]): Record<string, { connected: boolean; paused: boolean; connectedAt: string | null; lastError: string | null; settings: Record<string, string>; toolsCheckedAt: string | null; toolsSeen: string[]; toolsOff: Record<string, string> }> {
+  return Object.fromEntries(rows.map((r) => [r.id, { connected: true, paused: !!r.paused_at, connectedAt: r.connected_at ?? null, lastError: r.last_error ?? null, settings: r.settings ?? {}, toolsCheckedAt: r.tools_checked_at ?? null, toolsSeen: Object.keys(r.tools_seen ?? {}), toolsOff: offTools(r.tools_seen) }]));
 }

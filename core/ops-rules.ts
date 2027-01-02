@@ -62,6 +62,8 @@ export interface OpsFacts {
   failedJobs: OpsJob[];
   overdueJobs: { count: number; oldestDue: string | null };
   paused: { id: string; name: string; why: string | null; custom: boolean }[];
+  /** Working connections with a tool the server changed, so it is off on its own: each tool's plain name and why. */
+  toolsOff?: { id: string; name: string; tools: { label: string; why: string }[] }[];
   /** Connections signed in (paused ones included). */
   connections: number;
   /**
@@ -200,6 +202,11 @@ export function opsFindings(f: OpsFacts): Finding[] {
     out.push({ key: `paused:${keyPart(p.id)}`, level: "fix", title: `${p.name} stopped working`, why: `${p.why ? `${cut(unlinked(p.why), 160)}. ` : ""}Job steps that use it skip those tools until ${p.custom ? "you accept the change" : "you sign in again"}.`, fix: { kind: "link", label: p.custom ? "Open it" : "Sign in again", href: `/connections/${encodeURIComponent(p.id)}` } });
   }
 
+  for (const p of f.toolsOff ?? []) {
+    const one = p.tools.length === 1;
+    out.push({ key: `tool_off:${keyPart(p.id)}`, level: "fix", title: one ? `${p.name}’s “${p.tools[0].label}” stopped working` : `${p.tools.length} ${p.name} tools stopped working`, why: `${cut(unlinked(p.tools.map((t) => (one ? t.why : `${t.label}: ${t.why}`)).join("; ")), 160)}. The rest of ${p.name} still works. Job steps skip ${one ? "this tool" : "these tools"} until you sign in again.`, fix: { kind: "link", label: "Sign in again", href: `/connections/${encodeURIComponent(p.id)}` } });
+  }
+
   if (f.overdueJobs.count) {
     const mins = f.overdueJobs.oldestDue ? Math.max(0, Math.round((f.now - Date.parse(f.overdueJobs.oldestDue)) / 6e4)) : null;
     out.push({ key: "overdue_jobs", level: "fix", title: `${plural(f.overdueJobs.count, "job")} waiting past ${f.overdueJobs.count === 1 ? "its" : "their"} time`, why: `${mins != null ? `The oldest was due ${mins} minutes ago. ` : ""}The scheduler may not be running: check the dispatch schedule where OPERATOR is hosted.`, fix: { kind: "link", label: "See the runs", href: "/activity#runs" }, sig: `${f.overdueJobs.count}` });
@@ -291,7 +298,7 @@ export function opsFine(f: OpsFacts, found: readonly Finding[]): Fine[] {
   const out: Fine[] = [];
   const read = (t: string) => !f.unread.includes(t);
   if (!f.overdueJobs.count && read("jobs")) out.push({ k: "Scheduler", v: "on time" });
-  if (!f.paused.length && f.connections && read("connections")) out.push({ k: "Sign-ins", v: `${f.connections} of ${f.connections} working` });
+  if (!f.paused.length && !f.toolsOff?.length && f.connections && read("connections")) out.push({ k: "Sign-ins", v: `${f.connections} of ${f.connections} working` });
   const real = f.runs.filter((r) => r.trigger !== "preview" && (r.status === "ok" || r.status === "failed") && Date.parse(r.startedAt) >= f.now - OPS_RULES.RUN_DAYS * 864e5);
   if (!has("row") && !has("runs") && !has("failed_runs") && read("runs")) out.push({ k: "Runs", v: `${real.length} in ${OPS_RULES.RUN_DAYS} days, ${real.filter((r) => r.status === "failed").length} failed` });
   if (!f.failedJobs.length && read("jobs")) out.push({ k: "Background jobs", v: `none failed in ${OPS_RULES.JOB_DAYS} days` });

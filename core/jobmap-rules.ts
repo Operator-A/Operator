@@ -1015,7 +1015,7 @@ export function blockOf(why: string | null | undefined, kind: DoerKind): Block {
     const f = fixed.fix, q = fixed.quote;
     const found = "Found by OPERATOR on this step's run, not guessed from the model's words.";
     if (f.kind === "signin") return { ...b("you", `${f.host} asked for a password, and there's no working saved sign-in for it.`, `Sign in to ${f.host} yourself on Browser, Sites (OPERATOR never types a password). Every job step then opens it signed in.`, "signin", "retry", q), found, href: FORM_SITES_HREF, then: "Once you're signed in, it starts again by itself." };
-    if (f.kind === "reconnect") return { ...b("you", "A connection this step reads is paused, so it couldn't read it.", "Sign in to it again on Connections.", "reconnect", "retry", q), found, href: `/connections/${f.id}?tab=signins`, then: "Once it's signed in again, the step starts again by itself." };
+    if (f.kind === "reconnect") return { ...b("you", "A connection this step reads is paused, or one of its tools is off, so it couldn't read it.", "Sign in to it again on Connections.", "reconnect", "retry", q), found, href: `/connections/${f.id}?tab=signins`, then: "Once it's signed in again, the step starts again by itself." };
     if (f.kind === "busy") return { ...b("us", "The browser stayed busy (too many open at once), even after waiting.", "Run the step again in a few minutes.", "retry", null, q), found };
     return { ...b("us", "The browser couldn't start on this run.", "Run the step again. If it keeps failing, check the Browserbase key on Connections.", "retry", null, q), found };
   }

@@ -1,5 +1,5 @@
 // A stuck job step's way out (docs/job-maps.md, jobs unblock slice 1, decided 2026-12-17). When a model step says it
-// isn't done, code reads what actually happened on its run first (a connection that is paused, a browser that wouldn't
+// isn't done, code reads what actually happened on its run first (a connection that is paused or has a tool off, a browser that wouldn't
 // start, a page asking for a password) and names the one fix, instead of trying the same thing again. Pure: no database,
 // so `npm run check:unstick` tests it. The model's words never pick the path; they only come back as a quote.
 //
@@ -13,7 +13,7 @@ export * from "@/core/unstick-why";
 /** One tool call on the step's run, as the runner kept it (core/runner.ts Step). */
 export interface RunCall { kind: string; tool?: string; input?: unknown; output?: string; ok: boolean }
 /** A connection as code knows it: its id, the name its errors use, and whether it is paused now. */
-export interface ConnFact { id: string; name: string; paused: boolean }
+export interface ConnFact { id: string; name: string; paused: boolean; off?: readonly string[] }
 
 const inputOf = (c: RunCall) => (c.input && typeof c.input === "object" ? (c.input as Record<string, unknown>) : {});
 
@@ -23,10 +23,12 @@ const inputOf = (c: RunCall) => (c.input && typeof c.input === "object" ? (c.inp
  */
 export function stuckOf(o: { calls: readonly RunCall[]; conns: readonly ConnFact[]; sites: readonly SiteRow[] }): Cause | null {
   const tools = o.calls.filter((c) => c.kind === "tool");
-  // a connection the step called is paused: "<name> is paused: …" is integrations/mcp.ts's own error, and it is paused now
+  // a connection the step called is paused: "<name> is paused: …" is integrations/mcp.ts's own error, and it is paused now.
+  // One tool off on its own reads "<name>'s <tool> is off: …" (decided 2027-01-01); signing in again fixes both
   for (const c of tools) {
     if (c.ok || !c.output) continue;
-    const conn = o.conns.find((k) => k.paused && c.output!.startsWith(`${k.name} is paused`));
+    const conn = o.conns.find((k) => k.paused && c.output!.startsWith(`${k.name} is paused`))
+      ?? o.conns.find((k) => !k.paused && (k.off ?? []).some((t) => c.output!.startsWith(`${k.name}'s ${t} is off: `)));
     if (conn) return { kind: "reconnect", id: conn.id, name: conn.name };
   }
   const browser = tools.filter((c) => c.tool === BROWSER_TOOL);
@@ -54,7 +56,7 @@ export function stuckOf(o: { calls: readonly RunCall[]; conns: readonly ConnFact
 export function resumable(why: string | null | undefined, o: { conns: readonly ConnFact[]; sites: readonly SiteRow[]; doer: string | null }): boolean {
   const f = readFix(why)?.fix;
   if (!f || !o.doer) return false;
-  if (f.kind === "reconnect") { const c = o.conns.find((k) => k.id === f.id); return !!c && !c.paused; }
+  if (f.kind === "reconnect") { const c = o.conns.find((k) => k.id === f.id); return !!c && !c.paused && !c.off?.length; }
   if (f.kind === "signin") { const s = o.sites.find((x) => x.host === f.host); return !!s && s.status === "signed_in"; }
   return false;
 }

@@ -43,6 +43,10 @@ assert.deepEqual(opsFindings({ ...clear, orgOn: false, scheduledJobs: 0 }), [], 
 const paused = opsFindings({ ...clear, paused: [{ id: "klaviyo", name: "Klaviyo", why: "its sign-in stopped working", custom: false }, { id: "c_ab12cd34", name: "Stock log", why: null, custom: true }] });
 assert.deepEqual(paused.map((x) => [x.key, x.fix.label]), [["paused:klaviyo", "Sign in again"], ["paused:c_ab12cd34", "Open it"]]);
 assert.match(paused[1].why, /accept the change/);
+const toolOff = opsFindings({ ...clear, toolsOff: [{ id: "klaviyo", name: "Klaviyo", tools: [{ label: "List flows", why: "the server changed page_size" }] }] });
+assert.deepEqual(toolOff.map((x) => [x.key, x.level, x.title, x.fix.href]), [["tool_off:klaviyo", "fix", "Klaviyo’s “List flows” stopped working", "/connections/klaviyo"]], "one tool off is its own row");
+assert.match(toolOff[0].why, /^the server changed page_size\. The rest of Klaviyo still works/i);
+assert.ok(!opsFine({ ...clear, toolsOff: [{ id: "klaviyo", name: "Klaviyo", tools: [] }] }, []).some((x) => x.k === "Sign-ins"), "sign-ins aren't all fine then");
 const late = opsFindings({ ...clear, overdueJobs: { count: 2, oldestDue: ago(1) } });
 assert.match(late[0].why, /due 60 minutes ago/);
 // Not now on late jobs sticks while the minutes move on, and comes back when the count changes

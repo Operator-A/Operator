@@ -340,7 +340,7 @@ export async function retry(actionId: string) {
 
 /** Why approved actions can't be written to Mercury right now, or null. (agents.enabled is checked by withRun.) */
 export async function writeBlocker(): Promise<string | null> {
-  if (!(await hasMercury())) return "Mercury isn't connected on Connections, so the gateway can't re-check transactions.";
+  if (!(await hasMercury())) return "Mercury isn't connected on Connections, or one of its tools is off there, so the gateway can't re-check transactions.";
   if (!(await editsReady()) && !(await filesReady())) return "Neither Mercury writes nor Mercury receipt files is connected (Connections → Mercury), so approved changes wait here.";
   return null;
 }

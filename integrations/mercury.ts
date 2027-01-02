@@ -9,10 +9,10 @@ import { MERCURY_UUID, cashOf, needsCategoryIds, readAccounts, readCategories, r
 
 export type { MercuryCategory, MercuryTxn } from "@/core/mercury-rules";
 
-/** Whether Mercury is signed in and not paused. */
+/** Whether Mercury is signed in, not paused, and every read tool code relies on still works (the gateway re-checks charges with them). */
 export async function hasMercury(): Promise<boolean> {
   const s = await mcpStatus("mercury");
-  return !!s?.connected && !s.paused;
+  return !!s?.connected && !s.paused && !Object.keys(s.toolsOff).length;
 }
 
 /** Available balance across the accounts Settings names ("all" = every non-credit account); null when not set up. */

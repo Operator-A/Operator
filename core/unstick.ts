@@ -10,8 +10,8 @@ import type { ConnFact } from "@/core/unstick-rules";
 
 export async function unstickFacts(): Promise<{ conns: ConnFact[]; sites: SiteRow[] }> {
   const [st, sites] = await Promise.all([mcpStatuses().catch(() => ({})), listSites().catch(() => null)]);
-  const conns = Object.entries(st as Record<string, { paused: boolean }>)
+  const conns = Object.entries(st as Record<string, { paused: boolean; toolsOff?: Record<string, string> }>)
     .filter(([id]) => isMcpId(id))
-    .map(([id, s]) => ({ id, name: MCP_SERVERS[id as keyof typeof MCP_SERVERS].name, paused: !!s.paused }));
+    .map(([id, s]) => ({ id, name: MCP_SERVERS[id as keyof typeof MCP_SERVERS].name, paused: !!s.paused, off: Object.keys(s.toolsOff ?? {}) }));
   return { conns, sites: sites ?? [] };
 }
