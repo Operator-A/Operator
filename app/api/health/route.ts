@@ -45,6 +45,8 @@ async function check() {
     apollo: await localReady("apollo"),
     meta: await localReady("meta"),
     meta_pauses: await localReady("meta_pauses"),
+    instagram: await localReady("instagram"),
+    tiktok: await localReady("tiktok"),
     github: await localReady("github"),
   };
   let agents: { id: string; enabled: boolean }[] | string = "not checked";

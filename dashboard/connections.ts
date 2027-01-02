@@ -12,7 +12,7 @@ import { markOfServer, type MarkData } from "@/core/connection-marks";
 import { serverRows, signInsOf } from "@/core/connection-tools-rules";
 import type { ToolStepUse } from "@/core/jobmaps";
 
-export type ConnId = "shopify" | "mercury" | "gmail" | "notion" | "klaviyo" | "analytics" | "calendar" | "mailchimp" | "woo" | "hubspot" | "apollo" | "meta" | "email" | "web" | "control_room" | "math" | "stripe" | "quickbooks" | "square" | "github";
+export type ConnId = "shopify" | "mercury" | "gmail" | "notion" | "klaviyo" | "analytics" | "calendar" | "mailchimp" | "woo" | "hubspot" | "apollo" | "meta" | "instagram" | "tiktok" | "email" | "web" | "control_room" | "math" | "stripe" | "quickbooks" | "square" | "github";
 /** A server the owner added by its address (docs/custom-servers.md): its id is the connection's. */
 export type CustomConnId = `c_${string}`;
 
@@ -100,6 +100,20 @@ export const CONNECTIONS: Connection[] = [
       { key: "meta", label: "Ads (read)", setup: "Tap Connect under Meta Ads and sign in with Facebook, then turn on the business’s ad accounts below. Job steps use only those. Needs META_APP_ID and META_APP_SECRET in Vercel.", tools: ["meta_ad_accounts", "meta_ad_results"] },
       { key: "meta_pauses", label: "Ad pauses", tools: ["meta_pause_ad"], setup: "Tap Connect under Meta Ads pauses with the same Facebook account, then set a cost target below. With no target, nothing is paused." },
     ],
+  },
+  {
+    id: "instagram", name: "Instagram", sub: "Posts, comments and messages", builtIn: false, mcp: "instagram",
+    does: "Reads your posts and their numbers, new comments on them, and messages from the last day.",
+    never: ["Reply, comment or message anyone", "Post, edit or delete anything", "Follow, like or block anyone"],
+    floor: { title: "Reads only", line: "Replies and posts come later, each on a card you approve." },
+    checks: [{ key: "instagram", label: "Account (read)", setup: "Tap Connect and sign in with the business’s Instagram professional (business or creator) account, leaving every box ticked. Needs INSTAGRAM_APP_ID and INSTAGRAM_APP_SECRET in Vercel (the Instagram product of OPERATOR’s Meta app).", tools: ["instagram_posts", "instagram_comments", "instagram_messages"] }],
+  },
+  {
+    id: "tiktok", name: "TikTok", sub: "Account numbers and video views", builtIn: false, mcp: "tiktok",
+    does: "Reads your account’s numbers and your public videos’ views, likes, comments and shares.",
+    never: ["Post, upload or delete a video", "Read or answer comments or messages", "Follow or message anyone"],
+    floor: { title: "Reads only", line: "TikTok gives businesses no comments or messages to read." },
+    checks: [{ key: "tiktok", label: "Account (read)", setup: "Tap Connect and sign in with the business’s TikTok account, then tap Authorize. Needs TIKTOK_CLIENT_KEY and TIKTOK_CLIENT_SECRET in Vercel (OPERATOR’s TikTok developer app).", tools: ["tiktok_account", "tiktok_videos"] }],
   },
   {
     id: "hubspot", name: "HubSpot", sub: "Deals by stage, contact counts, deal moves", builtIn: false, mcp: "hubspot", mcpMore: ["hubspot_deals"],
@@ -224,7 +238,7 @@ export function connOfId(id: string): { id: ConnId; signIn: boolean } | null {
 /** Which connection each tool group belongs to. */
 type BuiltInGroup = Exclude<ToolGroup, "custom">;
 const GROUP_CONN: Record<BuiltInGroup, ConnId> = {
-  shopify: "shopify", mercury: "mercury", gmail: "gmail", klaviyo: "klaviyo", analytics: "analytics", calendar: "calendar", stripe: "stripe", quickbooks: "quickbooks", square: "square", mailchimp: "mailchimp", woo: "woo", hubspot: "hubspot", apollo: "apollo", meta: "meta", github: "github", notion: "notion", email: "email", web: "web", supabase: "control_room", calculate: "math", desk: "control_room",
+  shopify: "shopify", mercury: "mercury", gmail: "gmail", klaviyo: "klaviyo", analytics: "analytics", calendar: "calendar", stripe: "stripe", quickbooks: "quickbooks", square: "square", mailchimp: "mailchimp", woo: "woo", hubspot: "hubspot", apollo: "apollo", meta: "meta", instagram: "instagram", tiktok: "tiktok", github: "github", notion: "notion", email: "email", web: "web", supabase: "control_room", calculate: "math", desk: "control_room",
 };
 /** For tools on the list in code. A custom server's tools belong to that server (dashboard/builder.ts customMenuFor). */
 export const connOf = (t: ToolDef): ConnId => GROUP_CONN[t.group as BuiltInGroup];
